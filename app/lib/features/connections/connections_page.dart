@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:esmairo_v/core/models/vpn_profile.dart';
+import 'package:esmairo_v/core/engine/vpn_engine.dart';
 import 'package:esmairo_v/data/repositories/connection_controller.dart';
 import 'package:esmairo_v/data/repositories/profile_repository.dart';
 import 'package:esmairo_v/shared/widgets/common.dart';
@@ -247,8 +248,16 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
               _dropdown<VpnProvider>('VPN Provider', _provider, VpnProvider.values,
                   (e) => e.label, (v) => setState(() => _provider = v)),
               _field('Server name or address', _server),
-              _dropdown<VpnType>('VPN Type', _type, VpnType.values,
-                  (e) => e.name.toUpperCase(), (v) => setState(() => _type = v)),
+              if (VpnEngineRegistry.available().isEmpty)
+                const ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.info_outline),
+                  title: Text('No VPN transport available'),
+                  subtitle: Text('A protocol can be selected only after its native packet engine is integrated.'),
+                )
+              else
+                _dropdown<VpnType>('VPN Type', _type, VpnEngineRegistry.available(),
+                    (e) => e.name.toUpperCase(), (v) => setState(() => _type = v)),
               _field('Username', _user),
               _field('Password', _pass, obscure: true),
               const Divider(height: 24),

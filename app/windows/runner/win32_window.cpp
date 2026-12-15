@@ -5,6 +5,7 @@
 #include <shobjidl_core.h>
 
 #include <sstream>
+#include "resource.h"
 
 Win32Window::Win32Window() {}
 
@@ -48,7 +49,7 @@ WNDCLASS Win32Window::RegisterWindowClass() {
   window_class.cbClsExtra = 0;
   window_class.cbWndExtra = 0;
   window_class.hInstance = GetModuleHandle(nullptr);
-  window_class.hIcon = nullptr;
+  window_class.hIcon = LoadIcon(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_APP_ICON));
   window_class.hbrBackground = 0;
   window_class.lpszMenuName = nullptr;
   window_class.lpfnWndProc = WndProc;

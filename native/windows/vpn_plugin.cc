@@ -6,7 +6,6 @@
 #include <flutter/plugin_registrar_windows.h>
 #include <flutter/standard_method_codec.h>
 #include <flutter/event_channel.h>
-#include <flutter/standard_event_sink.h>
 
 #include <windows.h>
 #include <iphlpapi.h>
@@ -69,12 +68,22 @@ class VpnPlugin : public flutter::Plugin {
     } else if (method == "listApps") {
       result->Success(flutter::EncodableValue(std::vector<flutter::EncodableValue>{}));
     } else if (method == "getRouteTable") {
-      MIB_IPFORWARDTABLE* table = nullptr;
-      std::wstringstream ss;
-      if (GetIpForwardTable(nullptr, reinterpret_cast<ULONG*>(&ss), 0) == ERROR_INSUFFICIENT_BUFFER) {
-        ss << L"(route enumeration requires elevated rights)";
+      ULONG bytes = 0;
+      DWORD status = GetIpForwardTable(nullptr, &bytes, FALSE);
+      if (status != ERROR_INSUFFICIENT_BUFFER || bytes == 0) {
+        result->Success(flutter::EncodableValue(std::string("(route table unavailable)")));
+        return;
       }
-      result->Success(flutter::EncodableValue(std::wstring(ss.str())));
+      std::vector<BYTE> storage(bytes);
+      auto* table = reinterpret_cast<MIB_IPFORWARDTABLE*>(storage.data());
+      status = GetIpForwardTable(table, &bytes, FALSE);
+      if (status != NO_ERROR) {
+        result->Success(flutter::EncodableValue(std::string("(route table unavailable)")));
+        return;
+      }
+      std::ostringstream routes;
+      routes << "IPv4 routes: " << table->dwNumEntries;
+      result->Success(flutter::EncodableValue(routes.str()));
     } else if (method == "getDnsStatus") {
       flutter::EncodableMap m;
       m[flutter::EncodableValue("status")] = flutter::EncodableValue("ok");

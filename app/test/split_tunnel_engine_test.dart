@@ -95,6 +95,47 @@ void main() {
       );
     });
 
+    test('invalid CIDR prefixes fail closed without throwing', () {
+      final rules = [
+        SplitRule.create(type: RuleType.ipRange, target: '10.0.0.0/33', route: RouteChoice.vpn),
+      ];
+      expect(
+        SplitTunnelEngine.resolve(TunnelMode.split, rules, ip: '10.0.0.5'),
+        RouteChoice.direct,
+      );
+      final negative = [
+        SplitRule.create(type: RuleType.ipRange, target: '::/-1', route: RouteChoice.vpn),
+      ];
+      expect(
+        SplitTunnelEngine.resolve(TunnelMode.split, negative, ip: '::1'),
+        RouteChoice.direct,
+      );
+      final oversizedV6 = [
+        SplitRule.create(type: RuleType.ipRange, target: '::/129', route: RouteChoice.vpn),
+      ];
+      expect(
+        SplitTunnelEngine.resolve(TunnelMode.split, oversizedV6, ip: '::1'),
+        RouteChoice.direct,
+      );
+    });
+
+    test('malformed IPv6 and reversed mixed-family ranges fail closed', () {
+      final malformed = [
+        SplitRule.create(type: RuleType.ipRange, target: '2001::db8::/32', route: RouteChoice.vpn),
+      ];
+      expect(
+        SplitTunnelEngine.resolve(TunnelMode.split, malformed, ip: '2001:db8::1'),
+        RouteChoice.direct,
+      );
+      final range = [
+        SplitRule.create(type: RuleType.ipRange, target: '10.0.0.1-2001:db8::1', route: RouteChoice.vpn),
+      ];
+      expect(
+        SplitTunnelEngine.resolve(TunnelMode.split, range, ip: '10.0.0.2'),
+        RouteChoice.direct,
+      );
+    });
+
     test('higher priority rule wins on conflict', () {
       final rules = [
         SplitRule.create(

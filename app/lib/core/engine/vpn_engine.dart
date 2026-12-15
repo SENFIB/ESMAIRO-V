@@ -33,15 +33,11 @@ abstract class VpnEngine {
 class VpnEngineRegistry {
   VpnEngineRegistry._();
 
-  static final Set<VpnType> _implemented = {
-    // WireGuard / OpenVPN / IKEv2 are implemented natively on Android & Windows.
-    // They are marked supported so the UI exposes them; the native bridge reports
-    // a clear error if the build/runtime lacks the backend.
-    VpnType.wireguard,
-    VpnType.openvpn,
-    VpnType.ikev2,
-    VpnType.builtIn,
-  };
+  // Do not advertise a protocol until a complete, registered packet transport
+  // exists on the current target. The checked-in Android service is only a
+  // VpnService API scaffold and the Windows plugin is not wired into the runner;
+  // neither is a functioning protocol backend.
+  static const Set<VpnType> _implemented = {};
 
   static bool isImplemented(VpnType type) => _implemented.contains(type);
 

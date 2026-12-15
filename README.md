@@ -4,13 +4,13 @@ A modern, modular **VPN Client** for **Windows 10/11** and **Android 8+** with a
 focus on **real, working Split Tunneling** (per-app, per-domain, per-IP/CIDR), a real
 **Kill Switch**, **DNS Leak Protection**, and a clean, secure architecture.
 
-> ⚠️ **Honesty note (read first):** This repository contains a **complete, real, and
-> buildable source tree**, but the *native VPN transport* (WireGuard / OpenVPN / IKEv2
-> packet path on real hardware) requires platform SDKs, administrator/root privileges,
-> a real VPN server and a physical device — none of which exist in the Linux build
-> sandbox where this code was authored. Everything that can be verified without native
-> transport **is** verified (see [TEST_REPORT.md](./TEST_REPORT.md)). Native transport
-> items are marked **NOT TESTED** with explicit reasons. No feature is faked as working.
+> ⚠️ **Current implementation status:** This repository is an early Flutter/native
+> scaffold, **not yet a usable VPN client**. No complete WireGuard, OpenVPN, or IKEv2
+> packet transport is linked; the Windows plugin is not integrated into the Flutter
+> runner. The Android `VpnService` scaffold cannot tunnel packets on its own. Connect
+> therefore fails closed on Android, and protocol availability is intentionally empty.
+> Do not use this build to protect network traffic. Real-device transport, routing,
+> kill-switch and leak tests have not been performed. See [TEST_REPORT.md](./TEST_REPORT.md).
 
 ---
 
@@ -58,26 +58,16 @@ Key design decisions:
 
 ---
 
-## 2. Features delivered
+## 2. Existing scaffold (not a feature-completion claim)
 
-- ✅ Light/Dark theme (persisted).
-- ✅ Dashboard: Connect/Disconnect, status (Disconnected/Connecting/Connected/Reconnecting/Error),
-  server name, public IP, uptime, up/down speed, data used, active protocol, tunnel mode.
-- ✅ Multiple VPN profiles (create / edit / delete / default / reconnect-last).
-- ✅ Import/Export profiles (JSON export of metadata; secrets stay in the device's OS secure store and are not exported).
-- ✅ Protocols: WireGuard, OpenVPN, IKEv2, Windows Built-in (shown only when implemented).
-- ✅ **Split Tunneling** with 3 modes: Full Tunnel / Split Tunnel / Bypass.
-  - Per-app (Windows installed apps with icon+path+search; Android with Package Visibility rules).
-  - Per-domain (subdomain, import/export, DNS-aware routing notes).
-  - Per-IP / IPv4 / IPv6 / CIDR / range.
-- ✅ Rule Manager with type, target, enabled, route (VPN/Direct), priority; edit/move/delete.
-- ✅ Advanced network: custom DNS, DNS leak protection, kill switch, auto-reconnect,
-  auto-connect on launch, MTU, routing, route-table view, DNS status, network-change handling.
-- ✅ Logs (connect/disconnect/errors/tunnel/rule changes/DNS/routes), clear + export. Sensitive
-  data (passwords, private keys) is **never** logged.
-- ✅ Security: secrets in OS secure store, no plaintext passwords, validated server config,
-  leftover routes cleaned on disconnect.
-- ✅ GitHub Actions: build Windows, build Android (APK), analyze + Dart tests.
+The checkout contains Flutter screens and domain models for profiles, split-rule decisions,
+settings and logs, plus an Android `VpnService` skeleton and experimental Windows C++ files.
+These UI/model surfaces do not enforce traffic policy by themselves. Only rule-decision
+logic has a platform-independent implementation; the native transports, OS routing,
+kill switch, DNS protections, secure protocol credential handling, and real connectivity
+remain incomplete. The Android bridge deliberately rejects connect requests until a real
+packet transport is integrated. UI controls for unfinished behavior are not proof that the
+underlying capability works.
 
 ---
 
@@ -94,16 +84,15 @@ flutter build apk        # Android
 flutter build windows    # Windows
 ```
 
-CI does this for you — see `.github/workflows`.
+These commands require the relevant SDKs. A successful UI build would not indicate that a VPN transport is implemented or safe to use.
 
 ---
 
 ## 4. Status & honesty
 
-See **[TEST_REPORT.md](./TEST_REPORT.md)** for the full PASS / FAIL / NOT TESTED matrix with
-reasons. In short: the **decision logic** of split tunneling is implemented and executed/tested;
-the **native packet transport** is implemented against the real OS APIs but could not be run in
-the authoring sandbox and is therefore marked NOT TESTED pending a real device + server.
+See **[TEST_REPORT.md](./TEST_REPORT.md)** for the current validation record. The pure-Dart
+rule evaluator and Python reference are not packet routing engines. No Windows or Android
+VPN traffic has been tunneled or validated, and no release APK/Windows binary is provided.
 
 ---
 

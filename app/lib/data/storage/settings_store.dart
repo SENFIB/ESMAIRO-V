@@ -8,7 +8,7 @@ import 'package:esmairo_v/core/models/network_settings.dart';
 /// Secrets are NEVER stored here (see [SecureStorage]). Logs are sanitised before
 /// insertion (no passwords / private keys).
 class SettingsStore extends ChangeNotifier {
-  ThemeMode _themeMode = ThemeMode.system;
+  ThemeMode _themeMode = ThemeMode.dark;
   NetworkSettings _network = const NetworkSettings();
   final List<LogEntry> _logs = [];
 
@@ -22,7 +22,7 @@ class SettingsStore extends ChangeNotifier {
     if (theme != null) {
       _themeMode = ThemeMode.values.firstWhere(
         (e) => e.name == theme,
-        orElse: () => ThemeMode.system,
+        orElse: () => ThemeMode.dark,
       );
     }
     final netJson = prefs.getString('networkSettings');

@@ -1,0 +1,90 @@
+name: Build Android and Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - arena/7b388f32-esmairo-v
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android Gradle wrapper
+        working-directory: app
+        shell: bash
+        run: |
+          flutter create --platforms=android --project-name esmairo_v _android_wrapper
+          cp _android_wrapper/android/gradlew android/gradlew
+          cp _android_wrapper/android/gradlew.bat android/gradlew.bat
+          mkdir -p android/gradle/wrapper
+          cp _android_wrapper/android/gradle/wrapper/* android/gradle/wrapper/
+          rm -rf _android_wrapper
+      - name: Resolve dependencies
+        working-directory: app
+        run: flutter pub get
+      - name: Build release APK
+        working-directory: app
+        run: flutter build apk --release
+      - name: Generate checksum
+        working-directory: app
+        run: sha256sum build/app/outputs/flutter-apk/app-release.apk > build/app/outputs/flutter-apk/SHA256SUMS.txt
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: esmairo-v-android-apk
+          path: |
+            app/build/app/outputs/flutter-apk/app-release.apk
+            app/build/app/outputs/flutter-apk/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  windows:
+    name: Windows x64
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Resolve dependencies
+        working-directory: app
+        run: flutter pub get
+      - name: Build Windows release
+        working-directory: app
+        run: flutter build windows --release
+      - name: Package Windows application
+        shell: pwsh
+        run: |
+          $release = "app/build/windows/x64/runner/Release"
+          if (!(Test-Path "$release/ESMAIRO-V.exe")) { throw "Windows executable was not produced" }
+          Compress-Archive -Path "$release/*" -DestinationPath "esmairo-v-windows-x64.zip" -Force
+          Get-FileHash "esmairo-v-windows-x64.zip" -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  esmairo-v-windows-x64.zip" } | Set-Content "SHA256SUMS.txt"
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: esmairo-v-windows-x64
+          path: |
+            esmairo-v-windows-x64.zip
+            SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
