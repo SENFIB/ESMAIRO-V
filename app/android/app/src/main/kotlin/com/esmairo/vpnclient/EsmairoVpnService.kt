@@ -10,6 +10,7 @@ import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.core.app.NotificationCompat
+import java.io.FileInputStream
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -65,6 +66,7 @@ class EsmairoVpnService : VpnService() {
         val settingsJson = intent.getStringExtra("settings")?.let { JSONObject(it) } ?: JSONObject()
         val mode = intent.getStringExtra("mode") ?: "full"
         val rules = runCatching { JSONArray(intent.getStringExtra("rules")) }.getOrElse { JSONArray() }
+        val domainIpRules = mutableListOf<JSONObject>()
 
         val builder = Builder().apply {
             setSession("ESMAIRO-V")
@@ -84,7 +86,6 @@ class EsmairoVpnService : VpnService() {
             // Apply per-app split tunneling (the real, supported mechanism).
             val appAllow = mutableListOf<String>()
             val appDeny = mutableListOf<String>()
-            val domainIpRules = mutableListOf<JSONObject>()
             for (i in 0 until rules.length()) {
                 val r = rules.getJSONObject(i)
                 if (!r.optBoolean("enabled", true)) continue
