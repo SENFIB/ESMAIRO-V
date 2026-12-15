@@ -41,7 +41,14 @@ jobs:
         run: flutter pub get
       - name: Build release APK
         working-directory: app
-        run: flutter build apk --release
+        shell: bash
+        run: |
+          set +e
+          flutter build apk --release > android-build.log 2>&1
+          status=$?
+          cat android-build.log
+          grep -E '(^FAILURE:|^e: |^Error:|What went wrong:|Execution failed for|Could not [a-z]|A problem occurred|Manifest merger failed|error:)' android-build.log | while IFS= read -r line; do echo "::error::$line"; done
+          exit "$status"
       - name: Generate checksum
         working-directory: app
         run: sha256sum build/app/outputs/flutter-apk/app-release.apk > build/app/outputs/flutter-apk/SHA256SUMS.txt
@@ -71,7 +78,13 @@ jobs:
         run: flutter pub get
       - name: Build Windows release
         working-directory: app
-        run: flutter build windows --release
+        shell: pwsh
+        run: |
+          flutter build windows --release *> windows-build.log
+          $buildStatus = $LASTEXITCODE
+          Get-Content windows-build.log
+          Select-String -Path windows-build.log -Pattern 'CMake Error|error C[0-9]+|fatal error|FAILED:|Could NOT|undefined reference|LNK[0-9]+' | ForEach-Object { Write-Output "::error::$($_.Line)" }
+          if ($buildStatus -ne 0) { exit $buildStatus }
       - name: Package Windows application
         shell: pwsh
         run: |
