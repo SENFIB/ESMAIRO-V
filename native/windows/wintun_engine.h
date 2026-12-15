@@ -10,6 +10,7 @@
 // and therefore could NOT be executed in the Linux authoring sandbox
 // (see TEST_REPORT.md: Kill Switch / transport = NOT TESTED).
 
+#include <winsock2.h>
 #include <windows.h>
 #include <fwpmu.h>
 #include <functional>

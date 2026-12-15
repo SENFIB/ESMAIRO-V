@@ -2,6 +2,7 @@
 // Wintun + WFP engine. Mirrors the Android VpnEngineChannel contract exactly so
 // the Dart side (NativeVpnBridge) is platform-agnostic.
 
+#include <winsock2.h>
 #include <flutter/method_channel.h>
 #include <flutter/plugin_registrar_windows.h>
 #include <flutter/standard_method_codec.h>
