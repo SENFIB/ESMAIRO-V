@@ -1,0 +1,90 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:esmairo_v/core/engine/vpn_engine.dart';
+import 'package:esmairo_v/data/storage/settings_store.dart';
+
+class AboutPage extends StatelessWidget {
+  const AboutPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = context.watch<SettingsStore>();
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('About')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const CircleAvatar(radius: 36, child: Icon(Icons.shield_rounded, size: 36)),
+          const SizedBox(height: 12),
+          const Center(
+            child: Text('ESMAIRO-V', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+          ),
+          const Center(child: Text('Professional VPN Client · v0.1.0')),
+          const SizedBox(height: 24),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Appearance', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                  const SizedBox(height: 8),
+                  SegmentedButton<ThemeMode>(
+                    selected: {settings.themeMode},
+                    onSelectionChanged: (s) => settings.setThemeMode(s.first),
+                    segments: const [
+                      ButtonSegment(value: ThemeMode.system, label: Text('System')),
+                      ButtonSegment(value: ThemeMode.light, label: Text('Light')),
+                      ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Implemented protocols (native engines)',
+                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                  const SizedBox(height: 8),
+                  ...VpnType.values.map((t) => ListTile(
+                        dense: true,
+                        leading: Icon(
+                          VpnEngineRegistry.isImplemented(t)
+                              ? Icons.check_circle_rounded
+                              : Icons.cancel_rounded,
+                          color: VpnEngineRegistry.isImplemented(t) ? Colors.green : Colors.grey,
+                        ),
+                        title: Text(t.name.toUpperCase()),
+                        subtitle: Text(VpnEngineRegistry.isImplemented(t)
+                            ? 'Engine registered (Android Kotlin / Windows C++)'
+                            : 'Not implemented — hidden in UI'),
+                      )),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'Note: Native VPN transport (WireGuard / OpenVPN / IKEv2 packet path) '
+                'requires the platform SDK, administrator/root privileges, a VPN server and a '
+                'real device. The split-tunneling decision engine is pure Dart and fully '
+                'unit-tested. See TEST_REPORT.md for the honest validation matrix.',
+                style: TextStyle(fontSize: 13),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

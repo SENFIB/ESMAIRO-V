@@ -1,0 +1,41 @@
+package com.esmairo.vpnclient
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodChannel
+
+class MainActivity : FlutterActivity() {
+    private val METHOD_CHANNEL = "esmairo_v/vpn"
+    private val STATE_CHANNEL = "esmairo_v/vpn/state"
+    private val STATS_CHANNEL = "esmairo_v/vpn/stats"
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, METHOD_CHANNEL)
+            .setMethodCallHandler(VpnEngineChannel(this))
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, STATE_CHANNEL)
+            .setStreamHandler(StateStreamHandler)
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, STATS_CHANNEL)
+            .setStreamHandler(StatsStreamHandler)
+    }
+
+    companion object {
+        fun startVpn(context: Context, intent: Intent) {
+            context.startForegroundService(intent)
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == VpnEngineChannel.VPN_REQUEST_CODE && resultCode == Activity.RESULT_OK) {
+            VpnEngineChannel.pendingConnectIntent?.let { startVpn(this, it) }
+            VpnEngineChannel.pendingConnectIntent = null
+        }
+    }
+}
