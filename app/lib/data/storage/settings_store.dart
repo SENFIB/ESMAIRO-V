@@ -1,3 +1,5 @@
+import 'dart:convert' as _c;
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:esmairo_v/core/models/log_entry.dart';
@@ -91,7 +93,6 @@ class SettingsStore extends ChangeNotifier {
   String _encode(Map<String, dynamic> m) => _jsonEncode(m);
 }
 
-// dart:convert is imported once here to keep model files free of it where possible.
-import 'dart:convert' as _c;
+// JSON helpers are kept local to this persistence class.
 Map<String, dynamic> _jsonDecode(String s) => Map<String, dynamic>.from(_c.jsonDecode(s));
 String _jsonEncode(Map<String, dynamic> m) => _c.jsonEncode(m);
