@@ -100,7 +100,6 @@ jobs:
             Copy-Item _windows_wrapper/windows/flutter/CMakeLists.txt windows/flutter.CMakeLists.txt -Force
             New-Item -ItemType Directory -Force windows/flutter | Out-Null
             Move-Item windows/flutter.CMakeLists.txt windows/flutter/CMakeLists.txt -Force
-            Copy-Item _windows_wrapper/windows/cmake windows/cmake -Recurse -Force
             Copy-Item _windows_wrapper/windows/runner/CMakeLists.txt windows/runner/CMakeLists.txt -Force
             $cmake = Get-Content windows/runner/CMakeLists.txt -Raw
             $cmake += "`n# ESMAIRO-V native platform-channel VPN bridge.`n"
