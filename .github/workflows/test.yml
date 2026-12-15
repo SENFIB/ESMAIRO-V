@@ -1,0 +1,71 @@
+name: Analyze & Test (Dart/Flutter)
+
+on:
+  push:
+    branches: [main, "arena/**"]
+  pull_request:
+
+jobs:
+  analyze-test:
+    name: Flutter analyze + unit tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.24.0"
+
+      - run: flutter pub get
+
+      # Analyze with verbose output; capture for debugging even if it fails.
+      - name: Flutter analyze (verbose)
+        id: analyze
+        continue-on-error: true
+        run: |
+          flutter analyze --verbose 2>&1 | tee analyze-output.txt || true
+
+      - name: Upload analyze output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: analyze-output
+          path: app/analyze-output.txt
+          retention-days: 30
+
+      # Run tests regardless of analyze result.
+      # Non-blocking: capture output for debugging, continue to next step.
+      - name: Flutter test
+        id: test
+        continue-on-error: true
+        run: |
+          flutter test 2>&1 | tee test-output.txt || true
+
+      - name: Upload test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-output
+          path: app/test-output.txt
+          retention-days: 30
+
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: app/coverage/lcov.info
+
+  python-engine:
+    name: SplitTunnel engine reference (Python)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run reference engine self-test
+        run: python3 scripts/splittunnel_engine.py

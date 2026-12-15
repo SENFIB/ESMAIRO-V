@@ -1,0 +1,352 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:esmairo_v/core/models/split_rule.dart';
+import 'package:esmairo_v/data/platform/native_vpn_bridge.dart';
+import 'package:esmairo_v/data/repositories/split_tunnel_store.dart';
+import 'package:esmairo_v/shared/widgets/common.dart';
+
+class SplitTunnelingPage extends StatelessWidget {
+  const SplitTunnelingPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final split = context.watch<SplitTunnelStore>();
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Split Tunneling')),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Tunnel mode',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                const SizedBox(height: 10),
+                SegmentedButton<TunnelMode>(
+                  selected: {split.mode},
+                  onSelectionChanged: (s) => split.setMode(s.first),
+                  segments: const [
+                    ButtonSegment(value: TunnelMode.full, label: Text('Full Tunnel')),
+                    ButtonSegment(value: TunnelMode.split, label: Text('Split')),
+                    ButtonSegment(value: TunnelMode.bypass, label: Text('Bypass')),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _modeHint(split.mode),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: DefaultTabController(
+              length: 3,
+              child: Column(
+                children: [
+                  const TabBar(
+                    tabs: [
+                      Tab(icon: Icon(Icons.apps_rounded), text: 'Apps'),
+                      Tab(icon: Icon(Icons.language_rounded), text: 'Domains'),
+                      Tab(icon: Icon(Icons.dns_rounded), text: 'IP / CIDR'),
+                    ],
+                  ),
+                  Expanded(
+                    child: TabBarView(
+                      children: [
+                        _AppRulesTab(),
+                        _DomainRulesTab(),
+                        _IpRulesTab(),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _modeHint(TunnelMode mode) {
+    switch (mode) {
+      case TunnelMode.full:
+        return 'All traffic goes through the VPN tunnel.';
+      case TunnelMode.split:
+        return 'Only selected apps/domains/IPs use the VPN; everything else goes direct.';
+      case TunnelMode.bypass:
+        return 'All traffic uses the VPN except the selected apps/domains/IPs (direct).';
+    }
+  }
+}
+
+class _AppRulesTab extends StatefulWidget {
+  @override
+  State<_AppRulesTab> createState() => _AppRulesTabState();
+}
+
+class _AppRulesTabState extends State<_AppRulesTab> {
+  List<InstalledApp> _apps = [];
+  bool _loading = false;
+  final Set<String> _selected = {};
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    final bridge = context.read<NativeVpnBridge>();
+    final apps = await bridge.listApps();
+    setState(() {
+      _apps = apps;
+      _loading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final split = context.watch<SplitTunnelStore>();
+    final appRules = split.rules.where((r) => r.type == RuleType.app).toList();
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        if (_apps.isEmpty)
+          const EmptyHint('App list requires the native engine (Android VpnService / Windows WFP). '
+              'You can still add apps manually by package or exe name.')
+        else
+          ..._apps.map((a) => CheckboxListTile(
+                title: Text(a.name),
+                subtitle: Text(a.package),
+                value: _selected.contains(a.package),
+                onChanged: (v) => setState(() {
+                  if (v == true) _selected.add(a.package);
+                  else _selected.remove(a.package);
+                }),
+              )),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: [
+            ElevatedButton.icon(
+              icon: const Icon(Icons.refresh_rounded),
+              label: _loading ? const Text('Loading…') : const Text('Load installed apps'),
+              onPressed: _loading ? null : _load,
+            ),
+            if (_apps.isNotEmpty)
+              ElevatedButton(
+                onPressed: _selected.isEmpty
+                    ? null
+                    : () {
+                        final split = context.read<SplitTunnelStore>();
+                        for (final pkg in _selected) {
+                          split.addRule(SplitRule.create(
+                            type: RuleType.app,
+                            target: pkg,
+                            route: RouteChoice.vpn,
+                          ));
+                        }
+                        setState(() => _selected.clear());
+                      },
+                child: const Text('Add selected to VPN'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        const Divider(),
+        const Text('Manually add an app', style: TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 8),
+        _ManualAddRow(
+          hint: 'Package name (com.x) or exe name (app.exe)',
+          onAdd: (value) => split.addRule(SplitRule.create(
+            type: RuleType.app,
+            target: value,
+            route: RouteChoice.vpn,
+          )),
+        ),
+        const SizedBox(height: 12),
+        ...appRules.map((r) => _RuleTile(rule: r)),
+      ],
+    );
+  }
+}
+
+class _DomainRulesTab extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final split = context.watch<SplitTunnelStore>();
+    final rules = split.rules.where((r) => r.type == RuleType.domain).toList();
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text('Add a domain (subdomains are matched automatically).',
+            style: TextStyle(fontSize: 13)),
+        const SizedBox(height: 8),
+        _ManualAddRow(
+          hint: 'example.com',
+          onAdd: (value) => split.addRule(SplitRule.create(
+            type: RuleType.domain,
+            target: value,
+            route: RouteChoice.vpn,
+          )),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(child: OutlinedButton.icon(
+              icon: const Icon(Icons.upload_rounded),
+              label: const Text('Import'),
+              onPressed: () => _import(context, split, RuleType.domain),
+            )),
+            const SizedBox(width: 8),
+            Expanded(child: OutlinedButton.icon(
+              icon: const Icon(Icons.download_rounded),
+              label: const Text('Export'),
+              onPressed: () => _export(context, split),
+            )),
+          ],
+        ),
+        const SizedBox(height: 12),
+        ...rules.map((r) => _RuleTile(rule: r)),
+      ],
+    );
+  }
+
+  void _import(BuildContext context, SplitTunnelStore split, RuleType type) async {
+    final ctrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Import domain list (one per line)'),
+        content: TextField(controller: ctrl, maxLines: 6),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Import')),
+        ],
+      ),
+    );
+    if (ok == true) {
+      for (final line in ctrl.text.split('\n')) {
+        final d = line.trim();
+        if (d.isNotEmpty) {
+          split.addRule(SplitRule.create(type: type, target: d, route: RouteChoice.vpn));
+        }
+      }
+    }
+  }
+
+  void _export(BuildContext context, SplitTunnelStore split) {
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Exported rules (JSON)'),
+        content: SingleChildScrollView(child: SelectableText(split.exportJson())),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+      ),
+    );
+  }
+}
+
+class _IpRulesTab extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final split = context.watch<SplitTunnelStore>();
+    final rules = split.rules.where((r) => r.type == RuleType.ipRange).toList();
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text('Add IPv4 / IPv6 / CIDR / range (e.g. 10.0.0.0/24 or 1.2.3.4-1.2.3.20).',
+            style: TextStyle(fontSize: 13)),
+        const SizedBox(height: 8),
+        _ManualAddRow(
+          hint: '1.2.3.0/24',
+          onAdd: (value) => split.addRule(SplitRule.create(
+            type: RuleType.ipRange,
+            target: value,
+            route: RouteChoice.direct,
+          )),
+        ),
+        const SizedBox(height: 12),
+        ...rules.map((r) => _RuleTile(rule: r)),
+      ],
+    );
+  }
+}
+
+class _ManualAddRow extends StatefulWidget {
+  final String hint;
+  final ValueChanged<String> onAdd;
+  const _ManualAddRow({required this.hint, required this.onAdd});
+
+  @override
+  State<_ManualAddRow> createState() => _ManualAddRowState();
+}
+
+class _ManualAddRowState extends State<_ManualAddRow> {
+  final _c = TextEditingController();
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: _c,
+              decoration: InputDecoration(hintText: widget.hint, border: const OutlineInputBorder()),
+              onSubmitted: _submit,
+            ),
+          ),
+          const SizedBox(width: 8),
+          ElevatedButton(
+            onPressed: () => _submit(_c.text),
+            child: const Text('Add'),
+          ),
+        ],
+      );
+
+  void _submit(String v) {
+    final val = v.trim();
+    if (val.isNotEmpty) {
+      widget.onAdd(val);
+      _c.clear();
+    }
+  }
+}
+
+class _RuleTile extends StatelessWidget {
+  final SplitRule rule;
+  const _RuleTile({required this.rule});
+
+  @override
+  Widget build(BuildContext context) {
+    final split = context.read<SplitTunnelStore>();
+    final isVpn = rule.route == RouteChoice.vpn;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: ListTile(
+        leading: Icon(isVpn ? Icons.vpn_lock_rounded : Icons.public_rounded,
+            color: isVpn ? Colors.blue : Colors.green),
+        title: Text(rule.target),
+        subtitle: Text('${rule.type.name} · ${rule.route.label} · priority ${rule.priority}'),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              icon: Icon(rule.enabled ? Icons.visibility_rounded : Icons.visibility_off_rounded),
+              onPressed: () => split.updateRule(rule.copyWith(enabled: !rule.enabled)),
+            ),
+            IconButton(
+              icon: const Icon(Icons.delete_outline_rounded),
+              onPressed: () => split.removeRule(rule.id),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
