@@ -5,7 +5,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_VPN" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Enumerate installed apps (Android 11+ package visibility).
          NOTE: QUERY_ALL_PACKAGES requires Play Store justification; in production
@@ -42,7 +41,7 @@
             android:name=".EsmairoVpnService"
             android:exported="false"
             android:permission="android.permission.BIND_VPN_SERVICE"
-            android:foregroundServiceType="vpn">
+            >
             <intent-filter>
                 <action android:name="android.net.VpnService" />
             </intent-filter>
