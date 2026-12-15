@@ -100,6 +100,7 @@ jobs:
             New-Item -ItemType Directory -Force windows/flutter | Out-Null
             Move-Item windows/flutter.CMakeLists.txt windows/flutter/CMakeLists.txt -Force
             Copy-Item _windows_wrapper/windows/runner/CMakeLists.txt windows/runner/CMakeLists.txt -Force
+            Copy-Item _windows_wrapper/windows/runner/runner.exe.manifest windows/runner/runner.exe.manifest -Force
             $cmake = Get-Content windows/runner/CMakeLists.txt -Raw
             $cmake += "`n# ESMAIRO-V native platform-channel VPN bridge.`n"
             $cmake += 'target_sources(${BINARY_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../../native/windows/vpn_plugin.cc" "${CMAKE_CURRENT_SOURCE_DIR}/../../../native/windows/wintun_engine.cpp")' + "`n"
