@@ -1,0 +1,42 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+
+# Flutter / Dart
+app/.dart_tool/
+app/build/
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+app/android/.gradle/
+app/android/app/debug/
+app/android/app/profile/
+app/android/app/release/
+app/windows/flutter/ephemeral/
+app/windows/flutter/generated_plugin_registrant.*
+app/**/generated_plugin_registrant.dart
+app/pubspec.lock
+*.apk
+*.aab
+*.exe
+*.msix
+app/dist/
+
+# Native build artifacts
+native/**/build/
+native/**/out/
+*.o
+*.obj
+*.dll
+*.lib
+
+# Secrets (never commit)
+*.env
+secrets.json
+*.key
+keys/
+
+# Python
+__pycache__/
+*.pyc
+.venv/

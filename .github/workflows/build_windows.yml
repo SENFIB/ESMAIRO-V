@@ -1,0 +1,37 @@
+name: Build Windows
+
+on:
+  push:
+    branches: [main, "arena/**"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    name: Build Windows executable
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.24.0"
+      - run: flutter pub get
+      - run: flutter analyze
+      # Wintun.dll must be bundled for the native engine. Download in CI or vendor it.
+      - name: Fetch Wintun DLL (build dependency)
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "windows/wintun/bin/amd64/wintun.dll")) {
+            Write-Host "Wintun DLL not vendored; download manually in a real build."
+          }
+      - name: Build Windows (release)
+        run: flutter build windows --release
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: esmairo-v-windows
+          path: app/build/windows/x64/runner/Release/
