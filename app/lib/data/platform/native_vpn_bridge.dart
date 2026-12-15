@@ -125,7 +125,6 @@ class NativeVpnBridge {
       errorMessage: m['errorMessage'] as String?,
     );
   }
-}
 
   /// Snapshot of the OS route table (text). Requires the native engine.
   Future<String> fetchRouteTable() async {
