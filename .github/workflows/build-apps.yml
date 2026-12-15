@@ -36,6 +36,9 @@ jobs:
           cp _android_wrapper/android/gradlew.bat android/gradlew.bat
           mkdir -p android/gradle/wrapper
           cp _android_wrapper/android/gradle/wrapper/* android/gradle/wrapper/
+          cp _android_wrapper/android/build.gradle android/build.gradle
+          cp _android_wrapper/android/settings.gradle android/settings.gradle
+          cp _android_wrapper/android/gradle.properties android/gradle.properties
           rm -rf _android_wrapper
       - name: Resolve dependencies
         working-directory: app
@@ -87,6 +90,7 @@ jobs:
         working-directory: app
         shell: pwsh
         run: |
+          flutter config --enable-windows-desktop
           flutter create --platforms=windows --project-name esmairo_v _windows_wrapper
           Copy-Item _windows_wrapper/windows/CMakeLists.txt windows/CMakeLists.txt -Force
           Copy-Item _windows_wrapper/windows/flutter/CMakeLists.txt windows/flutter.CMakeLists.txt -Force
