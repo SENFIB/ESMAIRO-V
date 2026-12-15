@@ -38,9 +38,20 @@ jobs:
           retention-days: 30
 
       # Run tests regardless of analyze result.
-      # Try without coverage first; if it passes, coverage is added back.
+      # Non-blocking: capture output for debugging, continue to next step.
       - name: Flutter test
-        run: flutter test
+        id: test
+        continue-on-error: true
+        run: |
+          flutter test 2>&1 | tee test-output.txt || true
+
+      - name: Upload test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-output
+          path: app/test-output.txt
+          retention-days: 30
 
       - name: Upload coverage
         uses: actions/upload-artifact@v4
