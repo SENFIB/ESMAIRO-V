@@ -1,4 +1,4 @@
-include: package:flutter_lints/flutter.yaml
+include: package:flutter/analysis_options.yaml
 
 linter:
   rules:
@@ -9,7 +9,5 @@ linter:
     avoid_relative_lib_imports: true
 
 analyzer:
-  errors:
-    invalid_annotation_target: ignore
   exclude:
     - "**/generated_plugin_registrant.dart"
