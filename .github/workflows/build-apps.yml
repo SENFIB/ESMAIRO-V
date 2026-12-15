@@ -17,13 +17,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.24.5'
           channel: stable
           cache: true
       - name: Generate Android Gradle wrapper
@@ -79,8 +80,26 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.24.5'
           channel: stable
           cache: true
+      - name: Generate missing Windows project scaffolding
+        working-directory: app
+        shell: pwsh
+        run: |
+          flutter create --platforms=windows --project-name esmairo_v _windows_wrapper
+          Copy-Item _windows_wrapper/windows/CMakeLists.txt windows/CMakeLists.txt -Force
+          Copy-Item _windows_wrapper/windows/flutter/CMakeLists.txt windows/flutter.CMakeLists.txt -Force
+          New-Item -ItemType Directory -Force windows/flutter | Out-Null
+          Move-Item windows/flutter.CMakeLists.txt windows/flutter/CMakeLists.txt -Force
+          Copy-Item _windows_wrapper/windows/cmake windows/cmake -Recurse -Force
+          Copy-Item _windows_wrapper/windows/runner/CMakeLists.txt windows/runner/CMakeLists.txt -Force
+          $cmake = Get-Content windows/runner/CMakeLists.txt -Raw
+          $cmake += "`n# ESMAIRO-V native platform-channel VPN bridge.`n"
+          $cmake += 'target_sources(${BINARY_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../../native/windows/vpn_plugin.cc" "${CMAKE_CURRENT_SOURCE_DIR}/../../../native/windows/wintun_engine.cpp")' + "`n"
+          $cmake += 'target_link_libraries(${BINARY_NAME} PRIVATE fwpuclnt iphlpapi ws2_32)' + "`n"
+          Set-Content windows/runner/CMakeLists.txt $cmake
+          Remove-Item _windows_wrapper -Recurse -Force
       - name: Resolve dependencies
         working-directory: app
         run: flutter pub get
@@ -105,7 +124,8 @@ jobs:
         shell: pwsh
         run: |
           $release = "app/build/windows/x64/runner/Release"
-          if (!(Test-Path "$release/ESMAIRO-V.exe")) { throw "Windows executable was not produced" }
+          $exe = Get-ChildItem $release -Filter "*.exe" | Select-Object -First 1
+          if (!$exe) { throw "Windows executable was not produced" }
           Compress-Archive -Path "$release/*" -DestinationPath "esmairo-v-windows-x64.zip" -Force
           Get-FileHash "esmairo-v-windows-x64.zip" -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  esmairo-v-windows-x64.zip" } | Set-Content "SHA256SUMS.txt"
       - name: Upload Windows package
