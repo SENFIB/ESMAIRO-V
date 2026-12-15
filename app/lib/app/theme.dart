@@ -16,11 +16,7 @@ class AppThemes {
     );
     return base.copyWith(
       scaffoldBackgroundColor: const Color(0xFFF5F7FA),
-      cardTheme: CardThemeData(
-        elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        color: Colors.white,
-      ),
+      cardColor: Colors.white,
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.white,
         foregroundColor: Colors.black87,
@@ -46,11 +42,7 @@ class AppThemes {
     );
     return base.copyWith(
       scaffoldBackgroundColor: const Color(0xFF0B0F17),
-      cardTheme: CardThemeData(
-        elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        color: const Color(0xFF151B26),
-      ),
+      cardColor: const Color(0xFF151B26),
       appBarTheme: const AppBarTheme(
         backgroundColor: Color(0xFF0B0F17),
         foregroundColor: Colors.white70,

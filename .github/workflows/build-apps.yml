@@ -24,6 +24,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.24.5'
           channel: stable
           cache: true
       - name: Generate Android Gradle wrapper
@@ -98,13 +99,12 @@ jobs:
             Copy-Item _windows_wrapper/windows/flutter/CMakeLists.txt windows/flutter.CMakeLists.txt -Force
             New-Item -ItemType Directory -Force windows/flutter | Out-Null
             Move-Item windows/flutter.CMakeLists.txt windows/flutter/CMakeLists.txt -Force
-            Copy-Item _windows_wrapper/windows/runner/CMakeLists.txt windows/runner/CMakeLists.txt -Force
-            Copy-Item _windows_wrapper/windows/runner/runner.exe.manifest windows/runner/runner.exe.manifest -Force
-            $cmake = Get-Content windows/runner/CMakeLists.txt -Raw
-            $cmake += "`n# ESMAIRO-V native platform-channel VPN bridge.`n"
-            $cmake += 'target_sources(${BINARY_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../../native/windows/vpn_plugin.cc" "${CMAKE_CURRENT_SOURCE_DIR}/../../../native/windows/wintun_engine.cpp")' + "`n"
-            $cmake += 'target_link_libraries(${BINARY_NAME} PRIVATE fwpuclnt iphlpapi ws2_32)' + "`n"
-            Set-Content windows/runner/CMakeLists.txt $cmake
+            foreach ($file in @('CMakeLists.txt', 'main.cpp', 'flutter_window.cpp', 'flutter_window.h', 'utils.cpp', 'utils.h', 'win32_window.cpp', 'win32_window.h', 'Runner.rc', 'resource.h', 'runner.exe.manifest')) {
+              Copy-Item "_windows_wrapper/windows/runner/$file" "windows/runner/$file" -Force
+            }
+            New-Item -ItemType Directory -Force windows/runner/resources | Out-Null
+            Copy-Item _windows_wrapper/windows/runner/resources/app_icon.ico windows/runner/resources/app_icon.ico -Force
+            Copy-Item windows/runner/esmairo_icon.ico windows/runner/resources/app_icon.ico -Force
             Remove-Item _windows_wrapper -Recurse -Force
           } catch {
             Write-Output "::error::Windows scaffold failed: $($_.Exception.Message)"
