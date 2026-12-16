@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:esmairo_v/core/models/connection_state.dart';
 import 'package:esmairo_v/core/models/network_settings.dart';
 import 'package:esmairo_v/core/models/split_rule.dart';
@@ -33,13 +35,11 @@ abstract class VpnEngine {
 class VpnEngineRegistry {
   VpnEngineRegistry._();
 
-  // Do not advertise a protocol until a complete, registered packet transport
-  // exists on the current target. The checked-in Android service is only a
-  // VpnService API scaffold and the Windows plugin is not wired into the runner;
-  // neither is a functioning protocol backend.
-  static const Set<VpnType> _implemented = {};
-
-  static bool isImplemented(VpnType type) => _implemented.contains(type);
+  // OpenVPN is provided by the pinned OpenVPN 2-based native plugin on Android
+  // and Windows. Other protocols remain unavailable until their packet engines
+  // are integrated and verified.
+  static bool isImplemented(VpnType type) =>
+      type == VpnType.openvpn && (Platform.isAndroid || Platform.isWindows);
 
   static List<VpnType> available() =>
       VpnType.values.where(isImplemented).toList();

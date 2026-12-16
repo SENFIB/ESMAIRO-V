@@ -24,7 +24,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.5'
+          flutter-version: '3.47.9'
           channel: stable
           cache: true
       - name: Generate Android Gradle wrapper
@@ -36,8 +36,8 @@ jobs:
           cp _android_wrapper/android/gradlew.bat android/gradlew.bat
           mkdir -p android/gradle/wrapper
           cp _android_wrapper/android/gradle/wrapper/* android/gradle/wrapper/
-          if [[ -f _android_wrapper/android/build.gradle ]]; then cp _android_wrapper/android/build.gradle android/build.gradle; fi
-          if [[ -f _android_wrapper/android/settings.gradle ]]; then cp _android_wrapper/android/settings.gradle android/settings.gradle; fi
+          if [[ -f _android_wrapper/android/build.gradle && ! -f android/build.gradle ]]; then cp _android_wrapper/android/build.gradle android/build.gradle; fi
+          if [[ -f _android_wrapper/android/settings.gradle && ! -f android/settings.gradle ]]; then cp _android_wrapper/android/settings.gradle android/settings.gradle; fi
           if [[ -f _android_wrapper/android/gradle.properties ]]; then cp _android_wrapper/android/gradle.properties android/gradle.properties; fi
           rm -rf _android_wrapper
       - name: Resolve dependencies
@@ -83,6 +83,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.47.9'
           channel: stable
           cache: true
       - name: Generate missing Windows project scaffolding
@@ -102,6 +103,7 @@ jobs:
             foreach ($file in @('CMakeLists.txt', 'main.cpp', 'flutter_window.cpp', 'flutter_window.h', 'utils.cpp', 'utils.h', 'win32_window.cpp', 'win32_window.h', 'Runner.rc', 'resource.h', 'runner.exe.manifest')) {
               Copy-Item "_windows_wrapper/windows/runner/$file" "windows/runner/$file" -Force
             }
+            Copy-Item windows/runner/Runner.manifest windows/runner/runner.exe.manifest -Force
             New-Item -ItemType Directory -Force windows/runner/resources | Out-Null
             Copy-Item _windows_wrapper/windows/runner/resources/app_icon.ico windows/runner/resources/app_icon.ico -Force
             Copy-Item windows/runner/esmairo_icon.ico windows/runner/resources/app_icon.ico -Force

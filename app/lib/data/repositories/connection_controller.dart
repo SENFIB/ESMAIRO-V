@@ -54,11 +54,13 @@ class ConnectionController extends ChangeNotifier {
   Future<void> connect(VpnProfile profile) async {
     _log(LogLevel.info, LogCategory.connection, 'Connecting to "${profile.name}"…');
     try {
+      final password = await profiles.readPassword(profile.id);
       await bridge.connect(
         profile: profile,
         rules: split.rules,
         mode: split.mode,
         settings: settings.network,
+        password: password,
       );
       await profiles.markConnected(profile.id);
     } on VpnEngineException catch (e) {

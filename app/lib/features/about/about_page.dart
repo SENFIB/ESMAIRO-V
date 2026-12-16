@@ -86,7 +86,7 @@ class AboutPage extends StatelessWidget {
                       contentPadding: EdgeInsets.zero,
                       leading: Icon(Icons.remove_circle_outline_rounded, color: scheme.outline),
                       title: Text(type.name.toUpperCase()),
-                      subtitle: Text(strings.text('notImplemented')),
+                      subtitle: Text(strings.text(VpnEngineRegistry.isImplemented(type) ? 'engineAvailable' : 'notImplemented')),
                     )),
                   ]),
                 ),

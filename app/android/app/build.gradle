@@ -26,6 +26,13 @@ android {
         versionName = "0.1.0"
     }
 
+    packagingOptions {
+        jniLibs {
+            // ics-openvpn starts its native engine from the extracted library directory.
+            useLegacyPackaging true
+        }
+    }
+
     buildTypes {
         release {
             // TODO: configure signing for production releases.

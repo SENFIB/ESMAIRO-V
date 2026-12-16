@@ -1,0 +1,27 @@
+import groovy.json.JsonSlurper
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+
+        // The OpenVPN engine is distributed as a provenance-documented AAR in
+        // the pinned openvpn_dart git dependency. Resolve its local Maven repo
+        // from Flutter's package_config rather than hard-coding a cache hash.
+        def packageConfig = rootProject.file("../.dart_tool/package_config.json")
+        if (packageConfig.exists()) {
+            def packages = new JsonSlurper().parse(packageConfig)
+            def openVpnPackage = packages.packages.find { it.name == "openvpn_dart" }
+            if (openVpnPackage != null) {
+                def packageUri = new URI(openVpnPackage.rootUri.toString())
+                def packageRoot = packageUri.isAbsolute()
+                    ? new File(packageUri)
+                    : new File(packageConfig.parentFile, packageUri.path)
+                def localRepo = new File(packageRoot, "android/localmaven")
+                if (localRepo.isDirectory()) {
+                    maven { url = uri(localRepo) }
+                }
+            }
+        }
+    }
+}

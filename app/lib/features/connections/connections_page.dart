@@ -202,8 +202,8 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     _server = TextEditingController(text: p?.server ?? '');
     _user = TextEditingController(text: p?.username ?? '');
     _pass = TextEditingController();
-    _provider = p?.provider ?? VpnProvider.wireguard;
-    _type = p?.vpnType ?? VpnType.wireguard;
+    _provider = VpnProvider.openvpn;
+    _type = VpnType.openvpn;
 
     _wgPriv = TextEditingController(text: p?.wireguard?.privateKey ?? '');
     _wgPub = TextEditingController(text: p?.wireguard?.publicKey ?? '');
@@ -248,7 +248,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _field(strings.text('profileName'), _name),
-              _dropdown<VpnProvider>('VPN Provider', _provider, VpnProvider.values,
+              _dropdown<VpnProvider>('VPN Provider', _provider, const [VpnProvider.openvpn],
                   (e) => e.label, (v) => setState(() => _provider = v)),
               _field(strings.text('serverAddress'), _server),
               if (VpnEngineRegistry.available().isEmpty)
