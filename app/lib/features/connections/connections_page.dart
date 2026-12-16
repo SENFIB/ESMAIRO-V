@@ -202,8 +202,10 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     _server = TextEditingController(text: p?.server ?? '');
     _user = TextEditingController(text: p?.username ?? '');
     _pass = TextEditingController();
-    _provider = VpnProvider.openvpn;
-    _type = VpnType.openvpn;
+    // Preserve the existing profile's protocol/provider when editing. Resetting
+    // these to OpenVPN made a saved profile silently change type on Save.
+    _provider = p?.provider ?? VpnProvider.openvpn;
+    _type = p?.vpnType ?? VpnType.openvpn;
 
     _wgPriv = TextEditingController(text: p?.wireguard?.privateKey ?? '');
     _wgPub = TextEditingController(text: p?.wireguard?.publicKey ?? '');

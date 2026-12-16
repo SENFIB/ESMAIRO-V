@@ -33,7 +33,9 @@ class NativeVpnBridge {
       throw const VpnEngineException('OpenVPN engine is available only on Android and Windows in this build.');
     }
     if (profile.vpnType != VpnType.openvpn || profile.openvpn == null) {
-      throw const VpnEngineException('Select an OpenVPN profile with a valid .ovpn configuration.');
+      throw const VpnEngineException(
+        'This saved profile has no OpenVPN configuration. Edit or create a profile, choose OpenVPN, and paste the complete .ovpn file contents (including its remote line and certificates). A VPN engine cannot connect without a server profile.',
+      );
     }
     if (mode != TunnelMode.full || rules.any((r) => r.enabled)) {
       throw const VpnEngineException('This OpenVPN backend currently supports full-tunnel mode only; split-tunnel rules were not applied.');
