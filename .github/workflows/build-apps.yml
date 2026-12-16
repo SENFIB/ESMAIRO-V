@@ -109,10 +109,21 @@ jobs:
               # Keep repository runner integration (notably VPN plugin registration
               # in main.cpp and its native source in CMakeLists.txt). Scaffold only
               # files that are genuinely missing.
-              if (!(Test-Path $target)) {
-                Copy-Item "_windows_wrapper/windows/runner/$file" $target
+              if ($file -eq 'CMakeLists.txt' -or !(Test-Path $target)) {
+                Copy-Item "_windows_wrapper/windows/runner/$file" $target -Force
               }
             }
+            Add-Content windows/runner/CMakeLists.txt @'
+
+# ESMAIRO-V native Windows VPN MethodChannel registration and built-in RAS bridge.
+set(ESMAIRO_NATIVE "${CMAKE_SOURCE_DIR}/../../native/windows")
+target_sources(${BINARY_NAME} PRIVATE
+  "${ESMAIRO_NATIVE}/vpn_plugin.cc"
+  "${ESMAIRO_NATIVE}/wintun_engine.cpp"
+)
+target_include_directories(${BINARY_NAME} PRIVATE "${ESMAIRO_NATIVE}")
+target_link_libraries(${BINARY_NAME} PRIVATE fwpuclnt iphlpapi ws2_32)
+'@
             New-Item -ItemType Directory -Force windows/runner/resources | Out-Null
             Copy-Item _windows_wrapper/windows/runner/resources/app_icon.ico windows/runner/resources/app_icon.ico -Force
             Copy-Item windows/runner/esmairo_icon.ico windows/runner/resources/app_icon.ico -Force
