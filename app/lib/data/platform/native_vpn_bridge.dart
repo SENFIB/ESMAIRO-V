@@ -39,8 +39,8 @@ class NativeVpnBridge {
       );
     } on MissingPluginException {
       throw const VpnEngineException(
-        'Native VPN engine is not available on this platform. '
-        'Run on Android or Windows with the native backend compiled in.',
+        'This build has no registered native VPN backend. No VPN connection was started. '
+        'The dashboard is not a substitute for a packet-tunnelling engine.',
       );
     }
   }

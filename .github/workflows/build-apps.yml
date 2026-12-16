@@ -130,20 +130,21 @@ jobs:
           path: app/windows-build.log
           if-no-files-found: ignore
           retention-days: 3
-      - name: Package Windows application
+      - name: Prepare Windows files for direct extraction
         shell: pwsh
         run: |
           $release = "app/build/windows/x64/runner/Release"
           $exe = Get-ChildItem $release -Filter "*.exe" | Select-Object -First 1
           if (!$exe) { throw "Windows executable was not produced" }
-          Compress-Archive -Path "$release/*" -DestinationPath "esmairo-v-windows-x64.zip" -Force
-          Get-FileHash "esmairo-v-windows-x64.zip" -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  esmairo-v-windows-x64.zip" } | Set-Content "SHA256SUMS.txt"
-      - name: Upload Windows package
+          $hashes = Get-ChildItem $release -Recurse -File | ForEach-Object {
+            $hash = Get-FileHash $_.FullName -Algorithm SHA256
+            "$($hash.Hash.ToLower())  $($_.FullName.Substring($release.Length + 1))"
+          }
+          $hashes | Set-Content "$release/SHA256SUMS.txt"
+      - name: Upload Windows application files
         uses: actions/upload-artifact@v4
         with:
-          name: esmairo-v-windows-x64
-          path: |
-            esmairo-v-windows-x64.zip
-            SHA256SUMS.txt
+          name: esmairo-v-windows-x64-files
+          path: app/build/windows/x64/runner/Release/
           if-no-files-found: error
           retention-days: 30
