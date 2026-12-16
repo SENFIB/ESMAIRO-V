@@ -5,12 +5,6 @@
 #include "flutter_window.h"
 #include "utils.h"
 
-// ESMAIRO-V: include the native VPN plugin registration.
-#include <flutter/plugin_registrar_windows.h>
-
-// Declared in vpn_plugin.cc (native/windows integration build).
-void RegisterVpnPlugin(flutter::PluginRegistrarWindows* registrar);
-
 int APIENTRY wWinMain(_In_ int argc, _In_ wchar_t* argv[], _In_ wchar_t* envp,
                       _In_ int cmd_show) {
   (void)envp;
@@ -31,10 +25,6 @@ int APIENTRY wWinMain(_In_ int argc, _In_ wchar_t* argv[], _In_ wchar_t* envp,
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);
-
-  // ESMAIRO-V: register the native VPN engine (Wintun + WFP) with the Flutter engine.
-  RegisterVpnPlugin(flutter::PluginRegistrarManager::GetInstance()
-                        ->GetRegistrar<flutter::PluginRegistrarWindows>(window.GetFlutterViewId()));
 
   ::MSG msg;
   while (::GetMessage(&msg, nullptr, 0, 0)) {

@@ -7,6 +7,7 @@
 #include <flutter/plugin_registrar_windows.h>
 #include <flutter/standard_method_codec.h>
 #include <flutter/event_channel.h>
+#include <esmairo_windows_vpn/esmairo_windows_vpn_plugin.h>
 
 #include <windows.h>
 #include <iphlpapi.h>
@@ -99,28 +100,48 @@ bool RunPowerShell(const std::wstring& script, std::wstring* output) {
 
 namespace esmairo {
 
+// Simple EventSink holder for the state channel.
+class StateStreamHandler : public flutter::StreamHandler<flutter::EncodableValue> {
+ public:
+  explicit StateStreamHandler(std::shared_ptr<flutter::EventSink<flutter::EncodableValue>>* sink)
+      : sink_(sink) {}
+  std::unique_ptr<flutter::StreamHandlerError<flutter::EncodableValue>> OnListenInternal(
+      const flutter::EncodableValue* arguments,
+      std::unique_ptr<flutter::EventSink<flutter::EncodableValue>>&& events) override {
+    *sink_ = std::move(events);
+    return nullptr;
+  }
+  std::unique_ptr<flutter::StreamHandlerError<flutter::EncodableValue>> OnCancelInternal(
+      const flutter::EncodableValue* arguments) override {
+    *sink_ = nullptr;
+    return nullptr;
+  }
+
+ private:
+  std::shared_ptr<flutter::EventSink<flutter::EncodableValue>>* sink_;
+};
+
 class VpnPlugin : public flutter::Plugin {
  public:
   static void RegisterWithRegistrar(flutter::PluginRegistrarWindows* registrar) {
-    auto messenger = registrar->messenger();
-    auto channel = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-        messenger, "esmairo_v/vpn", &flutter::StandardMethodCodec::GetInstance());
+    auto plugin = std::make_unique<VpnPlugin>(registrar);
+    plugin->RegisterChannels();
+    registrar->AddPlugin(std::move(plugin));
+  }
 
-    // State event channel (connect → Dart).
-    auto state_chan = std::make_unique<flutter::EventChannel<flutter::EncodableValue>>(
+  void RegisterChannels() {
+    auto messenger = registrar_->messenger();
+    channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+        messenger, "esmairo_v/vpn", &flutter::StandardMethodCodec::GetInstance());
+    state_channel_ = std::make_unique<flutter::EventChannel<flutter::EncodableValue>>(
         messenger, "esmairo_v/vpn/state", &flutter::StandardMethodCodec::GetInstance());
 
-    auto plugin = std::make_unique<VpnPlugin>(registrar);
-
-    channel->SetMethodCallHandler(
-        [plugin_ptr = plugin.get()](const auto& call, auto result) {
-          plugin_ptr->HandleMethodCall(call, std::move(result));
+    channel_->SetMethodCallHandler(
+        [this](const auto& call, auto result) {
+          HandleMethodCall(call, std::move(result));
         });
-
-    state_chan->SetStreamHandler(
-        std::make_unique<StateStreamHandler>(&plugin->state_sink_));
-
-    registrar->AddPlugin(std::move(plugin));
+    state_channel_->SetStreamHandler(
+        std::make_unique<StateStreamHandler>(&state_sink_));
   }
 
   explicit VpnPlugin(flutter::PluginRegistrarWindows* registrar) : registrar_(registrar) {}
@@ -220,35 +241,19 @@ class VpnPlugin : public flutter::Plugin {
 
  private:
   flutter::PluginRegistrarWindows* registrar_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
+  std::unique_ptr<flutter::EventChannel<flutter::EncodableValue>> state_channel_;
   WintunEngine engine_;
   WfpFilter wfp_;
   std::shared_ptr<flutter::EventSink<flutter::EncodableValue>> state_sink_;
   std::wstring windows_vpn_name_;
 };
 
-// Simple EventSink holder for the state channel.
-class StateStreamHandler : public flutter::StreamHandler<flutter::EncodableValue> {
- public:
-  explicit StateStreamHandler(std::shared_ptr<flutter::EventSink<flutter::EncodableValue>>* sink)
-      : sink_(sink) {}
-  std::unique_ptr<flutter::StreamHandlerError<flutter::EncodableValue>> OnListenInternal(
-      const flutter::EncodableValue* arguments,
-      std::unique_ptr<flutter::EventSink<flutter::EncodableValue>>&& events) override {
-    *sink_ = std::move(events);
-    return nullptr;
-  }
-  std::unique_ptr<flutter::StreamHandlerError<flutter::EncodableValue>> OnCancelInternal(
-      const flutter::EncodableValue* arguments) override {
-    *sink_ = nullptr;
-    return nullptr;
-  }
-
- private:
-  std::shared_ptr<flutter::EventSink<flutter::EncodableValue>>* sink_;
-};
-
 }  // namespace esmairo
 
-void RegisterVpnPlugin(flutter::PluginRegistrarWindows* registrar) {
-  esmairo::VpnPlugin::RegisterWithRegistrar(registrar);
+void EsmairoWindowsVpnPluginRegisterWithRegistrar(
+    FlutterDesktopPluginRegistrarRef registrar) {
+  auto* plugin_registrar = flutter::PluginRegistrarManager::GetInstance()
+      ->GetRegistrar<flutter::PluginRegistrarWindows>(registrar);
+  esmairo::VpnPlugin::RegisterWithRegistrar(plugin_registrar);
 }

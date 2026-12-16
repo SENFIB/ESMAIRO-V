@@ -20,6 +20,8 @@ dependencies:
     git:
       url: https://github.com/mysteriumnetwork/openvpn_dart.git
       ref: 0.1.7
+  esmairo_windows_vpn:
+    path: packages/esmairo_windows_vpn
 
 dev_dependencies:
   flutter_test:
