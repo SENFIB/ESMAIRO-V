@@ -37,7 +37,7 @@ class AppStrings {
       'vpnConnections': 'VPN Connections', 'newConnection': 'New connection',
       'noConnections': 'No connections yet. Add a profile to get started.',
       'protocolsTitle': 'VPN engines', 'engineAvailable': 'OpenVPN engine available on Android and Windows', 'notImplemented': 'Not available in this build',
-      'safeBuildNote': 'OpenVPN is available on Android and Windows with a valid .ovpn profile. Split rules, custom DNS and kill-switch settings are not enforced by this backend.'
+      'safeBuildNote': 'OpenVPN is available on Android and Windows with a valid .ovpn profile. Split rules, custom DNS and kill-switch settings are not enforced by this backend.',
       'import': 'Import', 'export': 'Export', 'default': 'DEFAULT', 'editConnection': 'Edit connection', 'noBackend': 'No VPN transport available', 'engineNeeded': 'Native packet engine is not included in this build.', 'builtInDescription': 'Uses the operating system VPN service.', 'deleteConnection': 'Delete connection?',
       'removeConfirm': 'Remove this connection permanently?', 'cancel': 'Cancel', 'delete': 'Delete',
       'imported': 'Imported.', 'importFailed': 'Import failed', 'importProfiles': 'Import profiles (JSON)',
@@ -78,7 +78,7 @@ class AppStrings {
       'vpnConnections': 'اتصال‌های VPN', 'newConnection': 'اتصال جدید',
       'noConnections': 'هنوز اتصالی ندارید. برای شروع یک پروفایل اضافه کنید.',
       'protocolsTitle': 'موتورهای VPN', 'engineAvailable': 'موتور OpenVPN برای Android و Windows در دسترس است', 'notImplemented': 'در این نسخه در دسترس نیست',
-      'safeBuildNote': 'OpenVPN در Android و Windows با پروفایل معتبر .ovpn در دسترس است. قوانین تونل گزینشی، DNS سفارشی و کلید قطع اضطراری توسط این موتور اعمال نمی‌شوند.'
+      'safeBuildNote': 'OpenVPN در Android و Windows با پروفایل معتبر .ovpn در دسترس است. قوانین تونل گزینشی، DNS سفارشی و کلید قطع اضطراری توسط این موتور اعمال نمی‌شوند.',
       'import': 'درون‌ریزی', 'export': 'برون‌بری', 'default': 'پیش‌فرض', 'editConnection': 'ویرایش اتصال', 'noBackend': 'موتور VPN در دسترس نیست', 'engineNeeded': 'موتور بومی انتقال بسته در این نسخه وجود ندارد.', 'builtInDescription': 'از سرویس VPN سیستم‌عامل استفاده می‌کند.', 'deleteConnection': 'اتصال حذف شود؟',
       'removeConfirm': 'این اتصال برای همیشه حذف شود؟', 'cancel': 'لغو', 'delete': 'حذف',
       'imported': 'درون‌ریزی شد.', 'importFailed': 'درون‌ریزی ناموفق بود', 'importProfiles': 'درون‌ریزی پروفایل‌ها (JSON)',
@@ -119,7 +119,7 @@ class AppStrings {
       'vpnConnections': 'اتصالات VPN', 'newConnection': 'اتصال جديد',
       'noConnections': 'لا توجد اتصالات بعد. أضف ملفاً للبدء.',
       'protocolsTitle': 'محركات VPN', 'engineAvailable': 'محرك OpenVPN متاح على Android وWindows', 'notImplemented': 'غير متوفر في هذا الإصدار',
-      'safeBuildNote': 'يتوفر OpenVPN على Android وWindows مع ملف .ovpn صالح. لا يفرض هذا المحرك قواعد النفق المنقسم أو DNS المخصص أو مفتاح الإيقاف.'
+      'safeBuildNote': 'يتوفر OpenVPN على Android وWindows مع ملف .ovpn صالح. لا يفرض هذا المحرك قواعد النفق المنقسم أو DNS المخصص أو مفتاح الإيقاف.',
       'import': 'استيراد', 'export': 'تصدير', 'default': 'افتراضي', 'editConnection': 'تعديل الاتصال', 'noBackend': 'محرك VPN غير متوفر', 'engineNeeded': 'محرك نقل الحزم الأصلي غير مضمّن في هذا الإصدار.', 'builtInDescription': 'يستخدم خدمة VPN الخاصة بنظام التشغيل.', 'deleteConnection': 'حذف الاتصال؟',
       'removeConfirm': 'هل تريد حذف هذا الاتصال نهائياً؟', 'cancel': 'إلغاء', 'delete': 'حذف',
       'imported': 'تم الاستيراد.', 'importFailed': 'فشل الاستيراد', 'importProfiles': 'استيراد الملفات (JSON)',
