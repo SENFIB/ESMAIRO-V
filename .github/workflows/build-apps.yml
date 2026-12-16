@@ -50,8 +50,12 @@ jobs:
           set +e
           flutter build apk --release --verbose > android-build.log 2>&1
           status=$?
-          cat android-build.log
-          grep -Ei '(^e:|error|exception|failed|failure|could not|not found)' android-build.log | tail -n 60 | while IFS= read -r line; do echo "::error::$line"; done
+          if [[ "$status" -ne 0 ]]; then
+            echo '::group::Android build failure tail'
+            tail -n 500 android-build.log
+            echo '::endgroup::'
+            grep -nE '(^e: |^\* What went wrong:|^\* Exception is:|^FAILURE: Build failed|^Error:|^Gradle task .* failed|^Execution failed for task|^Could not resolve|^Could not find)' android-build.log | tail -n 80 | while IFS= read -r line; do echo "::error::$line"; done
+          fi
           exit "$status"
       - name: Upload Android build log
         if: always()
