@@ -48,24 +48,17 @@ class VpnPlugin : public flutter::Plugin {
                         std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
     const auto& method = call.method_name();
     if (method == "connect") {
-      engine_.Initialize(L"ESMAIRO-V");
-      engine_.StartSession(L"10.10.10.2/24", 1420);
-      wfp_.Open();
-      wfp_.InstallKillSwitch(L"ESMAIRO-V");
-      flutter::EncodableMap m;
-      m[flutter::EncodableValue("status")] = flutter::EncodableValue("connected");
-      state_sink_->Success(m);
-      result->Success(flutter::EncodableValue("connecting"));
+      // Wintun only creates a virtual network adapter. This build does not link
+      // an OpenVPN/WireGuard/IKEv2 packet transport, so starting it would create
+      // a black-hole interface and falsely report a VPN connection. Fail closed.
+      result->Error("BACKEND_UNAVAILABLE",
+                    "No VPN protocol transport is linked in this build. No connection was started.");
     } else if (method == "disconnect") {
-      engine_.StopSession();
-      wfp_.RemoveAll();
-      flutter::EncodableMap m;
-      m[flutter::EncodableValue("status")] = flutter::EncodableValue("disconnected");
-      state_sink_->Success(m);
+      // No session is started while the protocol backend is unavailable.
       result->Success();
     } else if (method == "reconnectLast") {
-      engine_.StartSession(L"10.10.10.2/24", 1420);
-      result->Success();
+      result->Error("BACKEND_UNAVAILABLE",
+                    "No VPN protocol transport is linked in this build.");
     } else if (method == "listApps") {
       result->Success(flutter::EncodableValue(std::vector<flutter::EncodableValue>{}));
     } else if (method == "getRouteTable") {
