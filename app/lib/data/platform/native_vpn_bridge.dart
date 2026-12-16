@@ -50,8 +50,8 @@ class NativeVpnBridge {
   }) async {
     if (Platform.isWindows && profile.provider == VpnProvider.windowsBuiltIn) {
       if (profile.server.trim().isEmpty) throw const VpnEngineException('Enter the VPN server address.');
-      if (mode != TunnelMode.full || rules.any((rule) => rule.enabled)) {
-        throw const VpnEngineException('Windows built-in VPN currently supports full-tunnel mode only.');
+      if (mode != TunnelMode.full) {
+        throw const VpnEngineException('Windows built-in VPN must use full-tunnel mode.');
       }
       final tunnelType = switch (profile.vpnType) {
         VpnType.windowsAutomatic => 'Automatic',

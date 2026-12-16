@@ -52,6 +52,14 @@ class ConnectionController extends ChangeNotifier {
   }
 
   Future<void> connect(VpnProfile profile) async {
+    if (profile.provider == VpnProvider.windowsBuiltIn && split.mode != TunnelMode.full) {
+      // Windows RAS full-tunnel routes are currently the only supported policy.
+      // Make the transition explicit and persistent instead of failing to connect
+      // with a stale split-tunnel selection.
+      split.setMode(TunnelMode.full);
+      _log(LogLevel.warning, LogCategory.tunnel,
+          'Windows built-in VPN uses full tunnel; tunnel mode was changed to Full.');
+    }
     _log(LogLevel.info, LogCategory.connection, 'Connecting to "${profile.name}"…');
     try {
       final password = await profiles.readPassword(profile.id);

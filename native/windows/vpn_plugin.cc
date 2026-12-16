@@ -156,7 +156,7 @@ class VpnPlugin : public flutter::Plugin {
       // Use the Windows built-in VPN service. Secrets are sent to PowerShell over
       // an inherited stdin pipe, never in its command-line arguments.
       std::wstring script = L"$ErrorActionPreference='Stop'; try { $n=" + PsQuote(name) + L"; $s=" + PsQuote(server) + L"; ";
-      script += L"$old=Get-VpnConnection -Name $n -ErrorAction SilentlyContinue; if ($old) { Remove-VpnConnection -Name $n -Force }; ";
+      script += L"$old=Get-VpnConnection -Name $n -ErrorAction SilentlyContinue; if ($old) { & rasdial.exe $n /disconnect | Out-Null; Remove-VpnConnection -Name $n -Force }; ";
       script += L"$common=@{Name=$n;ServerAddress=$s;TunnelType=" + PsQuote(tunnel) + L";AuthenticationMethod=@('MSChapv2');EncryptionLevel='Required';RememberCredential=$true;Force=$true}; ";
       if (tunnel == L"L2tp") script += L"$common['L2tpPsk']=" + PsQuote(psk) + L"; ";
       script += L"Add-VpnConnection @common; $r=& rasdial.exe $n " + PsQuote(user) + L" " + PsQuote(password) +

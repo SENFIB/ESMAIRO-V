@@ -33,6 +33,13 @@ class EsmairoVApp extends StatelessWidget {
       ],
       theme: AppThemes.light(),
       darkTheme: AppThemes.dark(),
+      builder: (context, child) {
+        final isRtl = settings.localeCode == 'fa' || settings.localeCode == 'ar';
+        return Directionality(
+          textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: const AppShell(),
     );
   }
@@ -68,6 +75,7 @@ class _AppShellState extends State<AppShell> {
     if (isWide) {
       return Scaffold(
         body: Row(
+          textDirection: Directionality.of(context),
           children: [
             NavigationRail(
               selectedIndex: _index,
