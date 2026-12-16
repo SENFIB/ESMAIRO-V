@@ -11,15 +11,21 @@ import 'package:esmairo_v/core/models/network_settings.dart';
 /// insertion (no passwords / private keys).
 class SettingsStore extends ChangeNotifier {
   ThemeMode _themeMode = ThemeMode.dark;
+  String _localeCode = 'fa';
   NetworkSettings _network = const NetworkSettings();
   final List<LogEntry> _logs = [];
 
   ThemeMode get themeMode => _themeMode;
+  String get localeCode => _localeCode;
   NetworkSettings get network => _network;
   List<LogEntry> get logs => List.unmodifiable(_logs);
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
+    final savedLocale = prefs.getString('localeCode');
+    if (savedLocale == 'fa' || savedLocale == 'en' || savedLocale == 'ar') {
+      _localeCode = savedLocale!;
+    }
     final theme = prefs.getString('themeMode');
     if (theme != null) {
       _themeMode = ThemeMode.values.firstWhere(
@@ -54,6 +60,13 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setLocale(String code) {
+    if (code != 'fa' && code != 'en' && code != 'ar') return;
+    _localeCode = code;
+    _persist();
+    notifyListeners();
+  }
+
   void updateNetwork(NetworkSettings next) {
     _network = next;
     _persist();
@@ -76,6 +89,7 @@ class SettingsStore extends ChangeNotifier {
   Future<void> _persist() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('themeMode', _themeMode.name);
+    await prefs.setString('localeCode', _localeCode);
     await prefs.setString('networkSettings', _encode(_network.toJson()));
   }
 

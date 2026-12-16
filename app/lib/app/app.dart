@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:esmairo_v/app/theme.dart';
+import 'package:esmairo_v/l10n/app_strings.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:esmairo_v/data/storage/settings_store.dart';
 import 'package:esmairo_v/features/dashboard/dashboard_page.dart';
 import 'package:esmairo_v/features/connections/connections_page.dart';
@@ -21,6 +23,14 @@ class EsmairoVApp extends StatelessWidget {
       title: 'ESMAIRO-V',
       debugShowCheckedModeBanner: false,
       themeMode: settings.themeMode,
+      locale: Locale(settings.localeCode),
+      supportedLocales: AppStrings.supportedLocales,
+      localizationsDelegates: const [
+        AppStringsDelegate(),
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       theme: AppThemes.light(),
       darkTheme: AppThemes.dark(),
       home: const AppShell(),
@@ -39,19 +49,21 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _index = 0;
 
-  final List<_NavItem> _items = const [
-    _NavItem(icon: Icons.dashboard_rounded, label: 'Dashboard', page: DashboardPage()),
-    _NavItem(icon: Icons.vpn_key_rounded, label: 'Connections', page: ConnectionsPage()),
-    _NavItem(icon: Icons.call_split_rounded, label: 'Split Tunnel', page: SplitTunnelingPage()),
-    _NavItem(icon: Icons.rule_folder_rounded, label: 'Rules', page: RuleManagerPage()),
-    _NavItem(icon: Icons.settings_ethernet_rounded, label: 'Network', page: NetworkSettingsPage()),
-    _NavItem(icon: Icons.article_rounded, label: 'Logs', page: LogsPage()),
-    _NavItem(icon: Icons.info_rounded, label: 'About', page: AboutPage()),
-  ];
+
 
   @override
   Widget build(BuildContext context) {
     final isWide = MediaQuery.of(context).size.width >= 720;
+    final strings = AppStrings.of(context);
+    final items = <_NavItem>[
+      _NavItem(icon: Icons.dashboard_rounded, label: strings.text('dashboard'), page: const DashboardPage()),
+      _NavItem(icon: Icons.vpn_key_rounded, label: strings.text('connections'), page: const ConnectionsPage()),
+      _NavItem(icon: Icons.call_split_rounded, label: strings.text('split'), page: const SplitTunnelingPage()),
+      _NavItem(icon: Icons.rule_folder_rounded, label: strings.text('rules'), page: const RuleManagerPage()),
+      _NavItem(icon: Icons.settings_ethernet_rounded, label: strings.text('network'), page: const NetworkSettingsPage()),
+      _NavItem(icon: Icons.article_rounded, label: strings.text('logs'), page: const LogsPage()),
+      _NavItem(icon: Icons.info_rounded, label: strings.text('about'), page: const AboutPage()),
+    ];
 
     if (isWide) {
       return Scaffold(
@@ -61,23 +73,23 @@ class _AppShellState extends State<AppShell> {
               selectedIndex: _index,
               onDestinationSelected: (i) => setState(() => _index = i),
               labelType: NavigationRailLabelType.all,
-              destinations: _items
+              destinations: items
                   .map((e) => NavigationRailDestination(icon: Icon(e.icon), label: Text(e.label)))
                   .toList(),
             ),
             const VerticalDivider(width: 1, thickness: 1),
-            Expanded(child: _items[_index].page),
+            Expanded(child: items[_index].page),
           ],
         ),
       );
     }
 
     return Scaffold(
-      body: _items[_index].page,
+      body: items[_index].page,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: _items
+        destinations: items
             .map((e) => NavigationDestination(icon: Icon(e.icon), label: e.label))
             .toList(),
       ),
