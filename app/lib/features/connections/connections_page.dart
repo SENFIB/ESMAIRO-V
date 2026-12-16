@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:esmairo_v/core/models/vpn_profile.dart';
 import 'package:esmairo_v/core/engine/vpn_engine.dart';
 import 'package:esmairo_v/data/repositories/connection_controller.dart';
 import 'package:esmairo_v/data/repositories/profile_repository.dart';
+import 'package:esmairo_v/data/storage/secure_storage.dart';
 import 'package:esmairo_v/shared/widgets/common.dart';
 import 'package:esmairo_v/l10n/app_strings.dart';
 
@@ -193,6 +195,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
   late final TextEditingController _ikeAuth;
   late final TextEditingController _ikeIdentity;
   late final TextEditingController _ikePsk;
+  late final TextEditingController _windowsPsk;
 
   @override
   void initState() {
@@ -223,6 +226,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     _ikeAuth = TextEditingController(text: p?.ikev2?.authType ?? 'eap-mschapv2');
     _ikeIdentity = TextEditingController(text: p?.ikev2?.eapIdentity ?? '');
     _ikePsk = TextEditingController(text: p?.ikev2?.psk ?? '');
+    _windowsPsk = TextEditingController();
   }
 
   @override
@@ -230,7 +234,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     for (final c in [
       _name, _server, _user, _pass, _wgPriv, _wgPub, _wgEndpoint, _wgAllowed,
       _wgDns, _wgKeepalive, _ovpnConfig, _ovpnCa, _ovpnCert, _ovpnKey,
-      _ikeServer, _ikeAuth, _ikeIdentity, _ikePsk,
+      _ikeServer, _ikeAuth, _ikeIdentity, _ikePsk, _windowsPsk,
     ]) {
       c.dispose();
     }
@@ -250,8 +254,15 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _field(strings.text('profileName'), _name),
-              _dropdown<VpnProvider>('VPN Provider', _provider, const [VpnProvider.openvpn],
-                  (e) => e.label, (v) => setState(() => _provider = v)),
+              _dropdown<VpnProvider>('VPN Provider', _provider,
+                  Platform.isWindows
+                      ? const [VpnProvider.windowsBuiltIn, VpnProvider.openvpn]
+                      : const [VpnProvider.openvpn],
+                  (e) => e.label, (v) => setState(() {
+                    _provider = v;
+                    if (v == VpnProvider.windowsBuiltIn) _type = VpnType.windowsL2tp;
+                    if (v == VpnProvider.openvpn) _type = VpnType.openvpn;
+                  })),
               _field(strings.text('serverAddress'), _server),
               if (VpnEngineRegistry.available().isEmpty)
                 ListTile(
@@ -261,8 +272,18 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
                   subtitle: Text(strings.text('engineNeeded')),
                 )
               else
-                _dropdown<VpnType>('VPN Type', _type, VpnEngineRegistry.available(),
-                    (e) => e.name.toUpperCase(), (v) => setState(() => _type = v)),
+                _dropdown<VpnType>('VPN Type', _type,
+                    _provider == VpnProvider.windowsBuiltIn
+                        ? VpnEngineRegistry.available().where((type) => type.name.startsWith('windows')).toList()
+                        : const [VpnType.openvpn],
+                    (e) => switch (e) {
+                      VpnType.windowsAutomatic => 'Automatic',
+                      VpnType.windowsPptp => 'PPTP',
+                      VpnType.windowsL2tp => 'L2TP/IPsec',
+                      VpnType.windowsSstp => 'SSTP',
+                      VpnType.windowsIkev2 => 'IKEv2',
+                      _ => e.name.toUpperCase(),
+                    }, (v) => setState(() => _type = v)),
               _field(strings.text('username'), _user),
               _field(strings.text('password'), _pass, obscure: true),
               const Divider(height: 24),
@@ -306,6 +327,15 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
           _field(strings.text('eapIdentity'), _ikeIdentity),
           _field(strings.text('psk'), _ikePsk, obscure: true),
         ];
+      case VpnType.windowsL2tp:
+        return [
+          _field('L2TP/IPsec pre-shared key', _windowsPsk, obscure: true),
+        ];
+      case VpnType.windowsAutomatic:
+      case VpnType.windowsPptp:
+      case VpnType.windowsSstp:
+      case VpnType.windowsIkev2:
+        return [const Text('Uses the selected Windows built-in VPN protocol.')];
       case VpnType.builtIn:
         return [Text(strings.text('builtInDescription'))];
     }
@@ -388,6 +418,19 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
           ),
         );
         break;
+      case VpnType.windowsAutomatic:
+      case VpnType.windowsPptp:
+      case VpnType.windowsL2tp:
+      case VpnType.windowsSstp:
+      case VpnType.windowsIkev2:
+        finalProfile = base.copyWith(
+          windowsVpn: WindowsVpnConfig(
+            preSharedKeyRef: _type == VpnType.windowsL2tp
+                ? SecureStorage.windowsPskKey(base.id)
+                : null,
+          ),
+        );
+        break;
       case VpnType.builtIn:
         finalProfile = base;
         break;
@@ -396,6 +439,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     await widget.repo.addOrUpdate(
       finalProfile,
       password: _pass.text.isEmpty ? null : _pass.text,
+      windowsPsk: _windowsPsk.text.trim().isEmpty ? null : _windowsPsk.text.trim(),
     );
     if (mounted) Navigator.pop(context);
   }

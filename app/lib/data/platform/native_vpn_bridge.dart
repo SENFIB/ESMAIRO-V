@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:openvpn_dart/openvpn_dart.dart';
@@ -17,8 +18,25 @@ class NativeVpnBridge {
   String? _lastConfig;
   String? _activeServer;
   DateTime? _connectedAt;
+  final StreamController<ConnectionStateData> _windowsStates = StreamController.broadcast();
+  ConnectionStateData _windowsState = const ConnectionStateData();
 
-  NativeVpnBridge();
+  NativeVpnBridge() {
+    scheduleMicrotask(() => _windowsStates.add(_windowsState));
+  }
+
+  void _setWindowsState(ConnectionStatus status, {String? error}) {
+    _windowsState = ConnectionStateData(
+      status: status,
+      serverName: status == ConnectionStatus.disconnected ? null : _activeServer,
+      activeProtocol: 'Windows VPN',
+      connectedAt: status == ConnectionStatus.connected ? (_connectedAt ??= DateTime.now()) : null,
+      tunnelMode: TunnelMode.full,
+      errorMessage: error,
+    );
+    if (status == ConnectionStatus.disconnected || status == ConnectionStatus.error) _connectedAt = null;
+    _windowsStates.add(_windowsState);
+  }
 
   Future<void> _ensureInitialized() => _initializing ??= _openVpn.initialize();
 
@@ -28,9 +46,49 @@ class NativeVpnBridge {
     required TunnelMode mode,
     required NetworkSettings settings,
     String? password,
+    String? windowsPsk,
   }) async {
+    if (Platform.isWindows && profile.provider == VpnProvider.windowsBuiltIn) {
+      if (profile.server.trim().isEmpty) throw const VpnEngineException('Enter the VPN server address.');
+      if (mode != TunnelMode.full || rules.any((rule) => rule.enabled)) {
+        throw const VpnEngineException('Windows built-in VPN currently supports full-tunnel mode only.');
+      }
+      final tunnelType = switch (profile.vpnType) {
+        VpnType.windowsAutomatic => 'Automatic',
+        VpnType.windowsPptp => 'Pptp',
+        VpnType.windowsL2tp => 'L2tp',
+        VpnType.windowsSstp => 'Sstp',
+        VpnType.windowsIkev2 => 'Ikev2',
+        _ => throw const VpnEngineException('Choose a Windows built-in VPN protocol.'),
+      };
+      if (profile.vpnType == VpnType.windowsL2tp && (windowsPsk?.isNotEmpty ?? false) == false) {
+        throw const VpnEngineException('Enter the L2TP/IPsec pre-shared key supplied by your VPN provider.');
+      }
+      _activeServer = profile.name;
+      _setWindowsState(ConnectionStatus.connecting);
+      try {
+        await _channel.invokeMethod<void>('connectWindowsVpn', {
+          'profileId': profile.id,
+          'name': profile.name,
+          'server': profile.server.trim(),
+          'tunnelType': tunnelType,
+          'username': profile.username ?? '',
+          'password': password ?? '',
+          'preSharedKey': windowsPsk ?? '',
+        });
+        _activeServer = profile.name;
+        _setWindowsState(ConnectionStatus.connected);
+        return;
+      } on PlatformException catch (e) {
+        _setWindowsState(ConnectionStatus.error, error: e.message ?? e.code);
+        throw VpnEngineException(e.message ?? e.code);
+      } catch (e) {
+        _setWindowsState(ConnectionStatus.error, error: e.toString());
+        rethrow;
+      }
+    }
     if (!Platform.isAndroid && !Platform.isWindows) {
-      throw const VpnEngineException('OpenVPN engine is available only on Android and Windows in this build.');
+      throw const VpnEngineException('No supported VPN engine on this platform.');
     }
     if (profile.vpnType != VpnType.openvpn || profile.openvpn == null) {
       throw const VpnEngineException(
@@ -98,6 +156,16 @@ class NativeVpnBridge {
   }
 
   Future<void> disconnect() async {
+    if (Platform.isWindows && _activeServer != null) {
+      try {
+        await _channel.invokeMethod<void>('disconnectWindowsVpn');
+        _activeServer = null;
+        _setWindowsState(ConnectionStatus.disconnected);
+        return;
+      } on PlatformException catch (e) {
+        throw VpnEngineException(e.message ?? e.code);
+      }
+    }
     if (Platform.isAndroid || Platform.isWindows) await _openVpn.disconnect();
   }
 
@@ -129,7 +197,8 @@ class NativeVpnBridge {
   }
 
   Stream<ConnectionStateData> get stateStream {
-    if (!Platform.isAndroid && !Platform.isWindows) {
+    if (Platform.isWindows) return _windowsStates.stream;
+    if (!Platform.isAndroid) {
       return Stream.value(const ConnectionStateData());
     }
     return _openVpn.statusStream().map((status) {
@@ -153,7 +222,7 @@ class NativeVpnBridge {
   }
 
   Stream<TransferStats> get statsStream {
-    if (!Platform.isAndroid && !Platform.isWindows) {
+    if (Platform.isWindows || !Platform.isAndroid) {
       return Stream.value(const TransferStats());
     }
     return Stream<TransferStats>.periodic(

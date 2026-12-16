@@ -49,7 +49,7 @@ class ProfileRepository extends ChangeNotifier {
     if (_defaultId != null) await prefs.setString('defaultProfileId', _defaultId!);
   }
 
-  Future<void> addOrUpdate(VpnProfile profile, {String? password, String? wgPrivateKey}) async {
+  Future<void> addOrUpdate(VpnProfile profile, {String? password, String? wgPrivateKey, String? windowsPsk}) async {
     final idx = _profiles.indexWhere((p) => p.id == profile.id);
     if (idx >= 0) {
       _profiles[idx] = profile;
@@ -62,6 +62,9 @@ class ProfileRepository extends ChangeNotifier {
     if (wgPrivateKey != null) {
       await _secure.write(SecureStorage.wgKeyKey(profile.id), wgPrivateKey);
     }
+    if (windowsPsk != null && windowsPsk.isNotEmpty) {
+      await _secure.write(SecureStorage.windowsPskKey(profile.id), windowsPsk);
+    }
     await _persist();
     notifyListeners();
   }
@@ -70,6 +73,7 @@ class ProfileRepository extends ChangeNotifier {
     _profiles.removeWhere((p) => p.id == id);
     await _secure.delete(SecureStorage.passwordKey(id));
     await _secure.delete(SecureStorage.wgKeyKey(id));
+    await _secure.delete(SecureStorage.windowsPskKey(id));
     if (_defaultId == id) _defaultId = null;
     if (_lastConnectedId == id) _lastConnectedId = null;
     await _persist();
@@ -98,6 +102,8 @@ class ProfileRepository extends ChangeNotifier {
 
   /// Reads the stored WireGuard private key for a profile (nullable).
   Future<String?> readWgKey(String id) => _secure.read(SecureStorage.wgKeyKey(id));
+
+  Future<String?> readWindowsPsk(String id) => _secure.read(SecureStorage.windowsPskKey(id));
 
   /// Export all profiles as an encrypted-ish JSON string (secrets excluded;
   /// recipients must import on the same device to recover secrets, or re-enter them).

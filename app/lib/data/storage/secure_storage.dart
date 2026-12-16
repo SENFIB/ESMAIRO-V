@@ -13,6 +13,7 @@ class SecureStorage {
 
   static String passwordKey(String profileId) => 'esmairo:pw:$profileId';
   static String wgKeyKey(String profileId) => 'esmairo:wg:$profileId';
+  static String windowsPskKey(String profileId) => 'esmairo:windows-psk:$profileId';
 
   Future<void> write(String key, String value) => _box.write(key: key, value: value);
 

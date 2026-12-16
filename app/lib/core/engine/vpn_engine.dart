@@ -35,12 +35,21 @@ abstract class VpnEngine {
 class VpnEngineRegistry {
   VpnEngineRegistry._();
 
-  // OpenVPN is provided by the pinned OpenVPN 2-based native plugin on Android
-  // and Windows. Other protocols remain unavailable until their packet engines
-  // are integrated and verified.
-  static bool isImplemented(VpnType type) =>
-      type == VpnType.openvpn && (Platform.isAndroid || Platform.isWindows);
+  // Windows' native RAS implementation is wired in the desktop runner; Android
+  // currently exposes the bundled OpenVPN transport only.
+  static bool isImplemented(VpnType type) {
+    if (Platform.isAndroid) return type == VpnType.openvpn;
+    if (Platform.isWindows) {
+      return type == VpnType.openvpn || const {
+        VpnType.windowsAutomatic,
+        VpnType.windowsPptp,
+        VpnType.windowsL2tp,
+        VpnType.windowsSstp,
+        VpnType.windowsIkev2,
+      }.contains(type);
+    }
+    return false;
+  }
 
-  static List<VpnType> available() =>
-      VpnType.values.where(isImplemented).toList();
+  static List<VpnType> available() => VpnType.values.where(isImplemented).toList();
 }
