@@ -105,7 +105,13 @@ jobs:
             New-Item -ItemType Directory -Force windows/flutter | Out-Null
             Move-Item windows/flutter.CMakeLists.txt windows/flutter/CMakeLists.txt -Force
             foreach ($file in @('CMakeLists.txt', 'main.cpp', 'flutter_window.cpp', 'flutter_window.h', 'utils.cpp', 'utils.h', 'win32_window.cpp', 'win32_window.h', 'Runner.rc', 'resource.h', 'runner.exe.manifest')) {
-              Copy-Item "_windows_wrapper/windows/runner/$file" "windows/runner/$file" -Force
+              $target = "windows/runner/$file"
+              # Keep repository runner integration (notably VPN plugin registration
+              # in main.cpp and its native source in CMakeLists.txt). Scaffold only
+              # files that are genuinely missing.
+              if (!(Test-Path $target)) {
+                Copy-Item "_windows_wrapper/windows/runner/$file" $target
+              }
             }
             New-Item -ItemType Directory -Force windows/runner/resources | Out-Null
             Copy-Item _windows_wrapper/windows/runner/resources/app_icon.ico windows/runner/resources/app_icon.ico -Force
