@@ -51,7 +51,7 @@ jobs:
           flutter build apk --release > android-build.log 2>&1
           status=$?
           cat android-build.log
-          tail -n 25 android-build.log | while IFS= read -r line; do echo "::error::$line"; done
+          grep -Ei '(^e:|error|exception|failed|failure|could not|not found)' android-build.log | tail -n 60 | while IFS= read -r line; do echo "::error::$line"; done
           exit "$status"
       - name: Upload Android build log
         if: always()
@@ -103,7 +103,6 @@ jobs:
             foreach ($file in @('CMakeLists.txt', 'main.cpp', 'flutter_window.cpp', 'flutter_window.h', 'utils.cpp', 'utils.h', 'win32_window.cpp', 'win32_window.h', 'Runner.rc', 'resource.h', 'runner.exe.manifest')) {
               Copy-Item "_windows_wrapper/windows/runner/$file" "windows/runner/$file" -Force
             }
-            Copy-Item windows/runner/Runner.manifest windows/runner/runner.exe.manifest -Force
             New-Item -ItemType Directory -Force windows/runner/resources | Out-Null
             Copy-Item _windows_wrapper/windows/runner/resources/app_icon.ico windows/runner/resources/app_icon.ico -Force
             Copy-Item windows/runner/esmairo_icon.ico windows/runner/resources/app_icon.ico -Force
@@ -122,7 +121,7 @@ jobs:
           flutter build windows --release *> windows-build.log
           $buildStatus = $LASTEXITCODE
           Get-Content windows-build.log
-          Get-Content windows-build.log -Tail 25 | ForEach-Object { Write-Output "::error::$_" }
+          Select-String -Path windows-build.log -Pattern 'error|exception|failed|failure|not found' | Select-Object -Last 60 | ForEach-Object { Write-Output "::error::$($_.Line)" }
           if ($buildStatus -ne 0) { exit $buildStatus }
       - name: Upload Windows build log
         if: always()

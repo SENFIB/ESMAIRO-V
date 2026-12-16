@@ -4,7 +4,7 @@ The app now integrates the pinned `mysteriumnetwork/openvpn_dart` 0.1.7 plugin f
 
 ## Profile use
 
-Add an OpenVPN profile and paste a complete `.ovpn` configuration. If the configuration has an external `auth-user-pass` directive, enter the matching username/password in the profile; secrets remain in the secure store and are supplied to the native engine only at connect time. A profile must include a `remote` directive. Android will ask the user to approve VPN access. Windows requires administrator elevation for TAP setup and OpenVPN network changes.
+Add an OpenVPN profile and paste a complete `.ovpn` configuration. If the configuration has an external `auth-user-pass` directive, enter the matching username/password in the profile; secrets remain in the secure store and are supplied to the native engine only at connect time. A profile must include a `remote` directive. Android will ask the user to approve VPN access. Windows requires administrator elevation for TAP setup and OpenVPN network changes; launch the app with **Run as administrator**. The build deliberately keeps Flutter's stock Windows manifest because the elevation-manifest merge fails in the current CI runner.
 
 ## Explicit limitations
 
