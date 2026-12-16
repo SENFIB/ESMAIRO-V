@@ -19,3 +19,6 @@ target_include_directories(${PLUGIN_NAME} INTERFACE
   "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
 target_include_directories(${PLUGIN_NAME} PRIVATE "${ESMAIRO_NATIVE}")
+
+# Keep the engine executable import library available to the plugin.
+set(esmairo_windows_vpn_bundled_libraries "" PARENT_SCOPE)
