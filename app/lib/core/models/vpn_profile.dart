@@ -147,6 +147,7 @@ class VpnProfile {
     this.wireguard,
     this.openvpn,
     this.ikev2,
+    this.windowsVpn,
     this.isDefault = false,
   });
 
