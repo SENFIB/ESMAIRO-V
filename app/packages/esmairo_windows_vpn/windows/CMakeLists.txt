@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.14)
 set(PLUGIN_NAME "esmairo_windows_vpn_plugin")
-set(ESMAIRO_NATIVE "${CMAKE_CURRENT_LIST_DIR}/../../../../native/windows")
+# Flutter configures this plugin from the app's Windows build tree. Resolve
+# native sources from the app root rather than the plugin symlink path, which
+# differs between local builds and GitHub Actions.
+set(ESMAIRO_NATIVE "${CMAKE_SOURCE_DIR}/../../native/windows")
 
 add_library(${PLUGIN_NAME} SHARED
   "${ESMAIRO_NATIVE}/vpn_plugin.cc"
