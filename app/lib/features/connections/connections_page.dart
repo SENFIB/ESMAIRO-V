@@ -1,10 +1,14 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:esmairo_v/core/models/vpn_profile.dart';
+import 'package:esmairo_v/core/engine/vpn_engine.dart';
 import 'package:esmairo_v/data/repositories/connection_controller.dart';
 import 'package:esmairo_v/data/repositories/profile_repository.dart';
+import 'package:esmairo_v/data/storage/secure_storage.dart';
 import 'package:esmairo_v/shared/widgets/common.dart';
+import 'package:esmairo_v/l10n/app_strings.dart';
 
 class ConnectionsPage extends StatelessWidget {
   const ConnectionsPage({super.key});
@@ -13,24 +17,25 @@ class ConnectionsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final repo = context.watch<ProfileRepository>();
     final conn = context.watch<ConnectionController>();
+    final strings = AppStrings.of(context);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('VPN Connections'),
+        title: Text(strings.text('vpnConnections')),
         actions: [
           IconButton(
             icon: const Icon(Icons.upload_rounded),
-            tooltip: 'Import',
+            tooltip: strings.text('import'),
             onPressed: () => _import(context, repo),
           ),
           IconButton(
             icon: const Icon(Icons.download_rounded),
-            tooltip: 'Export',
+            tooltip: strings.text('export'),
             onPressed: () => _export(context, repo),
           ),
           IconButton(
             icon: const Icon(Icons.add_rounded),
-            tooltip: 'New connection',
+            tooltip: strings.text('newConnection'),
             onPressed: () => showDialog(
               context: context,
               builder: (_) => ProfileEditorDialog(repo: repo),
@@ -39,7 +44,7 @@ class ConnectionsPage extends StatelessWidget {
         ],
       ),
       body: repo.profiles.isEmpty
-          ? const EmptyHint('No connections. Tap + to create one.')
+          ? EmptyHint(strings.text('noConnections'))
           : ListView.separated(
               padding: const EdgeInsets.all(16),
               itemCount: repo.profiles.length,
@@ -56,7 +61,7 @@ class ConnectionsPage extends StatelessWidget {
                     title: Row(
                       children: [
                         Expanded(child: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600))),
-                        if (p.isDefault) const Pill(label: 'DEFAULT', color: Colors.blue),
+                        if (p.isDefault) Pill(label: strings.text('default'), color: Colors.blue),
                       ],
                     ),
                     subtitle: Text('${p.provider.label} · ${p.vpnType.name.toUpperCase()} · ${p.server}'),
@@ -92,16 +97,16 @@ class ConnectionsPage extends StatelessWidget {
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Delete connection?'),
-        content: Text('Remove "${p.name}" permanently?'),
+        title: Text(AppStrings.of(context).text('deleteConnection')),
+        content: Text('${AppStrings.of(context).text('removeConfirm')}\n${p.name}'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(AppStrings.of(context).text('cancel'))),
           TextButton(
             onPressed: () {
               repo.remove(p.id);
               Navigator.pop(context);
             },
-            child: const Text('Delete'),
+            child: Text(AppStrings.of(context).text('delete')),
           ),
         ],
       ),
@@ -113,7 +118,7 @@ class ConnectionsPage extends StatelessWidget {
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Exported profiles (JSON)'),
+        title: Text('${AppStrings.of(context).text('export')} profiles (JSON)'),
         content: SingleChildScrollView(
           child: SelectableText(json, style: const TextStyle(fontSize: 12)),
         ),
@@ -127,15 +132,15 @@ class ConnectionsPage extends StatelessWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Import profiles (JSON)'),
+        title: Text(AppStrings.of(context).text('importProfiles')),
         content: TextField(
           controller: ctrl,
           maxLines: 6,
-          decoration: const InputDecoration(hintText: 'Paste exported JSON here…'),
+          decoration: InputDecoration(hintText: AppStrings.of(context).text('pasteJson')),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Import')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(AppStrings.of(context).text('cancel'))),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(AppStrings.of(context).text('import'))),
         ],
       ),
     );
@@ -143,11 +148,11 @@ class ConnectionsPage extends StatelessWidget {
       try {
         await repo.importJson(ctrl.text.trim());
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Imported.')));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppStrings.of(context).text('imported'))));
         }
       } catch (e) {
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Import failed: $e')));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${AppStrings.of(context).text('importFailed')}: $e')));
         }
       }
     }
@@ -190,6 +195,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
   late final TextEditingController _ikeAuth;
   late final TextEditingController _ikeIdentity;
   late final TextEditingController _ikePsk;
+  late final TextEditingController _windowsPsk;
 
   @override
   void initState() {
@@ -199,8 +205,10 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     _server = TextEditingController(text: p?.server ?? '');
     _user = TextEditingController(text: p?.username ?? '');
     _pass = TextEditingController();
-    _provider = p?.provider ?? VpnProvider.wireguard;
-    _type = p?.vpnType ?? VpnType.wireguard;
+    // Preserve the existing profile's protocol/provider when editing. Resetting
+    // these to OpenVPN made a saved profile silently change type on Save.
+    _provider = p?.provider ?? VpnProvider.openvpn;
+    _type = p?.vpnType ?? VpnType.openvpn;
 
     _wgPriv = TextEditingController(text: p?.wireguard?.privateKey ?? '');
     _wgPub = TextEditingController(text: p?.wireguard?.publicKey ?? '');
@@ -218,6 +226,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     _ikeAuth = TextEditingController(text: p?.ikev2?.authType ?? 'eap-mschapv2');
     _ikeIdentity = TextEditingController(text: p?.ikev2?.eapIdentity ?? '');
     _ikePsk = TextEditingController(text: p?.ikev2?.psk ?? '');
+    _windowsPsk = TextEditingController();
   }
 
   @override
@@ -225,7 +234,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     for (final c in [
       _name, _server, _user, _pass, _wgPriv, _wgPub, _wgEndpoint, _wgAllowed,
       _wgDns, _wgKeepalive, _ovpnConfig, _ovpnCa, _ovpnCert, _ovpnKey,
-      _ikeServer, _ikeAuth, _ikeIdentity, _ikePsk,
+      _ikeServer, _ikeAuth, _ikeIdentity, _ikePsk, _windowsPsk,
     ]) {
       c.dispose();
     }
@@ -234,8 +243,9 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
     return AlertDialog(
-      title: Text(widget.profile == null ? 'New connection' : 'Edit connection'),
+      title: Text(widget.profile == null ? strings.text('newConnection') : strings.text('editConnection')),
       content: SizedBox(
         width: 520,
         height: 520,
@@ -243,16 +253,41 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _field('Connection name', _name),
-              _dropdown<VpnProvider>('VPN Provider', _provider, VpnProvider.values,
-                  (e) => e.label, (v) => setState(() => _provider = v)),
-              _field('Server name or address', _server),
-              _dropdown<VpnType>('VPN Type', _type, VpnType.values,
-                  (e) => e.name.toUpperCase(), (v) => setState(() => _type = v)),
-              _field('Username', _user),
-              _field('Password', _pass, obscure: true),
+              _field(strings.text('profileName'), _name),
+              _dropdown<VpnProvider>('VPN Provider', _provider,
+                  Platform.isWindows
+                      ? const [VpnProvider.windowsBuiltIn, VpnProvider.openvpn]
+                      : const [VpnProvider.openvpn],
+                  (e) => e.label, (v) => setState(() {
+                    _provider = v;
+                    if (v == VpnProvider.windowsBuiltIn) _type = VpnType.windowsL2tp;
+                    if (v == VpnProvider.openvpn) _type = VpnType.openvpn;
+                  })),
+              _field(strings.text('serverAddress'), _server),
+              if (VpnEngineRegistry.available().isEmpty)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.info_outline),
+                  title: Text(strings.text('noBackend')),
+                  subtitle: Text(strings.text('engineNeeded')),
+                )
+              else
+                _dropdown<VpnType>('VPN Type', _type,
+                    _provider == VpnProvider.windowsBuiltIn
+                        ? VpnEngineRegistry.available().where((type) => type.name.startsWith('windows')).toList()
+                        : const [VpnType.openvpn],
+                    (e) => switch (e) {
+                      VpnType.windowsAutomatic => 'Automatic',
+                      VpnType.windowsPptp => 'PPTP',
+                      VpnType.windowsL2tp => 'L2TP/IPsec',
+                      VpnType.windowsSstp => 'SSTP',
+                      VpnType.windowsIkev2 => 'IKEv2',
+                      _ => e.name.toUpperCase(),
+                    }, (v) => setState(() => _type = v)),
+              _field(strings.text('username'), _user),
+              _field(strings.text('password'), _pass, obscure: true),
               const Divider(height: 24),
-              Text('Protocol-specific settings', style: Theme.of(context).textTheme.titleSmall),
+              Text(strings.text('protocolSettings'), style: Theme.of(context).textTheme.titleSmall),
               const SizedBox(height: 8),
               ..._protocolFields(),
             ],
@@ -260,39 +295,49 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(onPressed: _save, child: const Text('Save')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(AppStrings.of(context).text('cancel'))),
+        FilledButton(onPressed: _save, child: Text(strings.text('save'))),
       ],
     );
   }
 
   List<Widget> _protocolFields() {
+    final strings = AppStrings.of(context);
     switch (_type) {
       case VpnType.wireguard:
         return [
-          _field('Private Key', _wgPriv),
-          _field('Public Key', _wgPub),
-          _field('Endpoint (host:port)', _wgEndpoint),
-          _field('Allowed IPs', _wgAllowed),
-          _field('DNS', _wgDns),
-          _field('Persistent Keepalive (s)', _wgKeepalive),
+          _field(strings.text('privateKey'), _wgPriv),
+          _field(strings.text('publicKey'), _wgPub),
+          _field(strings.text('endpoint'), _wgEndpoint),
+          _field(strings.text('allowedIPs'), _wgAllowed),
+          _field(strings.text('dns'), _wgDns),
+          _field(strings.text('keepalive'), _wgKeepalive),
         ];
       case VpnType.openvpn:
         return [
-          _field('Config (.ovpn)', _ovpnConfig, maxLines: 4),
-          _field('CA Certificate', _ovpnCa, maxLines: 3),
-          _field('Client Certificate', _ovpnCert, maxLines: 3),
-          _field('TLS Key', _ovpnKey, maxLines: 3),
+          _field(strings.text('configOvpn'), _ovpnConfig, maxLines: 4),
+          _field(strings.text('caCertificate'), _ovpnCa, maxLines: 3),
+          _field(strings.text('clientCertificate'), _ovpnCert, maxLines: 3),
+          _field(strings.text('tlsKey'), _ovpnKey, maxLines: 3),
         ];
       case VpnType.ikev2:
         return [
-          _field('Server', _ikeServer),
-          _field('Auth Type (certificate|eap-mschapv2|psk)', _ikeAuth),
-          _field('EAP Identity', _ikeIdentity),
-          _field('Pre-shared Key', _ikePsk, obscure: true),
+          _field(strings.text('server'), _ikeServer),
+          _field(strings.text('authType'), _ikeAuth),
+          _field(strings.text('eapIdentity'), _ikeIdentity),
+          _field(strings.text('psk'), _ikePsk, obscure: true),
         ];
+      case VpnType.windowsL2tp:
+        return [
+          _field('L2TP/IPsec pre-shared key', _windowsPsk, obscure: true),
+        ];
+      case VpnType.windowsAutomatic:
+      case VpnType.windowsPptp:
+      case VpnType.windowsSstp:
+      case VpnType.windowsIkev2:
+        return [const Text('Uses the selected Windows built-in VPN protocol.')];
       case VpnType.builtIn:
-        return [const Text('Uses the OS built-in VPN. No extra config required.')];
+        return [Text(strings.text('builtInDescription'))];
     }
   }
 
@@ -373,6 +418,19 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
           ),
         );
         break;
+      case VpnType.windowsAutomatic:
+      case VpnType.windowsPptp:
+      case VpnType.windowsL2tp:
+      case VpnType.windowsSstp:
+      case VpnType.windowsIkev2:
+        finalProfile = base.copyWith(
+          windowsVpn: WindowsVpnConfig(
+            preSharedKeyRef: _type == VpnType.windowsL2tp
+                ? SecureStorage.windowsPskKey(base.id)
+                : null,
+          ),
+        );
+        break;
       case VpnType.builtIn:
         finalProfile = base;
         break;
@@ -381,6 +439,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     await widget.repo.addOrUpdate(
       finalProfile,
       password: _pass.text.isEmpty ? null : _pass.text,
+      windowsPsk: _windowsPsk.text.trim().isEmpty ? null : _windowsPsk.text.trim(),
     );
     if (mounted) Navigator.pop(context);
   }

@@ -4,6 +4,7 @@ import 'package:esmairo_v/core/models/split_rule.dart';
 import 'package:esmairo_v/data/platform/native_vpn_bridge.dart';
 import 'package:esmairo_v/data/repositories/split_tunnel_store.dart';
 import 'package:esmairo_v/shared/widgets/common.dart';
+import 'package:esmairo_v/l10n/app_strings.dart';
 
 class SplitTunnelingPage extends StatelessWidget {
   const SplitTunnelingPage({super.key});
@@ -11,9 +12,10 @@ class SplitTunnelingPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final split = context.watch<SplitTunnelStore>();
+    final strings = AppStrings.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Split Tunneling')),
+      appBar: AppBar(title: Text(strings.text('split'))),
       body: Column(
         children: [
           Padding(
@@ -21,21 +23,21 @@ class SplitTunnelingPage extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Tunnel mode',
-                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                Text(strings.text('tunnelMode'),
+                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
                 const SizedBox(height: 10),
                 SegmentedButton<TunnelMode>(
                   selected: {split.mode},
                   onSelectionChanged: (s) => split.setMode(s.first),
-                  segments: const [
-                    ButtonSegment(value: TunnelMode.full, label: Text('Full Tunnel')),
-                    ButtonSegment(value: TunnelMode.split, label: Text('Split')),
-                    ButtonSegment(value: TunnelMode.bypass, label: Text('Bypass')),
+                  segments: [
+                    ButtonSegment(value: TunnelMode.full, label: Text(strings.text('fullTunnel'))),
+                    ButtonSegment(value: TunnelMode.split, label: Text(strings.text('splitMode'))),
+                    ButtonSegment(value: TunnelMode.bypass, label: Text(strings.text('bypass'))),
                   ],
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  _modeHint(split.mode),
+                  _modeHint(split.mode, strings),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
@@ -47,11 +49,11 @@ class SplitTunnelingPage extends StatelessWidget {
               length: 3,
               child: Column(
                 children: [
-                  const TabBar(
+                  TabBar(
                     tabs: [
-                      Tab(icon: Icon(Icons.apps_rounded), text: 'Apps'),
-                      Tab(icon: Icon(Icons.language_rounded), text: 'Domains'),
-                      Tab(icon: Icon(Icons.dns_rounded), text: 'IP / CIDR'),
+                      Tab(icon: const Icon(Icons.apps_rounded), text: strings.text('apps')),
+                      Tab(icon: const Icon(Icons.language_rounded), text: strings.text('domains')),
+                      Tab(icon: const Icon(Icons.dns_rounded), text: strings.text('ipCidr')),
                     ],
                   ),
                   Expanded(
@@ -72,14 +74,14 @@ class SplitTunnelingPage extends StatelessWidget {
     );
   }
 
-  String _modeHint(TunnelMode mode) {
+  String _modeHint(TunnelMode mode, AppStrings strings) {
     switch (mode) {
       case TunnelMode.full:
-        return 'All traffic goes through the VPN tunnel.';
+        return strings.text('fullHint');
       case TunnelMode.split:
-        return 'Only selected apps/domains/IPs use the VPN; everything else goes direct.';
+        return strings.text('splitHint');
       case TunnelMode.bypass:
-        return 'All traffic uses the VPN except the selected apps/domains/IPs (direct).';
+        return strings.text('bypassHint');
     }
   }
 }

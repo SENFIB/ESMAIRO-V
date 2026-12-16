@@ -4,6 +4,23 @@ import 'package:esmairo_v/core/models/vpn_profile.dart';
 
 void main() {
   group('VpnProfile serialization', () {
+    test('Windows L2TP profile stores only the secure-store PSK reference', () {
+      final profile = VpnProfile.create(
+        provider: VpnProvider.windowsBuiltIn,
+        name: 'VPNGate L2TP',
+        server: '198.51.100.10',
+        vpnType: VpnType.windowsL2tp,
+      ).copyWith(
+        windowsVpn: const WindowsVpnConfig(preSharedKeyRef: 'esmairo:windows-psk:test'),
+      );
+      final encoded = profile.toJson().toString();
+      expect(encoded, contains('esmairo:windows-psk:test'));
+      expect(encoded, isNot(contains('vpn')));
+      final restored = VpnProfile.fromJson(profile.toJson());
+      expect(restored.vpnType, VpnType.windowsL2tp);
+      expect(restored.windowsVpn?.preSharedKeyRef, 'esmairo:windows-psk:test');
+    });
+
     test('round-trips without leaking the password value', () {
       final p = VpnProfile.create(
         provider: VpnProvider.wireguard,

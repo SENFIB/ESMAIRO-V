@@ -13,7 +13,17 @@ enum VpnProvider {
 
 /// The actual tunnel protocol. A protocol is only shown in the UI when its
 /// native engine is implemented (see VpnEngineRegistry).
-enum VpnType { wireguard, openvpn, ikev2, builtIn }
+enum VpnType { wireguard, openvpn, ikev2, builtIn, windowsAutomatic, windowsPptp, windowsL2tp, windowsSstp, windowsIkev2 }
+
+/// Credentials/settings consumed by Windows' own RAS VPN client.
+class WindowsVpnConfig {
+  /// Reference into OS-backed secure storage; the PSK itself is never serialized.
+  final String? preSharedKeyRef;
+  const WindowsVpnConfig({this.preSharedKeyRef});
+  Map<String, dynamic> toJson() => {'preSharedKeyRef': preSharedKeyRef};
+  factory WindowsVpnConfig.fromJson(Map<String, dynamic> json) =>
+      WindowsVpnConfig(preSharedKeyRef: json['preSharedKeyRef'] as String?);
+}
 
 class WireGuardConfig {
   final String privateKey;
@@ -123,6 +133,7 @@ class VpnProfile {
   final WireGuardConfig? wireguard;
   final OpenVpnConfig? openvpn;
   final Ikev2Config? ikev2;
+  final WindowsVpnConfig? windowsVpn;
   final bool isDefault;
 
   const VpnProfile({
@@ -136,6 +147,7 @@ class VpnProfile {
     this.wireguard,
     this.openvpn,
     this.ikev2,
+    this.windowsVpn,
     this.isDefault = false,
   });
 
@@ -149,6 +161,7 @@ class VpnProfile {
     WireGuardConfig? wireguard,
     OpenVpnConfig? openvpn,
     Ikev2Config? ikev2,
+    WindowsVpnConfig? windowsVpn,
     bool? isDefault,
   }) =>
       VpnProfile(
@@ -162,6 +175,7 @@ class VpnProfile {
         wireguard: wireguard ?? this.wireguard,
         openvpn: openvpn ?? this.openvpn,
         ikev2: ikev2 ?? this.ikev2,
+        windowsVpn: windowsVpn ?? this.windowsVpn,
         isDefault: isDefault ?? this.isDefault,
       );
 
@@ -176,6 +190,7 @@ class VpnProfile {
         'wireguard': wireguard?.toJson(),
         'openvpn': openvpn?.toJson(),
         'ikev2': ikev2?.toJson(),
+        'windowsVpn': windowsVpn?.toJson(),
         'isDefault': isDefault,
       };
 
@@ -201,6 +216,9 @@ class VpnProfile {
             : null,
         ikev2: (j['ikev2'] as Map<String, dynamic>?) != null
             ? Ikev2Config.fromJson(j['ikev2'] as Map<String, dynamic>)
+            : null,
+        windowsVpn: (j['windowsVpn'] as Map<String, dynamic>?) != null
+            ? WindowsVpnConfig.fromJson(j['windowsVpn'] as Map<String, dynamic>)
             : null,
         isDefault: j['isDefault'] as bool? ?? false,
       );

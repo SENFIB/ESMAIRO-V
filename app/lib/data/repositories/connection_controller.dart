@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:esmairo_v/core/models/connection_state.dart';
 import 'package:esmairo_v/core/models/log_entry.dart';
 import 'package:esmairo_v/core/models/vpn_profile.dart';
+import 'package:esmairo_v/core/models/split_rule.dart';
 import 'package:esmairo_v/data/platform/native_vpn_bridge.dart';
 import 'package:esmairo_v/data/repositories/profile_repository.dart';
 import 'package:esmairo_v/data/repositories/split_tunnel_store.dart';
@@ -51,13 +53,25 @@ class ConnectionController extends ChangeNotifier {
   }
 
   Future<void> connect(VpnProfile profile) async {
+    if (profile.provider == VpnProvider.windowsBuiltIn && split.mode != TunnelMode.full) {
+      // Windows RAS full-tunnel routes are currently the only supported policy.
+      // Make the transition explicit and persistent instead of failing to connect
+      // with a stale split-tunnel selection.
+      split.setMode(TunnelMode.full);
+      _log(LogLevel.warning, LogCategory.tunnel,
+          'Windows built-in VPN uses full tunnel; tunnel mode was changed to Full.');
+    }
     _log(LogLevel.info, LogCategory.connection, 'Connecting to "${profile.name}"…');
     try {
+      final password = await profiles.readPassword(profile.id);
+      final windowsPsk = await profiles.readWindowsPsk(profile.id);
       await bridge.connect(
         profile: profile,
         rules: split.rules,
         mode: split.mode,
         settings: settings.network,
+        password: password,
+        windowsPsk: windowsPsk,
       );
       await profiles.markConnected(profile.id);
     } on VpnEngineException catch (e) {

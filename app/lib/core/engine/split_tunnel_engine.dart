@@ -121,13 +121,16 @@ class SplitTunnelEngine {
     }
 
     final hasDouble = str.contains('::');
+    if (hasDouble && str.indexOf('::') != str.lastIndexOf('::')) return null;
     late List<String> parts;
     if (hasDouble) {
       final sides = str.split('::');
       final left = sides[0].isEmpty ? <String>[] : sides[0].split(':');
       final right = sides[1].isEmpty ? <String>[] : sides[1].split(':');
+      // `::` must compress at least one group; otherwise a full uncompressed
+      // address with an extra compression marker is invalid.
       final missing = 8 - (left.length + right.length);
-      if (missing < 0) return null;
+      if (missing < 1) return null;
       parts = [...left, for (int i = 0; i < missing; i++) '0', ...right];
     } else {
       parts = str.split(':');
@@ -160,7 +163,10 @@ class SplitTunnelEngine {
     final netStr = cidr.substring(0, slash);
     final prefix = int.tryParse(cidr.substring(slash + 1));
     final net = _parseIp(netStr);
+    // Reject malformed prefixes instead of indexing beyond the address bytes.
+    // IPv4 has 32 prefix bits; IPv6 has 128.
     if (net == null || prefix == null || net.length != ip.length) return false;
+    if (prefix < 0 || prefix > net.length * 8) return false;
     return _prefixEqual(net, ip, prefix);
   }
 
@@ -169,7 +175,9 @@ class SplitTunnelEngine {
     if (dash == -1) return false;
     final start = _parseIp(range.substring(0, dash));
     final end = _parseIp(range.substring(dash + 1));
-    if (start == null || end == null || start.length != ip.length) return false;
+    if (start == null || end == null ||
+        start.length != ip.length || end.length != ip.length) return false;
+    if (_cmpBytes(start, end) > 0) return false;
     return _cmpBytes(start, ip) <= 0 && _cmpBytes(ip, end) <= 0;
   }
 
