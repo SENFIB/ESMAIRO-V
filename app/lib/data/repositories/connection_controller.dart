@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:esmairo_v/core/models/connection_state.dart';
 import 'package:esmairo_v/core/models/log_entry.dart';
 import 'package:esmairo_v/core/models/vpn_profile.dart';
+import 'package:esmairo_v/core/models/split_rule.dart';
 import 'package:esmairo_v/data/platform/native_vpn_bridge.dart';
 import 'package:esmairo_v/data/repositories/profile_repository.dart';
 import 'package:esmairo_v/data/repositories/split_tunnel_store.dart';
