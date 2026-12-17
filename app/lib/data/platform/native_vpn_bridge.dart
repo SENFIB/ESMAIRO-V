@@ -58,6 +58,17 @@ class NativeVpnBridge {
     }
   }
 
+  /// Requests L2TP/IPsec using VPN Gate's public credentials.
+  Future<void> connectVpnGate(String ip) async {
+    try {
+      await _channel.invokeMethod<void>('connectVpnGate', {'server': ip});
+    } on PlatformException catch (e) {
+      throw VpnEngineException(e.message ?? 'Unable to start L2TP/IPsec.');
+    } on MissingPluginException {
+      throw const VpnEngineException('L2TP/IPsec is not implemented on this platform.');
+    }
+  }
+
   Future<void> disconnect() async {
     try {
       await _channel.invokeMethod<void>('disconnect');

@@ -25,8 +25,8 @@ class _VpnGatePageState extends State<VpnGatePage> {
     ]),
     body: Column(children: [
       const Padding(padding: EdgeInsets.all(12), child: Text(
-        'Android: tap a server to try OpenVPN. Public volunteers may log traffic. '
-        'VPN Gate on Windows and V2Ray are not implemented. No kill switch.')),
+        'Android: try L2TP/IPsec with vpn / vpn / vpn. The feed does not confirm L2TP support; '
+        'try another server if it fails. Windows and V2Ray are not implemented.')),
       Consumer<ConnectionController>(builder: (context, conn, _) => ListTile(
         title: Text('Status: ${conn.state.status.name}'),
         subtitle: Text(conn.state.errorMessage ?? conn.state.serverName ?? 'Not connected'),
@@ -45,7 +45,6 @@ class _VpnGatePageState extends State<VpnGatePage> {
               title: Text('${server.country} · ${server.ip}'),
               subtitle: Text('${server.host} · ping ${server.ping ?? "?"} ms'),
               trailing: const Icon(Icons.power_settings_new),
-              enabled: server.openVpnConfig != null && server.openVpnConfig!.isNotEmpty,
               onTap: () => context.read<ConnectionController>().connectVpnGate(server),
             );
           });

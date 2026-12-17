@@ -30,6 +30,16 @@ jobs:
       - name: Flutter tests
         working-directory: app
         run: flutter test
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: L2TP cryptographic known-answer tests
+        shell: bash
+        run: |
+          mkdir -p /tmp/l2tp-test
+          javac -d /tmp/l2tp-test app/android/app/src/main/java/net/daniellehmann/l2tpvpn/core/*.java test/native-l2tp/net/daniellehmann/l2tpvpn/core/VectorsTest.java
+          java -cp /tmp/l2tp-test net.daniellehmann.l2tpvpn.core.VectorsTest
       - name: Python reference tests
         run: python3 scripts/splittunnel_engine.py && python3 -m unittest discover -s tests -v
 
@@ -64,7 +74,7 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: android-vpngate-wireguard-unverified
+          name: android-l2tp-wireguard-unverified
           path: app/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
 

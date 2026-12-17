@@ -19,8 +19,6 @@ android {
         jvmTarget = "17"
     }
 
-    packagingOptions { jniLibs { useLegacyPackaging = true } }
-
     defaultConfig {
         applicationId = "com.esmairo.vpnclient"
         minSdk = 26 // Android 8.0

@@ -1,10 +1,25 @@
 # ESMAIRO-V
 
-**Android WireGuard integration is experimental and has not been tested against a
-real server or physical device.** Do not rely on this application for security or
-privacy. VPN Gate, L2TP/IPsec, OpenVPN, V2Ray and Windows VPN transport are not
-implemented. The VPN Gate page is a read-only server directory; its servers do not
-supply WireGuard configuration.
+**Status: not a completed VPN client.** An Android userspace L2TP/IPsec engine
+has been integrated for testing with VPN Gate, in addition to the existing Android
+WireGuard backend. Neither backend has been tested on a real device/server in
+this project. The Windows engine and V2Ray are not implemented. No OpenVPN
+engine is included. Do not use the app where privacy or leak protection matters.
+
+## Android VPN Gate L2TP/IPsec (unverified)
+
+On the VPN Gate page, choose a server and grant Android VPN permission. The
+client attempts L2TP/IPsec using public `vpn` / `vpn` / `vpn` credentials. The
+server list is VPN Gate's public CSV and **does not identify L2TP support**;
+not every listed server accepts L2TP/IPsec. The source feed is OpenVPN-oriented,
+but no OpenVPN runtime or connection is used. An independently built client core
+is bundled in the app; there is no need to install another VPN application.
+
+The common PSK is public: it does not authenticate the identity of a VPN Gate
+server against someone who also knows the key. VPN Gate relays are operated by
+volunteers and may log traffic. The integrated L2TP engine has not had an
+independent security audit. Actual connectivity, compatibility, traffic and leak
+tests on a physical device are still required.
 
 ## Android WireGuard test
 
@@ -33,28 +48,14 @@ WireGuard pre-shared keys and multi-peer configs are not supported by the form.
 
 ## CI
 
-GitHub Actions attempts tests and debug builds. `android-vpngate-wireguard-unverified`
+GitHub Actions attempts tests and debug builds. `android-l2tp-wireguard-unverified`
 is a debug APK, not a production release. The Windows artifact is a UI prototype
 with no VPN engine. No CI test establishes a tunnel with a real peer. See
 [TEST_REPORT.md](TEST_REPORT.md) for verified results and limitations.
 
-VPN Gate directory metadata comes from its public OpenVPN CSV over HTTPS. Its
-volunteer operators may log traffic. The common VPN Gate username/password are
-`vpn`/`vpn`; L2TP/IPsec uses PSK `vpn`. These credentials are not WireGuard keys.
+VPN Gate directory metadata comes from its public CSV over HTTPS. Its volunteer
+operators may log traffic. The common VPN Gate username/password are `vpn`/`vpn`;
+L2TP/IPsec uses PSK `vpn`. These credentials are not WireGuard keys.
 
-MIT; see [LICENSE](LICENSE). The WireGuard Android library has its own license.
-
-## Android VPN Gate connection (unverified)
-
-On the VPN Gate page, tap a server with an OpenVPN configuration and grant Android
-VPN permission. The app reconstructs a restricted OpenVPN config from the feed;
-server-supplied scripts and arbitrary options are discarded. Connection still
-requires a real network/device test. If it fails, try another server. Windows
-VPN Gate is not implemented. No app kill switch or leak protection is provided.
-
-The Android OpenVPN integration depends on `openvpn_flutter` (GPL-3.0) and its
-ics-openvpn engine; distributing the combined APK has copyleft obligations. The
-dependency is pinned in `app/pubspec.yaml`, and its source and licensing are at
-https://github.com/nizwar/openvpn_flutter and
-https://github.com/nizwar/openvpn_library. Review their licenses and provide
-corresponding source and notices before distribution.
+The L2TP protocol core is an Apache-2.0 third-party component, documented in
+`third_party/l2tp`. The rest of the project is MIT; see `LICENSE`.

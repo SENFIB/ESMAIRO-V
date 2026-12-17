@@ -69,3 +69,13 @@ An initial Android integration uses `openvpn_flutter` and a restricted VPN Gate
 config builder. It has not yet been built or tested against a real server or device.
 The VPN Gate/Windows and V2Ray backends remain unimplemented. The dependency is
 GPL-3.0; distribution requires license review and corresponding source/notice.
+
+## Follow-up: independent Android L2TP/IPsec integration
+
+The OpenVPN runtime has been removed. The Android L2TP/IPsec protocol core is
+vendored from android-l2tp-client under Apache-2.0; see `third_party/l2tp`. The
+Android host adapter, VPN Gate compatibility, network changes, disconnect/cleanup,
+traffic and leak behaviour have not been tested on a device or real server. The
+Windows engine and V2Ray remain unimplemented. The public `vpn` PSK is not
+authentication against impersonation. Historical test results above refer to
+prior revisions and do not validate this new integration.

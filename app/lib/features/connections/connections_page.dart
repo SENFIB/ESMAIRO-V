@@ -246,10 +246,10 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _field('Connection name', _name),
-              _dropdown<VpnProvider>('VPN Provider', _provider, VpnProvider.values,
+              _dropdown<VpnProvider>('VPN Provider', _provider, VpnProvider.values.where((v) => v != VpnProvider.openvpn || v == _provider).toList(),
                   (e) => e.label, (v) => setState(() => _provider = v)),
               _field('Server name or address', _server),
-              _dropdown<VpnType>('VPN Type', _type, VpnType.values,
+              _dropdown<VpnType>('VPN Type', _type, VpnType.values.where((v) => v != VpnType.openvpn || v == _type).toList(),
                   (e) => e.name.toUpperCase(), (v) => setState(() => _type = v)),
               _field('Username', _user),
               _field('Password', _pass, obscure: true),

@@ -16,10 +16,10 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
 
-/** Android WireGuard backend. This does not implement VPN Gate, V2Ray or a kill switch. */
+/** Android bridge for WireGuard and the embedded L2TP/IPsec backend. */
 class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCallHandler {
     companion object { const val VPN_REQUEST_CODE = 1001 }
-    private var pending: Pair<Config, MethodChannel.Result>? = null
+    private var pending: Pair<() -> Unit, MethodChannel.Result>? = null
     private val backend = WireGuardBackend.get(activity.applicationContext)
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -44,7 +44,7 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
                     val config = Config.Builder().setInterface(iface.build()).addPeer(peer.build()).build()
                     val consent = VpnService.prepare(activity)
                     if (consent != null) {
-                        pending = config to result
+                        pending = ({ backend.connect(config, result) }) to result
                         activity.startActivityForResult(consent, VPN_REQUEST_CODE)
                     } else backend.connect(config, result)
                 } catch (e: Exception) {
@@ -52,10 +52,41 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
                     result.error("CONFIG", "Invalid WireGuard configuration. Check the address, keys, endpoint and routes.", null)
                 }
             }
+            "connectVpnGate" -> {
+                if (pending != null || VpnGateL2tpService.active) {
+                    result.error("BUSY", "A VPN connection is already starting", null); return
+                }
+                val server = call.argument<String>("server") ?: ""
+                val octets = server.split(".")
+                if (octets.size != 4 || octets.any { it.isEmpty() || it.any { c -> !c.isDigit() } ||
+                        (it.toIntOrNull() ?: -1) !in 0..255 }) {
+                    result.error("CONFIG", "Invalid IPv4 server", null); return
+                }
+                val start = {
+                    try {
+                        VpnGateL2tpService.requestedServer = server
+                        VpnGateL2tpService.active = true
+                        activity.startForegroundService(Intent(activity, VpnGateL2tpService::class.java))
+                        result.success(null)
+                    } catch (_: Exception) {
+                        VpnGateL2tpService.active = false
+                        VpnGateL2tpService.requestedServer = null
+                        result.error("START_FAILED", "Unable to start VPN service", null)
+                    }
+                }
+                val consent = VpnService.prepare(activity)
+                if (consent != null) {
+                    pending = start to result
+                    activity.startActivityForResult(consent, VPN_REQUEST_CODE)
+                } else start()
+            }
             "disconnect" -> {
                 pending?.second?.error("CANCELLED", "Connection cancelled", null)
                 pending = null
-                backend.disconnect(result)
+                if (VpnGateL2tpService.active) {
+                    activity.stopService(Intent(activity, VpnGateL2tpService::class.java))
+                    result.success(null)
+                } else backend.disconnect(result)
             }
             "reconnectLast" -> result.error("UNSUPPORTED", "Automatic reconnect is not implemented", null)
             "listApps" -> result.success(listInstalledApps(activity))
@@ -69,7 +100,7 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
     fun onVpnConsent(granted: Boolean) {
         val request = pending ?: return
         pending = null
-        if (granted) backend.connect(request.first, request.second)
+        if (granted) request.first()
         else request.second.error("DENIED", "VPN permission was denied", null)
     }
 
