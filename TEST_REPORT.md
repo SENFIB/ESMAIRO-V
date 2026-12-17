@@ -96,3 +96,10 @@ An isolated Wintun packet-I/O adapter and a fake-driver lifecycle test were adde
 under `native/l2tp/windows`. It is not wired to the L2TP engine or application and
 does not set network routes, DNS or provide leak protection. CI results for this
 change do not represent a real Wintun driver or VPN connection test.
+
+## Windows L2TP packet bridge
+
+A Java/JNI bridge connecting the shared `Platform.Tun` interface to the Windows
+packet adapter has been added. CI runs a concurrency/cleanup test with a fake
+Wintun DLL; no signed driver, routing, real tunnel, VPN server, DNS or leak test
+is involved. This bridge is not yet integrated into the Windows application.

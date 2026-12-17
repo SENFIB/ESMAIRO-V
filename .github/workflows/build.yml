@@ -116,6 +116,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { Get-Content adapter-build.log | ForEach-Object { Write-Output "::error::$_" }; exit 1 }
           cmd /c "ctest --test-dir %RUNNER_TEMP%/wintun-adapter -C Debug --output-on-failure > adapter-test.log 2>&1"
           if ($LASTEXITCODE -ne 0) { Get-Content adapter-test.log | ForEach-Object { Write-Output "::error::$_" }; exit 1 }
+          javac -cp "$env:RUNNER_TEMP/l2tp-test" -d "$env:RUNNER_TEMP/l2tp-test" native/l2tp/windows/java/net/daniellehmann/l2tpvpn/windows/WindowsTun.java native/l2tp/windows/tests/WindowsTunTest.java
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          java -cp "$env:RUNNER_TEMP/l2tp-test" WindowsTunTest "$env:RUNNER_TEMP/wintun-adapter/Debug/esmairo_wintun_jni.dll" "$env:RUNNER_TEMP/wintun-adapter/Debug/fake_wintun.dll"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Generate Windows Flutter runner (native prototype not integrated)
         shell: pwsh
         run: |

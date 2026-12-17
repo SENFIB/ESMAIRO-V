@@ -11,3 +11,8 @@ routes, upstream socket protection, address configuration, DNS, IPv6 policy,
 privilege management or process-crash recovery are implemented. Do not use this
 component as a VPN; it cannot connect. A proper signed driver, routing integration,
 security review and real Windows/server/traffic tests are still required.
+
+The `WindowsTun` Java/JNI bridge implements the protocol core's packet interface.
+CI exercises it against the fake driver only. It still does not configure IP
+addresses/routes/DNS, protect upstream traffic, package a signed driver or hook
+it into Flutter, so this does not produce a functional Windows VPN.
