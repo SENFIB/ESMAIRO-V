@@ -1,3 +1,4 @@
+import 'package:esmairo_v/core/models/vpn_profile.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:esmairo_v/core/engine/vpn_engine.dart';
