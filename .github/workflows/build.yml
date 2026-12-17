@@ -38,8 +38,10 @@ jobs:
         shell: bash
         run: |
           mkdir -p /tmp/l2tp-test
-          javac -d /tmp/l2tp-test app/android/app/src/main/java/net/daniellehmann/l2tpvpn/core/*.java test/native-l2tp/net/daniellehmann/l2tpvpn/core/VectorsTest.java
+          javac -d /tmp/l2tp-test native/l2tp/core/src/net/daniellehmann/l2tpvpn/core/*.java test/native-l2tp/net/daniellehmann/l2tpvpn/core/*.java
           java -cp /tmp/l2tp-test net.daniellehmann.l2tpvpn.core.VectorsTest
+          java -cp /tmp/l2tp-test net.daniellehmann.l2tpvpn.core.LifecycleTest
+          java -cp /tmp/l2tp-test net.daniellehmann.l2tpvpn.core.IkeRobustnessTest
       - name: Python reference tests
         run: python3 scripts/splittunnel_engine.py && python3 -m unittest discover -s tests -v
 
@@ -87,6 +89,24 @@ jobs:
         with:
           flutter-version: '3.24.5'
           cache: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test shared L2TP protocol core on Windows
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/l2tp-test" | Out-Null
+          $sources = (Get-ChildItem native/l2tp/core/src/net/daniellehmann/l2tpvpn/core/*.java).FullName
+          $tests = (Get-ChildItem test/native-l2tp/net/daniellehmann/l2tpvpn/core/*.java).FullName
+          javac -d "$env:RUNNER_TEMP/l2tp-test" $sources $tests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          java -cp "$env:RUNNER_TEMP/l2tp-test" net.daniellehmann.l2tpvpn.core.VectorsTest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          java -cp "$env:RUNNER_TEMP/l2tp-test" net.daniellehmann.l2tpvpn.core.LifecycleTest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          java -cp "$env:RUNNER_TEMP/l2tp-test" net.daniellehmann.l2tpvpn.core.IkeRobustnessTest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Generate Windows Flutter runner (native prototype not integrated)
         shell: pwsh
         run: |

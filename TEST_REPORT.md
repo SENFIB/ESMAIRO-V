@@ -79,3 +79,13 @@ traffic and leak behaviour have not been tested on a device or real server. The
 Windows engine and V2Ray remain unimplemented. The public `vpn` PSK is not
 authentication against impersonation. Historical test results above refer to
 prior revisions and do not validate this new integration.
+
+## Shared protocol core preparation
+
+The Android L2TP/IPsec Java protocol core was moved to `native/l2tp/core` so it
+can also be compiled and tested on Windows. This does **not** implement a Windows
+VPN: Wintun I/O, routing, DNS, lifecycle and the Flutter bridge are still missing.
+A portable regression test was added for a UDP socket leak on failed setup; the
+upstream malformed-IKE test is also included. The current CI run is required to
+verify these changes. A real Windows or Android VPN connection is not established
+by these unit tests.

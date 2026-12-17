@@ -197,18 +197,23 @@ public final class Engine {
                 serverIp = a.getAddress();
             }
             DatagramSocket s = platform.openSocket();
-            DatagramSocket probe = platform.openSocket();
             try {
-                probe.connect(new InetSocketAddress(server, IKE_PORT));
-                localIp = probe.getLocalAddress().getAddress();
-            } finally {
-                probe.close();
+                DatagramSocket probe = platform.openSocket();
+                try {
+                    probe.connect(new InetSocketAddress(server, IKE_PORT));
+                    localIp = probe.getLocalAddress().getAddress();
+                } finally {
+                    probe.close();
+                }
+                if (localIp.length != 4 || (localIp[0] | localIp[1] | localIp[2] | localIp[3]) == 0) {
+                    localIp = new byte[] {10, 0, 0, 2};
+                }
+                socket = s;
+                startReceiver(s);
+            } catch (IOException | RuntimeException e) {
+                s.close();
+                throw e;
             }
-            if (localIp.length != 4 || (localIp[0] | localIp[1] | localIp[2] | localIp[3]) == 0) {
-                localIp = new byte[] {10, 0, 0, 2};
-            }
-            socket = s;
-            startReceiver(s);
             log("connecting to " + server.getHostAddress() + " from " + Bytes.ip(localIp));
         } catch (IOException e) {
             attemptFailed("cannot reach server: " + e.getMessage(), false);
