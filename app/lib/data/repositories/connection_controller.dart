@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'package:esmairo_v/core/models/connection_state.dart';
 import 'package:esmairo_v/core/models/log_entry.dart';
@@ -15,6 +16,9 @@ class ConnectionController extends ChangeNotifier {
   final SplitTunnelStore split;
   final SettingsStore settings;
 
+  late final StreamSubscription<ConnectionStateData> _stateSubscription;
+  late final StreamSubscription<TransferStats> _statsSubscription;
+
   ConnectionStateData _state = const ConnectionStateData();
   TransferStats _stats = const TransferStats();
 
@@ -24,8 +28,11 @@ class ConnectionController extends ChangeNotifier {
     required this.split,
     required this.settings,
   }) {
-    bridge.stateStream.listen(_onState);
-    bridge.statsStream.listen(_onStats);
+    _stateSubscription = bridge.stateStream.listen(_onState, onError: (Object error) {
+      _onState(ConnectionStateData(status: ConnectionStatus.error,
+          errorMessage: "Native state stream unavailable"));
+    });
+    _statsSubscription = bridge.statsStream.listen(_onStats, onError: (Object error) {});
   }
 
   ConnectionStateData get state => _state;
@@ -80,6 +87,13 @@ class ConnectionController extends ChangeNotifier {
     } else {
       _log(LogLevel.warning, LogCategory.connection, 'No previous connection to reconnect.');
     }
+  }
+
+  @override
+  void dispose() {
+    _stateSubscription.cancel();
+    _statsSubscription.cancel();
+    super.dispose();
   }
 
   void _log(LogLevel level, LogCategory category, String message) {

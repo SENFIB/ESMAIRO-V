@@ -1,4 +1,4 @@
-import 'package:esmairo_v/core/models/connection_state.dart';
+export 'connection_state.dart' show ConnectionStatus;
 
 enum LogLevel { info, success, warning, error }
 
@@ -61,6 +61,3 @@ String maskSecret(String? value) {
   if (value.length <= 4) return '••••';
   return '${value.substring(0, 2)}••••${value.substring(value.length - 2)}';
 }
-
-/// Status enum re-export for convenience in UI.
-export 'connection_state.dart' show ConnectionStatus;

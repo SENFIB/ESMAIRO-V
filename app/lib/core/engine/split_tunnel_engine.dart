@@ -1,11 +1,11 @@
+import 'dart:io';
+
 import 'package:esmairo_v/core/models/split_rule.dart';
 
 /// Pure, deterministic Split-Tunneling decision engine.
 ///
 /// This is the *heart* of the project and contains **no native dependencies**, so
-/// it is fully unit-testable and was executed (see TEST_REPORT.md). The native
-/// transport layers call into this to decide, per flow, whether traffic goes
-/// through the tunnel or directly to the internet.
+/// it can be unit-tested. It is not integrated into a native packet transport.
 ///
 /// Resolution algorithm:
 ///   1. Take only enabled rules, sort by [SplitRule.priority] descending.
@@ -28,10 +28,15 @@ class SplitTunnelEngine {
     String? domain,
     String? ip,
   }) {
-    final effective = rules.where((r) => r.enabled).toList()
-      ..sort((a, b) => b.priority.compareTo(a.priority));
+    // Preserve input order for ties; List.sort is not guaranteed to be stable.
+    final effective = rules.asMap().entries.where((e) => e.value.enabled).toList()
+      ..sort((a, b) {
+        final priority = b.value.priority.compareTo(a.value.priority);
+        return priority != 0 ? priority : a.key.compareTo(b.key);
+      });
 
-    for (final rule in effective) {
+    for (final entry in effective) {
+      final rule = entry.value;
       if (_ruleMatches(rule, appId: appId, domain: domain, ip: ip)) {
         return rule.route;
       }
@@ -92,63 +97,10 @@ class SplitTunnelEngine {
   // ---- IP helpers (IPv4 + IPv6 + CIDR + range) ----
 
   static List<int>? _parseIp(String s) {
-    final trimmed = s.trim();
-    if (trimmed.contains(':')) return _parseV6(trimmed);
-    return _parseV4(trimmed);
-  }
-
-  static List<int>? _parseV4(String s) {
-    final parts = s.split('.');
-    if (parts.length != 4) return null;
-    final out = <int>[];
-    for (final p in parts) {
-      final v = int.tryParse(p);
-      if (v == null || v < 0 || v > 255) return null;
-      out.add(v);
-    }
-    return out;
-  }
-
-  static List<int>? _parseV6(String s) {
-    String str = s;
-    List<int>? tailBytes;
-    if (str.contains('.')) {
-      final lastColon = str.lastIndexOf(':');
-      final v4 = _parseV4(str.substring(lastColon + 1));
-      if (v4 == null) return null;
-      tailBytes = v4;
-      str = str.substring(0, lastColon);
-    }
-
-    final hasDouble = str.contains('::');
-    late List<String> parts;
-    if (hasDouble) {
-      final sides = str.split('::');
-      final left = sides[0].isEmpty ? <String>[] : sides[0].split(':');
-      final right = sides[1].isEmpty ? <String>[] : sides[1].split(':');
-      final missing = 8 - (left.length + right.length);
-      if (missing < 0) return null;
-      parts = [...left, for (int i = 0; i < missing; i++) '0', ...right];
-    } else {
-      parts = str.split(':');
-      if (parts.length != 8) return null;
-    }
-    if (parts.length != 8) return null;
-
-    final groups = <int>[];
-    for (final p in parts) {
-      if (p.isEmpty) return null;
-      final v = int.tryParse(p, radix: 16);
-      if (v == null || v < 0 || v > 0xFFFF) return null;
-      groups.add(v >> 8);
-      groups.add(v & 0xFF);
-    }
-    if (tailBytes != null) {
-      for (int i = 0; i < 4; i++) groups.removeLast();
-      groups.addAll(tailBytes);
-    }
-    if (groups.length != 16) return null;
-    return groups;
+    final value = s.trim();
+    // Scoped addresses do not represent portable routing rules.
+    if (value.contains('%')) return null;
+    return InternetAddress.tryParse(value)?.rawAddress;
   }
 
   static bool _cidrContains(String cidr, List<int> ip) {
@@ -160,7 +112,8 @@ class SplitTunnelEngine {
     final netStr = cidr.substring(0, slash);
     final prefix = int.tryParse(cidr.substring(slash + 1));
     final net = _parseIp(netStr);
-    if (net == null || prefix == null || net.length != ip.length) return false;
+    if (net == null || prefix == null || net.length != ip.length ||
+        prefix < 0 || prefix > net.length * 8) return false;
     return _prefixEqual(net, ip, prefix);
   }
 
@@ -169,7 +122,7 @@ class SplitTunnelEngine {
     if (dash == -1) return false;
     final start = _parseIp(range.substring(0, dash));
     final end = _parseIp(range.substring(dash + 1));
-    if (start == null || end == null || start.length != ip.length) return false;
+    if (start == null || end == null || start.length != ip.length || end.length != ip.length) return false;
     return _cmpBytes(start, ip) <= 0 && _cmpBytes(ip, end) <= 0;
   }
 

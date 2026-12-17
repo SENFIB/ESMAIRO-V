@@ -1,0 +1,82 @@
+name: Prototype validation and builds
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          cache: true
+      - name: Install dependencies
+        working-directory: app
+        run: flutter pub get
+      - name: Analyze
+        working-directory: app
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Flutter tests
+        working-directory: app
+        run: flutter test
+      - name: Python reference tests
+        run: python3 scripts/splittunnel_engine.py && python3 -m unittest discover -s tests -v
+
+  android-prototype:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          cache: true
+      - name: Generate missing Gradle scaffolding
+        run: |
+          flutter create --platforms android --project-name esmairo_v "$RUNNER_TEMP/scaffold"
+          cp "$RUNNER_TEMP/scaffold/android/gradlew" app/android/
+          cp -r "$RUNNER_TEMP/scaffold/android/gradle" app/android/
+          cp "$RUNNER_TEMP/scaffold/android/build.gradle" app/android/
+          chmod +x app/android/gradlew
+      - name: Build debug APK (VPN transport unavailable)
+        working-directory: app
+        run: flutter pub get && flutter build apk --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-prototype-not-a-vpn
+          path: app/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+
+  windows-prototype:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          cache: true
+      - name: Generate Windows Flutter runner (native prototype not integrated)
+        shell: pwsh
+        run: |
+          flutter create --platforms windows --project-name esmairo_v "$env:RUNNER_TEMP/scaffold"
+          Remove-Item app/windows -Recurse -Force
+          Copy-Item "$env:RUNNER_TEMP/scaffold/windows" app/windows -Recurse
+      - name: Build Windows debug prototype
+        working-directory: app
+        run: flutter pub get && flutter build windows --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-prototype-not-a-vpn
+          path: app/build/windows/x64/runner/Debug/
+          if-no-files-found: error

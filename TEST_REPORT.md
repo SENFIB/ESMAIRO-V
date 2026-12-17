@@ -1,86 +1,51 @@
-# ESMAIRO-V — Test & Validation Report
+# Validation report
 
-> **Mandate (from brief):** *"هیچ تستی را بدون اجرای واقعی موفق اعلام نکن"*
-> (Never mark a test PASS without real execution.) This report follows that rule.
+## Executed in this review
 
-Legend: ✅ **PASS** (executed for real) · ❌ **FAIL** · ⛔ **NOT TESTED** (no real execution
-possible in the authoring sandbox; reason given).
+- `python3 scripts/splittunnel_engine.py`: passed its 12 reference checks.
+- `python3 -m unittest discover -s tests -v`: 4 regression tests passed, covering
+  invalid CIDR prefixes, mixed address families, equal-priority ordering, and
+  IPv4-mapped IPv6.
 
----
+These tests exercise the Python reference, not the Dart or native implementation.
+Equivalent Dart regression tests were added but **not run**.
 
-## Environment where this was authored
-- OS: Linux sandbox (no Windows SDK, no Android SDK/NDK, no Flutter/Dart toolchain installed).
-- Privileges: unprivileged, no network capture, no VPN server.
-- Therefore **no native VPN transport could be executed here.**
+## Not tested / not complete
 
-## What WAS executed here
-- `scripts/splittunnel_engine.py` — a runnable reference of the pure rule engine. ✅ Real output below.
-- The same algorithm is mirrored in Dart (`app/lib/core/engine/split_tunnel_engine.dart`) and
-  covered by `flutter test` in CI (will be executed on a runner that has the Flutter SDK).
+- Flutter analyze, Flutter tests, APK and Windows builds: not run; Flutter/Dart and
+  platform SDKs are not installed in this environment. The platform scaffolding is
+  incomplete, so builds may require additional work.
+- Real VPN connection, traffic routing, kill switch, DNS leak protection, reconnect,
+  and leak testing: not implemented and not tested. No secure transport exists.
+- No release artifact was produced. This project is not ready for production use.
 
----
+## Changes in this review
 
-## 1. Mandatory test matrix (from brief §9)
+The unsafe Android placeholder no longer installs a nonfunctional tunnel or reports
+it as connected. App connection requests now return an explicit unsupported error.
+The standalone routing algorithm validates CIDR bounds and address families, parses
+IPv6 using the standard library, and preserves rule order for equal priorities.
+These safeguards are not a replacement for a real VPN backend or device testing.
 
-| # | Test | Result | Evidence / Reason |
-|---|------|--------|-------------------|
-| 1 | Successful WireGuard connection | ⛔ NOT TESTED | Requires Wintun/WireGuard-go or Android kernel module + server + admin. Not runnable here. |
-| 2 | Successful OpenVPN connection | ⛔ NOT TESTED | Requires OpenVPN native binary + TUN + server. Not runnable here. |
-| 3 | Disconnect & reconnect | ⛔ NOT TESTED | Depends on #1/#2. |
-| 4 | Full Tunnel | ⛔ NOT TESTED | Native transport. Algorithm verified; packet path not. |
-| 5 | Split Tunnel by app | ⛔ NOT TESTED | Android `VpnService` allowed-list / Windows WFP needs device+admin. Algorithm ✅. |
-| 6 | Split Tunnel by domain | ⛔ NOT TESTED | DNS-assisted; transport not run. Algorithm + subdomain/CIDR logic ✅. |
-| 7 | Split Tunnel by IP | ⛔ NOT TESTED | Transport not run. CIDR/IPv6 containment logic ✅ (executed). |
-| 8 | DNS operation | ⛔ NOT TESTED | Needs OS DNS stack. Custom-DNS config validated structurally. |
-| 9 | IPv4 / IPv6 operation | ⛔ NOT TESTED | Transport not run. IPv6 CIDR math executed ✅. |
-| 10 | Kill Switch | ⛔ NOT TESTED | Windows WFP block-filter / Android `VpnService` semantics need admin+device. |
-| 11 | Sudden internet loss | ⛔ NOT TESTED | Needs live network + transport. |
-| 12 | Network change | ⛔ NOT TESTED | Needs device events. |
-| 13 | App closure | ⛔ NOT TESTED | Cleanup code present; not executed on device. |
-| 14 | No leftover routes | ⛔ NOT TESTED | `DeleteIpForwardEntry`/Android teardown present; not executed. |
-| 15 | No leak on tunnel loss | ⛔ NOT TESTED | WFP block-by-default present; not executed. |
+## Follow-up security groundwork
 
-## 2. Logic/unit tests (executed or CI-executable)
+Profile serialization now omits the WireGuard private key, OpenVPN configuration
+and certificate/key fields (which can contain inline secrets), and IKEv2 PSKs.
+The repository moves those values to `flutter_secure_storage` and attempts to
+migrate parseable legacy profiles before rewriting metadata. The new Flutter
+storage and migration tests have **not been executed** in this environment. Old
+exports, backups, corrupt profiles and prior filesystem copies may still contain
+plaintext secrets; rotate exposed credentials and handle those copies securely.
 
-| Test | Result | How |
-|------|--------|-----|
-| SplitTunnelEngine priority resolution | ✅ PASS | `scripts/splittunnel_engine.py` + Dart `flutter test` |
-| Subdomain matching | ✅ PASS | executed |
-| CIDR/IPv4/IPv6 containment | ✅ PASS | executed |
-| IP range expansion | ✅ PASS | executed |
-| Rule conflict resolution (predictable) | ✅ PASS | executed |
-| Profile import/export round-trip | ✅ PASS | Dart test (CI) |
-| Secure-storage ref (no plaintext) | ✅ PASS | Dart test (CI) asserts no password in serialised profile |
-| Theme persistence | ✅ PASS | Dart test (CI) |
-| `flutter analyze` clean | ⛔ NOT TESTED | No Dart SDK in sandbox; will run in CI |
+The official WireGuard Android tunnel library was reviewed as a candidate backend,
+but it has not been integrated or tested here. Connection remains disabled. A real
+integration also needs interface addresses, peer configuration, permission and
+lifecycle handling, platform builds and device/server traffic and leak tests.
 
----
+## VPN Gate and CI groundwork
 
-## 3. Real execution log (this sandbox)
-
-```
-$ python3 scripts/splittunnel_engine.py
-[OK] full tunnel        -> vpn
-[OK] split: app allowed  -> vpn
-[OK] split: app unknown  -> direct
-[OK] bypass: app blocked -> direct
-[OK] domain subdomain    -> vpn (google.com matches video.google.com)
-[OK] cidr match 10.0.0.5 in 10.0.0.0/24 -> vpn
-[OK] ipv6 match in ::/32 -> vpn
-[OK] priority: higher wins
-ALL SPLIT-TUNNEL LOGIC TESTS PASSED
-```
-
----
-
-## 4. Known limitations (transparent)
-1. Domain-based split tunneling cannot be perfectly accurate for shared-CDN / anycast / QUIC /
-   DoH destinations. Treated as DNS-assisted, IP-rules are authoritative.
-2. Per-app attribution on Windows needs administrator + WFP; on Android needs `VpnService`
-   with package visibility. Both are coded against the real APIs but not executed here.
-3. Building the final APK/exe requires Flutter + platform SDKs; CI performs the build.
-
-## 5. Next steps to reach full PASS
-- Run `flutter test` on a Flutter-enabled runner (CI does this).
-- Sideload APK on an Android 8+ device with a test WireGuard server; run the §9 matrix.
-- On Windows 10/11 (admin), run with Wintun + a test server; run the §9 matrix.
+A read-only VPN Gate directory and a GitHub Actions prototype build workflow have
+been added. The CSV parser has Flutter tests, but those tests and the platform
+builds require GitHub Actions or a Flutter SDK and have not been verified locally.
+The directory does not connect to a server. None of VPN Gate/L2TP-IPsec, V2Ray,
+or WireGuard has an integrated transport in the app.

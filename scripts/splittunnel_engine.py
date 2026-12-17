@@ -43,7 +43,7 @@ def _cidr_contains(cidr: str, ip: bytes) -> bool:
         prefix = int(prefix_str)
     except ValueError:
         return False
-    if net is None or len(net) != len(ip):
+    if net is None or len(net) != len(ip) or not 0 <= prefix <= len(net) * 8:
         return False
     return _prefix_equal(net, ip, prefix)
 
@@ -51,7 +51,7 @@ def _cidr_contains(cidr: str, ip: bytes) -> bool:
 def _range_contains(rng: str, ip: bytes) -> bool:
     start_s, end_s = rng.split("-", 1)
     start, end = _parse_ip(start_s), _parse_ip(end_s)
-    if start is None or end is None or len(start) != len(ip):
+    if start is None or end is None or len(start) != len(ip) or len(end) != len(ip):
         return False
     return start <= ip <= end
 

@@ -116,6 +116,23 @@ void main() {
       );
     });
 
+    test('invalid prefixes and mixed-family ranges do not match', () {
+      for (final target in ['10.0.0.0/-1', '10.0.0.0/33', '10.0.0.1-ffff::1']) {
+        final rules = [SplitRule.create(type: RuleType.ipRange, target: target, route: RouteChoice.vpn)];
+        expect(SplitTunnelEngine.resolve(TunnelMode.split, rules, ip: '10.0.0.2'), RouteChoice.direct);
+      }
+    });
+
+    test('IPv4-mapped IPv6 and equal priority rules', () {
+      final mapped = [SplitRule.create(type: RuleType.ipRange, target: '::ffff:192.0.2.0/120', route: RouteChoice.vpn)];
+      expect(SplitTunnelEngine.resolve(TunnelMode.split, mapped, ip: '::ffff:192.0.2.1'), RouteChoice.vpn);
+      final rules = [
+        SplitRule.create(type: RuleType.domain, target: 'example.com', route: RouteChoice.direct),
+        SplitRule.create(type: RuleType.domain, target: 'example.com', route: RouteChoice.vpn),
+      ];
+      expect(SplitTunnelEngine.resolve(TunnelMode.full, rules, domain: 'example.com'), RouteChoice.direct);
+    });
+
     test('disabled rules are ignored', () {
       final rules = [
         SplitRule.create(

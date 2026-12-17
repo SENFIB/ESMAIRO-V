@@ -33,7 +33,7 @@ class WireGuardConfig {
   });
 
   Map<String, dynamic> toJson() => {
-        'privateKey': privateKey,
+        'privateKey': '', // Secret is stored separately, never in profile metadata.
         'publicKey': publicKey,
         'endpoint': endpoint,
         'allowedIPs': allowedIPs,
@@ -67,10 +67,11 @@ class OpenVpnConfig {
   });
 
   Map<String, dynamic> toJson() => {
-        'configText': configText,
-        'caCert': caCert,
-        'clientCert': clientCert,
-        'tlsKey': tlsKey,
+        // .ovpn text and certificate fields can contain inline private keys.
+        'configText': '',
+        'caCert': '',
+        'clientCert': '',
+        'tlsKey': '',
         'authUserPass': authUserPass,
       };
 
@@ -100,7 +101,7 @@ class Ikev2Config {
         'server': server,
         'authType': authType,
         'eapIdentity': eapIdentity,
-        'psk': psk,
+        'psk': '', // Stored separately.
       };
 
   factory Ikev2Config.fromJson(Map<String, dynamic> j) => Ikev2Config(

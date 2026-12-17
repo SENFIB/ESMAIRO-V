@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:esmairo_v/app/theme.dart';
+import 'package:esmairo_v/features/vpngate/vpngate_page.dart';
 import 'package:esmairo_v/data/storage/settings_store.dart';
 import 'package:esmairo_v/features/dashboard/dashboard_page.dart';
 import 'package:esmairo_v/features/connections/connections_page.dart';
@@ -40,6 +41,7 @@ class _AppShellState extends State<AppShell> {
   int _index = 0;
 
   final List<_NavItem> _items = const [
+    _NavItem(icon: Icons.public, label: 'VPN Gate', page: VpnGatePage()),
     _NavItem(icon: Icons.dashboard_rounded, label: 'Dashboard', page: DashboardPage()),
     _NavItem(icon: Icons.vpn_key_rounded, label: 'Connections', page: ConnectionsPage()),
     _NavItem(icon: Icons.call_split_rounded, label: 'Split Tunnel', page: SplitTunnelingPage()),

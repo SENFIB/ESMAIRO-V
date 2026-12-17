@@ -1,3 +1,5 @@
+> **Status correction:** This is historical design material, not a description of a working VPN. No protocol transport, kill switch, or DNS leak protection is implemented or verified. Connection attempts are disabled; see README.md and TEST_REPORT.md.
+
 # ESMAIRO-V — Technical Architecture
 
 This document is the **technical design** referenced by the project brief. It is the source

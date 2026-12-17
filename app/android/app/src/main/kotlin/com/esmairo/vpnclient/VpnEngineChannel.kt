@@ -29,8 +29,7 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
                 result.success(null)
             }
             "reconnectLast" -> {
-                EsmairoVpnService.reconnect(activity)
-                result.success(null)
+                result.error("NOT_IMPLEMENTED", "VPN transport is not implemented.", null)
             }
             "listApps" -> result.success(listInstalledApps(activity))
             "getRouteTable" -> result.success(readRouteTable())
@@ -44,31 +43,7 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
     }
 
     private fun handleConnect(call: MethodCall, result: MethodChannel.Result) {
-        val profile = call.argument<Any>("profile") ?: run {
-            result.error("BAD_ARGS", "profile missing", null); return
-        }
-        @Suppress("UNCHECKED_CAST")
-        val rules = call.argument<List<Any>>("rules") ?: emptyList<Any>()
-        val mode = call.argument<String>("mode") ?: "full"
-        val settings = call.argument<Any>("settings") ?: emptyMap<String, Any>()
-
-        val intent = Intent(activity, EsmairoVpnService::class.java).apply {
-            putExtra("profile", JSONObject(profile as Map<*, *>).toString())
-            putExtra("rules", JSONArray(rules).toString())
-            putExtra("mode", mode)
-            putExtra("settings", JSONObject(settings as Map<*, *>).toString())
-        }
-
-        // VpnService.prepare() must be granted by the user once per app.
-        val prepared = VpnService.prepare(activity)
-        if (prepared != null) {
-            pendingConnectIntent = intent
-            activity.startActivityForResult(prepared, VPN_REQUEST_CODE)
-            result.success("awaiting-consent")
-        } else {
-            MainActivity.startVpn(activity, intent)
-            result.success("connecting")
-        }
+        result.error("NOT_IMPLEMENTED", "VPN transport is not implemented; no tunnel was started.", null)
     }
 
     private fun listInstalledApps(context: Context): List<Map<String, String>> {
@@ -93,7 +68,7 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
     }
 
     private fun dnsStatus(context: Context): Map<String, Any> =
-        mapOf("status" to "ok", "note" to "per-network DNS via LinkProperties")
+        mapOf("status" to "unavailable", "note" to "DNS leak protection is not implemented")
 }
 
 /** Forwards connection state to Dart via EventChannel. */

@@ -20,7 +20,7 @@ class AboutPage extends StatelessWidget {
           const Center(
             child: Text('ESMAIRO-V', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
           ),
-          const Center(child: Text('Professional VPN Client · v0.1.0')),
+          const Center(child: Text('VPN prototype · v0.1.0')),
           const SizedBox(height: 24),
           Card(
             child: Padding(
@@ -64,7 +64,7 @@ class AboutPage extends StatelessWidget {
                         title: Text(t.name.toUpperCase()),
                         subtitle: Text(VpnEngineRegistry.isImplemented(t)
                             ? 'Engine registered (Android Kotlin / Windows C++)'
-                            : 'Not implemented — hidden in UI'),
+                            : 'Not implemented — configuration only'),
                       )),
                 ],
               ),
@@ -76,9 +76,8 @@ class AboutPage extends StatelessWidget {
               padding: EdgeInsets.all(16),
               child: Text(
                 'Note: Native VPN transport (WireGuard / OpenVPN / IKEv2 packet path) '
-                'requires the platform SDK, administrator/root privileges, a VPN server and a '
-                'real device. The split-tunneling decision engine is pure Dart and fully '
-                'unit-tested. See TEST_REPORT.md for the honest validation matrix.',
+                'is not implemented. No secure connection can be established and routing, '
+                'kill switch and DNS leak protection are not enforced. See TEST_REPORT.md.',
                 style: TextStyle(fontSize: 13),
               ),
             ),

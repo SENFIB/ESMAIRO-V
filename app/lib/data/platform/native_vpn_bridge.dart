@@ -25,24 +25,11 @@ class NativeVpnBridge {
     required TunnelMode mode,
     required NetworkSettings settings,
   }) async {
-    try {
-      await _channel.invokeMethod<void>('connect', {
-        'profile': profile.toJson(),
-        'rules': rules.map((r) => r.toJson()).toList(),
-        'mode': mode.name,
-        'settings': settings.toJson(),
-      });
-    } on PlatformException catch (e) {
-      throw VpnEngineException(
-        'Native VPN engine error: ${e.message ?? e.code}. '
-        'Build the Android or Windows target with the native engine to connect.',
-      );
-    } on MissingPluginException {
-      throw const VpnEngineException(
-        'Native VPN engine is not available on this platform. '
-        'Run on Android or Windows with the native backend compiled in.',
-      );
-    }
+    // No protocol backend is integrated. Never report a successful connection
+    // or install routes until a real packet transport is available.
+    throw const VpnEngineException(
+      'VPN transport is not implemented. No secure connection was started.',
+    );
   }
 
   Future<void> disconnect() async {

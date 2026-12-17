@@ -12,6 +12,7 @@ class SecureStorage {
   final FlutterSecureStorage _box;
 
   static String passwordKey(String profileId) => 'esmairo:pw:$profileId';
+  static String protocolSecretsKey(String profileId) => 'esmairo:protocol:$profileId';
   static String wgKeyKey(String profileId) => 'esmairo:wg:$profileId';
 
   Future<void> write(String key, String value) => _box.write(key: key, value: value);

@@ -29,9 +29,23 @@ void main() {
 
       final restored = VpnProfile.fromJson(json);
       expect(restored.name, 'My Server');
-      expect(restored.wireguard?.privateKey, 'SUPER_SECRET_KEY');
+      expect(restored.wireguard?.privateKey, isEmpty);
       expect(restored.passwordRef, 'pw-123'); // only the ref, not the value
     });
+  });
+
+  test('protocol metadata does not export inline credentials', () {
+    final profile = VpnProfile.create(
+      provider: VpnProvider.openvpn, name: 'test', server: 'example.com',
+      vpnType: VpnType.openvpn,
+    ).copyWith(
+      openvpn: const OpenVpnConfig(configText: 'inline-private-key', tlsKey: 'tls-secret'),
+      ikev2: const Ikev2Config(server: 'example.com', psk: 'psk-secret'),
+    );
+    final serialized = profile.toJson().toString();
+    expect(serialized, isNot(contains('inline-private-key')));
+    expect(serialized, isNot(contains('tls-secret')));
+    expect(serialized, isNot(contains('psk-secret')));
   });
 
   group('LogEntry / secret masking', () {

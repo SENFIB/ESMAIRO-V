@@ -270,7 +270,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     switch (_type) {
       case VpnType.wireguard:
         return [
-          _field('Private Key', _wgPriv),
+          _field('Private Key', _wgPriv, obscure: true),
           _field('Public Key', _wgPub),
           _field('Endpoint (host:port)', _wgEndpoint),
           _field('Allowed IPs', _wgAllowed),
