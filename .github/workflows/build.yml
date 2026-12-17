@@ -107,6 +107,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           java -cp "$env:RUNNER_TEMP/l2tp-test" net.daniellehmann.l2tpvpn.core.IkeRobustnessTest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build and test Windows Wintun packet adapter (fake driver)
+        shell: pwsh
+        run: |
+          cmd /c "cmake -S native/l2tp/windows -B %RUNNER_TEMP%/wintun-adapter -A x64 > adapter-config.log 2>&1"
+          if ($LASTEXITCODE -ne 0) { Get-Content adapter-config.log | ForEach-Object { Write-Output "::error::$_" }; exit 1 }
+          cmd /c "cmake --build %RUNNER_TEMP%/wintun-adapter --config Debug > adapter-build.log 2>&1"
+          if ($LASTEXITCODE -ne 0) { Get-Content adapter-build.log | ForEach-Object { Write-Output "::error::$_" }; exit 1 }
+          cmd /c "ctest --test-dir %RUNNER_TEMP%/wintun-adapter -C Debug --output-on-failure > adapter-test.log 2>&1"
+          if ($LASTEXITCODE -ne 0) { Get-Content adapter-test.log | ForEach-Object { Write-Output "::error::$_" }; exit 1 }
       - name: Generate Windows Flutter runner (native prototype not integrated)
         shell: pwsh
         run: |

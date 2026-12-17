@@ -89,3 +89,10 @@ A portable regression test was added for a UDP socket leak on failed setup; the
 upstream malformed-IKE test is also included. The current CI run is required to
 verify these changes. A real Windows or Android VPN connection is not established
 by these unit tests.
+
+## Windows packet I/O groundwork
+
+An isolated Wintun packet-I/O adapter and a fake-driver lifecycle test were added
+under `native/l2tp/windows`. It is not wired to the L2TP engine or application and
+does not set network routes, DNS or provide leak protection. CI results for this
+change do not represent a real Wintun driver or VPN connection test.
