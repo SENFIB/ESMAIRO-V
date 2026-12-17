@@ -1,8 +1,9 @@
 #pragma once
 
 #ifdef _WIN32
+#include <winsock2.h>
 #include <windows.h>
-#include <netioapi.h>
+#include <iphlpapi.h>
 #include <cstdint>
 #include <mutex>
 #include <shared_mutex>
