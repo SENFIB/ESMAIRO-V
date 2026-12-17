@@ -49,3 +49,7 @@ been added. The CSV parser has Flutter tests, but those tests and the platform
 builds require GitHub Actions or a Flutter SDK and have not been verified locally.
 The directory does not connect to a server. None of VPN Gate/L2TP-IPsec, V2Ray,
 or WireGuard has an integrated transport in the app.
+
+GitHub Actions run 50018479748: Flutter analysis and tests passed; Android debug
+prototype APK built; Windows prototype build failed. No device, server, transport,
+or leak test was performed. These results do not validate VPN functionality.
