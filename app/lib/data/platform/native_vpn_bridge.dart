@@ -25,11 +25,37 @@ class NativeVpnBridge {
     required TunnelMode mode,
     required NetworkSettings settings,
   }) async {
-    // No protocol backend is integrated. Never report a successful connection
-    // or install routes until a real packet transport is available.
-    throw const VpnEngineException(
-      'VPN transport is not implemented. No secure connection was started.',
-    );
+    if (profile.vpnType != VpnType.wireguard || profile.wireguard == null) {
+      throw const VpnEngineException('Only Android WireGuard is available; other protocols are not implemented.');
+    }
+    if (mode != TunnelMode.full || rules.any((r) => r.enabled)) {
+      throw const VpnEngineException('Split tunnel rules are not implemented. Select Full Tunnel and disable all rules.');
+    }
+    if (settings.killSwitch || settings.dnsLeakProtection || settings.autoReconnect ||
+        settings.autoConnectOnLaunch || settings.blockOnNetworkChange) {
+      throw const VpnEngineException('Advanced security and reconnect settings are not implemented. Turn them off before connecting.');
+    }
+    if (!settings.ipv4 || !settings.ipv6) {
+      throw const VpnEngineException('IPv4 and IPv6 switches must both be enabled for full tunnel.');
+    }
+    final wg = profile.wireguard!;
+    try {
+      await _channel.invokeMethod<void>('connect', {
+        'name': profile.name,
+        'privateKey': wg.privateKey,
+        'addresses': wg.addresses,
+        'publicKey': wg.publicKey,
+        'endpoint': wg.endpoint,
+        'allowedIPs': wg.allowedIPs,
+        'dns': wg.dns,
+        'keepalive': wg.persistentKeepalive,
+        'mtu': settings.mtu,
+      });
+    } on PlatformException catch (e) {
+      throw VpnEngineException(e.message ?? 'WireGuard could not start.');
+    } on MissingPluginException {
+      throw const VpnEngineException('WireGuard is supported on Android only.');
+    }
   }
 
   Future<void> disconnect() async {

@@ -1,54 +1,45 @@
 # ESMAIRO-V
 
-ESMAIRO-V is an **unfinished VPN client prototype**, not a usable VPN product.
+**Android WireGuard integration is experimental and has not been tested against a
+real server or physical device.** Do not rely on this application for security or
+privacy. VPN Gate, L2TP/IPsec, OpenVPN, V2Ray and Windows VPN transport are not
+implemented. The VPN Gate page is a read-only server directory; its servers do not
+supply WireGuard configuration.
 
-> **Security warning:** No WireGuard, OpenVPN, IKEv2 or Windows VPN transport is
-> integrated. The application cannot establish a secure VPN connection. Split
-> tunneling, the kill switch and DNS leak protection are **not enforced**. Do not
-> rely on this application for privacy, security or production use.
+## Android WireGuard test
 
-Connection attempts through the app and Android channel are deliberately rejected
-until a working transport is implemented. The interface and configuration models
-are prototypes; choosing a protocol in the profile editor does not implement it.
-The code in `native/windows` is experimental reference code, not a verified backend.
+The Android build integrates the official Apache-2.0 WireGuard Android tunnel
+library (`com.wireguard.android:tunnel`, wireguard-go backend). You need your own
+working WireGuard server and matching client configuration. In Connections, create
+a WireGuard profile and enter:
 
-## Project layout
+- Client private key and interface address(es), for example `10.0.0.2/32`.
+- **Server/peer** public key and endpoint (`host:port`).
+- Allowed IPs `0.0.0.0/0, ::/0`, optional DNS, and keepalive.
 
-- `app/lib`: Flutter UI, models, storage, and a standalone routing decision engine.
-- `app/android`: Android platform integration (connection disabled).
-- `app/windows` and `native/windows`: incomplete Windows runner and native prototype.
-- `scripts/splittunnel_engine.py`: Python reference for routing decisions; it does not
-  test the Dart implementation or enforce system traffic routing.
-- `tests`: Python regression tests.
+Select Full Tunnel, disable all split rules and turn off all unsupported security
+and reconnect switches on the Network page. IPv4 and IPv6 must both be enabled.
+The WireGuard profile's DNS and MTU apply; the separate custom DNS list does not.
+Grant Android VPN permission, initiate traffic, and inspect whether a handshake is
+shown. `Connected` means the backend reported a handshake since startup; it is not
+proof that internet access works or that traffic cannot leak. Check real traffic,
+IPv4, IPv6, DNS and external IP independently. Turn off the tunnel after testing.
 
-## Validation
+**There is no app kill switch, DNS leak protection, automatic reconnect, per-app,
+domain or IP split tunneling, or Always-on/lockdown support.** The system can route
+traffic outside the tunnel before connection, on disconnect, or on process death.
+Do not use this build where leaks matter. IPs unsupported by your server may fail.
+WireGuard pre-shared keys and multi-peer configs are not supported by the form.
 
-```sh
-python3 scripts/splittunnel_engine.py
-python3 -m unittest discover -s tests -v
-cd app
-flutter pub get
-flutter analyze
-flutter test
-```
+## CI
 
-Flutter and platform SDKs are needed for the latter commands. Platform project
-scaffolding is incomplete (including the Windows top-level CMake project and Android
-Gradle wrapper), so successful APK or Windows builds cannot be assumed. See
-[TEST_REPORT.md](TEST_REPORT.md) for what was actually executed and remaining work.
+GitHub Actions attempts tests and debug builds. `android-wireguard-test-unverified`
+is a debug APK, not a production release. The Windows artifact is a UI prototype
+with no VPN engine. No CI test establishes a tunnel with a real peer. See
+[TEST_REPORT.md](TEST_REPORT.md) for verified results and limitations.
 
-MIT licensed; see [LICENSE](LICENSE).
+VPN Gate directory metadata comes from its public OpenVPN CSV over HTTPS. Its
+volunteer operators may log traffic. The common VPN Gate username/password are
+`vpn`/`vpn`; L2TP/IPsec uses PSK `vpn`. These credentials are not WireGuard keys.
 
-## VPN Gate directory and prototype builds
-
-The VPN Gate page reads the public OpenVPN CSV over HTTPS and displays server
-metadata. It does not establish a VPN, guarantee server availability, or imply
-that a server supports L2TP/IPsec, WireGuard or V2Ray. Public volunteer servers
-may log traffic. VPN Gate's common username/password are `vpn`/`vpn`; the L2TP
-pre-shared key is `vpn`. These credentials are not WireGuard or V2Ray settings.
-Do not paste private keys into public profiles or export files.
-
-The GitHub Actions workflow attempts to run tests and build **debug prototypes**.
-It regenerates incomplete platform scaffolding in the CI workspace; its Windows
-runner does not contain the experimental native code. Artifacts, when produced,
-are not functional VPN clients and are not production releases.
+MIT; see [LICENSE](LICENSE). The WireGuard Android library has its own license.

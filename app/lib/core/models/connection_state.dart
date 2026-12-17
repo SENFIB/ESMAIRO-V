@@ -26,7 +26,8 @@ extension ConnectionStatusX on ConnectionStatus {
   }
 
   bool get isActive =>
-      this == ConnectionStatus.connected || this == ConnectionStatus.reconnecting;
+      this == ConnectionStatus.connected || this == ConnectionStatus.reconnecting ||
+      this == ConnectionStatus.connecting;
 }
 
 /// Snapshot of the live connection, fed to the dashboard.

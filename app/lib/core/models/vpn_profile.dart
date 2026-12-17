@@ -17,6 +17,7 @@ enum VpnType { wireguard, openvpn, ikev2, builtIn }
 
 class WireGuardConfig {
   final String privateKey;
+  final String addresses; // Interface addresses assigned by the WireGuard server.
   final String publicKey;
   final String endpoint; // host:port
   final String allowedIPs; // comma separated CIDRs
@@ -25,6 +26,7 @@ class WireGuardConfig {
 
   const WireGuardConfig({
     required this.privateKey,
+    this.addresses = '',
     required this.publicKey,
     required this.endpoint,
     required this.allowedIPs,
@@ -34,6 +36,7 @@ class WireGuardConfig {
 
   Map<String, dynamic> toJson() => {
         'privateKey': '', // Secret is stored separately, never in profile metadata.
+        'addresses': addresses,
         'publicKey': publicKey,
         'endpoint': endpoint,
         'allowedIPs': allowedIPs,
@@ -43,6 +46,7 @@ class WireGuardConfig {
 
   factory WireGuardConfig.fromJson(Map<String, dynamic> j) => WireGuardConfig(
         privateKey: j['privateKey'] as String,
+        addresses: j['addresses'] as String? ?? '',
         publicKey: j['publicKey'] as String,
         endpoint: j['endpoint'] as String,
         allowedIPs: j['allowedIPs'] as String,

@@ -12,14 +12,14 @@ class NetworkSettings {
 
   const NetworkSettings({
     this.customDns = const ['1.1.1.1', '9.9.9.9'],
-    this.dnsLeakProtection = true,
-    this.killSwitch = true,
-    this.autoReconnect = true,
+    this.dnsLeakProtection = false,
+    this.killSwitch = false,
+    this.autoReconnect = false,
     this.autoConnectOnLaunch = false,
     this.mtu = 1420,
     this.ipv4 = true,
     this.ipv6 = true,
-    this.blockOnNetworkChange = true,
+    this.blockOnNetworkChange = false,
   });
 
   NetworkSettings copyWith({
@@ -61,13 +61,13 @@ class NetworkSettings {
         customDns: (j['customDns'] as List<dynamic>? ?? ['1.1.1.1', '9.9.9.9'])
             .map((e) => e as String)
             .toList(),
-        dnsLeakProtection: j['dnsLeakProtection'] as bool? ?? true,
-        killSwitch: j['killSwitch'] as bool? ?? true,
-        autoReconnect: j['autoReconnect'] as bool? ?? true,
+        dnsLeakProtection: j['dnsLeakProtection'] as bool? ?? false,
+        killSwitch: j['killSwitch'] as bool? ?? false,
+        autoReconnect: j['autoReconnect'] as bool? ?? false,
         autoConnectOnLaunch: j['autoConnectOnLaunch'] as bool? ?? false,
         mtu: (j['mtu'] as num? ?? 1420).toInt(),
         ipv4: j['ipv4'] as bool? ?? true,
         ipv6: j['ipv6'] as bool? ?? true,
-        blockOnNetworkChange: j['blockOnNetworkChange'] as bool? ?? true,
+        blockOnNetworkChange: j['blockOnNetworkChange'] as bool? ?? false,
       );
 }

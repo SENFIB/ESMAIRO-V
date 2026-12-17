@@ -35,16 +35,6 @@
             </intent-filter>
         </activity>
 
-        <!-- VPN service (official Android VpnService API) -->
-        <service
-            android:name=".EsmairoVpnService"
-            android:exported="false"
-            android:permission="android.permission.BIND_VPN_SERVICE">
-            <intent-filter>
-                <action android:name="android.net.VpnService" />
-            </intent-filter>
-        </service>
-
         <meta-data android:name="flutterEmbedding" android:value="2" />
     </application>
 

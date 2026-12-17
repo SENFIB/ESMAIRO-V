@@ -53,3 +53,12 @@ or WireGuard has an integrated transport in the app.
 GitHub Actions run 50018479748: Flutter analysis and tests passed; Android debug
 prototype APK built; Windows prototype build failed. No device, server, transport,
 or leak test was performed. These results do not validate VPN functionality.
+
+## Android WireGuard integration (pending verification)
+
+A first Android integration using the official WireGuard GoBackend was added. It
+requires full IPv4/IPv6 default routes and refuses unsupported split/security
+settings. It reports connected only after a WireGuard handshake timestamp is seen.
+**It has not been built, device-tested, peer-tested or leak-tested as of this
+entry.** Neither handshake nor an APK build alone proves privacy or connectivity.
+VPN Gate, V2Ray, OpenVPN, Windows and kill switch remain unimplemented.

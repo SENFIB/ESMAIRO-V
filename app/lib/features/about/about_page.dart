@@ -77,8 +77,8 @@ class AboutPage extends StatelessWidget {
               padding: EdgeInsets.all(16),
               child: Text(
                 'Note: Native VPN transport (WireGuard / OpenVPN / IKEv2 packet path) '
-                'is not implemented. No secure connection can be established and routing, '
-                'kill switch and DNS leak protection are not enforced. See TEST_REPORT.md.',
+                'is available experimentally for Android WireGuard only; it has not been device-tested. '
+                'Kill switch and DNS leak protection are not enforced. See TEST_REPORT.md.',
                 style: TextStyle(fontSize: 13),
               ),
             ),

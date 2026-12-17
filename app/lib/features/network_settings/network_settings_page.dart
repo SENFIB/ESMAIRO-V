@@ -50,29 +50,29 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
             children: [
               SettingsSwitch(
                 label: 'Kill Switch',
-                subtitle: 'Block all traffic if the tunnel drops (OS-level).',
+                subtitle: 'Not implemented: keep off. Android system lockdown is separate.',
                 value: n.killSwitch,
                 onChanged: (v) => settings.updateNetwork(n.copyWith(killSwitch: v)),
               ),
               SettingsSwitch(
                 label: 'DNS Leak Protection',
-                subtitle: 'Force all DNS through the tunnel DNS.',
+                subtitle: 'Not implemented: keep off. Use DNS in the WireGuard profile.',
                 value: n.dnsLeakProtection,
                 onChanged: (v) => settings.updateNetwork(n.copyWith(dnsLeakProtection: v)),
               ),
               SettingsSwitch(
-                label: 'Automatic Reconnect',
+                label: 'Automatic Reconnect (not implemented)',
                 value: n.autoReconnect,
                 onChanged: (v) => settings.updateNetwork(n.copyWith(autoReconnect: v)),
               ),
               SettingsSwitch(
-                label: 'Connect on launch',
+                label: 'Connect on launch (not implemented)',
                 value: n.autoConnectOnLaunch,
                 onChanged: (v) => settings.updateNetwork(n.copyWith(autoConnectOnLaunch: v)),
               ),
               SettingsSwitch(
                 label: 'Block on network change',
-                subtitle: 'Re-evaluate kill switch when the network changes.',
+                subtitle: 'Not implemented: keep off.',
                 value: n.blockOnNetworkChange,
                 onChanged: (v) => settings.updateNetwork(n.copyWith(blockOnNetworkChange: v)),
               ),

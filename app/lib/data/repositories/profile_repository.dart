@@ -163,7 +163,7 @@ class ProfileRepository extends ChangeNotifier {
     return p.copyWith(
       wireguard: wg == null ? null : WireGuardConfig(
         privateKey: secrets['wireguardPrivateKey'] as String? ?? '',
-        publicKey: wg.publicKey, endpoint: wg.endpoint, allowedIPs: wg.allowedIPs,
+        addresses: wg.addresses, publicKey: wg.publicKey, endpoint: wg.endpoint, allowedIPs: wg.allowedIPs,
         dns: wg.dns, persistentKeepalive: wg.persistentKeepalive,
       ),
       openvpn: ovpn == null ? null : OpenVpnConfig(

@@ -21,6 +21,7 @@ class ConnectionController extends ChangeNotifier {
 
   ConnectionStateData _state = const ConnectionStateData();
   TransferStats _stats = const TransferStats();
+  String? _pendingProfileId;
 
   ConnectionController({
     required this.bridge,
@@ -42,6 +43,8 @@ class ConnectionController extends ChangeNotifier {
   void _onState(ConnectionStateData s) {
     _state = s;
     if (s.status == ConnectionStatus.connected) {
+      final id = _pendingProfileId;
+      if (id != null) { profiles.markConnected(id); _pendingProfileId = null; }
       _log(LogLevel.success, LogCategory.connection,
           'Connected to ${s.serverName ?? "server"} (${s.activeProtocol ?? "vpn"})');
     } else if (s.status == ConnectionStatus.disconnected) {
@@ -59,6 +62,10 @@ class ConnectionController extends ChangeNotifier {
 
   Future<void> connect(VpnProfile profile) async {
     _log(LogLevel.info, LogCategory.connection, 'Connecting to "${profile.name}"…');
+    _pendingProfileId = profile.id;
+    _state = const ConnectionStateData(status: ConnectionStatus.connecting,
+        errorMessage: 'Starting tunnel; waiting for a WireGuard handshake.');
+    notifyListeners();
     try {
       await bridge.connect(
         profile: profile,
@@ -66,8 +73,9 @@ class ConnectionController extends ChangeNotifier {
         mode: split.mode,
         settings: settings.network,
       );
-      await profiles.markConnected(profile.id);
+
     } on VpnEngineException catch (e) {
+      _pendingProfileId = null;
       _state = _state.copyWith(status: ConnectionStatus.error, errorMessage: e.message);
       _log(LogLevel.error, LogCategory.connection, e.message);
       notifyListeners();

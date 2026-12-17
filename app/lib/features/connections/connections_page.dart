@@ -173,6 +173,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
 
   // WireGuard
   late final TextEditingController _wgPriv;
+  late final TextEditingController _wgAddress;
   late final TextEditingController _wgPub;
   late final TextEditingController _wgEndpoint;
   late final TextEditingController _wgAllowed;
@@ -203,6 +204,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     _type = p?.vpnType ?? VpnType.wireguard;
 
     _wgPriv = TextEditingController(text: p?.wireguard?.privateKey ?? '');
+    _wgAddress = TextEditingController(text: p?.wireguard?.addresses ?? '');
     _wgPub = TextEditingController(text: p?.wireguard?.publicKey ?? '');
     _wgEndpoint = TextEditingController(text: p?.wireguard?.endpoint ?? '');
     _wgAllowed = TextEditingController(text: p?.wireguard?.allowedIPs ?? '0.0.0.0/0, ::/0');
@@ -223,7 +225,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
   @override
   void dispose() {
     for (final c in [
-      _name, _server, _user, _pass, _wgPriv, _wgPub, _wgEndpoint, _wgAllowed,
+      _name, _server, _user, _pass, _wgPriv, _wgAddress, _wgPub, _wgEndpoint, _wgAllowed,
       _wgDns, _wgKeepalive, _ovpnConfig, _ovpnCa, _ovpnCert, _ovpnKey,
       _ikeServer, _ikeAuth, _ikeIdentity, _ikePsk,
     ]) {
@@ -271,7 +273,8 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
       case VpnType.wireguard:
         return [
           _field('Private Key', _wgPriv, obscure: true),
-          _field('Public Key', _wgPub),
+          _field('Interface address (e.g. 10.0.0.2/32)', _wgAddress),
+          _field('Server public key', _wgPub),
           _field('Endpoint (host:port)', _wgEndpoint),
           _field('Allowed IPs', _wgAllowed),
           _field('DNS', _wgDns),
@@ -345,6 +348,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
         finalProfile = base.copyWith(
           wireguard: WireGuardConfig(
             privateKey: _wgPriv.text.trim(),
+            addresses: _wgAddress.text.trim(),
             publicKey: _wgPub.text.trim(),
             endpoint: _wgEndpoint.text.trim(),
             allowedIPs: _wgAllowed.text.trim(),
