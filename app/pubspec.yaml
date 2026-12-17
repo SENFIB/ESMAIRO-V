@@ -15,6 +15,10 @@ dependencies:
   shared_preferences: ^2.3.2
   uuid: ^4.5.0
   csv: ^6.0.0
+  openvpn_flutter:
+    git:
+      url: https://github.com/nizwar/openvpn_flutter.git
+      ref: 9c4717fa7b50f77a06583fbd879f87370c43e6eb
 
 dev_dependencies:
   flutter_test:

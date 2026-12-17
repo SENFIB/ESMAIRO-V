@@ -33,7 +33,7 @@ WireGuard pre-shared keys and multi-peer configs are not supported by the form.
 
 ## CI
 
-GitHub Actions attempts tests and debug builds. `android-wireguard-test-unverified`
+GitHub Actions attempts tests and debug builds. `android-vpngate-wireguard-unverified`
 is a debug APK, not a production release. The Windows artifact is a UI prototype
 with no VPN engine. No CI test establishes a tunnel with a real peer. See
 [TEST_REPORT.md](TEST_REPORT.md) for verified results and limitations.
@@ -43,3 +43,18 @@ volunteer operators may log traffic. The common VPN Gate username/password are
 `vpn`/`vpn`; L2TP/IPsec uses PSK `vpn`. These credentials are not WireGuard keys.
 
 MIT; see [LICENSE](LICENSE). The WireGuard Android library has its own license.
+
+## Android VPN Gate connection (unverified)
+
+On the VPN Gate page, tap a server with an OpenVPN configuration and grant Android
+VPN permission. The app reconstructs a restricted OpenVPN config from the feed;
+server-supplied scripts and arbitrary options are discarded. Connection still
+requires a real network/device test. If it fails, try another server. Windows
+VPN Gate is not implemented. No app kill switch or leak protection is provided.
+
+The Android OpenVPN integration depends on `openvpn_flutter` (GPL-3.0) and its
+ics-openvpn engine; distributing the combined APK has copyleft obligations. The
+dependency is pinned in `app/pubspec.yaml`, and its source and licensing are at
+https://github.com/nizwar/openvpn_flutter and
+https://github.com/nizwar/openvpn_library. Review their licenses and provide
+corresponding source and notices before distribution.

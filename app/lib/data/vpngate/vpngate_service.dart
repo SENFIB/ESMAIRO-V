@@ -8,12 +8,13 @@ import 'package:csv/csv.dart';
 /// does not imply that L2TP, WireGuard or V2Ray is available on a server.
 class VpnGateServer {
   const VpnGateServer({required this.host, required this.ip, required this.country,
-    required this.ping, required this.speed});
+    required this.ping, required this.speed, this.openVpnConfig});
   final String host;
   final String ip;
   final String country;
   final int? ping;
   final int? speed;
+  final String? openVpnConfig;
 }
 
 class VpnGateService {
@@ -57,7 +58,9 @@ class VpnGateService {
       final ip = get('IP');
       if (host.isEmpty || InternetAddress.tryParse(ip) == null) continue;
       servers.add(VpnGateServer(host: host, ip: ip, country: get('CountryLong'),
-        ping: int.tryParse(get('Ping')), speed: int.tryParse(get('Speed'))));
+        ping: int.tryParse(get('Ping')), speed: int.tryParse(get('Speed')),
+        openVpnConfig: columns.indexOf('OpenVPN_ConfigData_Base64') < 0
+            ? null : get('OpenVPN_ConfigData_Base64')));
     }
     return servers;
   }

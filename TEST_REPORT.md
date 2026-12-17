@@ -62,3 +62,10 @@ settings. It reports connected only after a WireGuard handshake timestamp is see
 **It has not been built, device-tested, peer-tested or leak-tested as of this
 entry.** Neither handshake nor an APK build alone proves privacy or connectivity.
 VPN Gate, V2Ray, OpenVPN, Windows and kill switch remain unimplemented.
+
+## Android VPN Gate OpenVPN integration
+
+An initial Android integration uses `openvpn_flutter` and a restricted VPN Gate
+config builder. It has not yet been built or tested against a real server or device.
+The VPN Gate/Windows and V2Ray backends remain unimplemented. The dependency is
+GPL-3.0; distribution requires license review and corresponding source/notice.

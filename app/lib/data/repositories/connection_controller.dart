@@ -1,3 +1,8 @@
+import 'dart:io';
+import 'package:openvpn_flutter/openvpn_flutter.dart' as ovpn;
+import 'package:esmairo_v/core/models/split_rule.dart';
+import 'package:esmairo_v/data/vpngate/vpngate_service.dart';
+import 'package:esmairo_v/data/vpngate/vpngate_config.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'package:esmairo_v/core/models/connection_state.dart';
@@ -22,6 +27,9 @@ class ConnectionController extends ChangeNotifier {
   ConnectionStateData _state = const ConnectionStateData();
   TransferStats _stats = const TransferStats();
   String? _pendingProfileId;
+  bool _usingOpenVpn = false;
+  ovpn.OpenVPN? _openVpn;
+  String? _vpnGateIp;
 
   ConnectionController({
     required this.bridge,
@@ -41,6 +49,7 @@ class ConnectionController extends ChangeNotifier {
   bool get isConnected => _state.status.isActive;
 
   void _onState(ConnectionStateData s) {
+    if (_usingOpenVpn) return;
     _state = s;
     if (s.status == ConnectionStatus.connected) {
       final id = _pendingProfileId;
@@ -61,6 +70,8 @@ class ConnectionController extends ChangeNotifier {
   }
 
   Future<void> connect(VpnProfile profile) async {
+    if (isConnected) return;
+    _usingOpenVpn = false;
     _log(LogLevel.info, LogCategory.connection, 'Connecting to "${profile.name}"…');
     _pendingProfileId = profile.id;
     _state = const ConnectionStateData(status: ConnectionStatus.connecting,
@@ -82,9 +93,69 @@ class ConnectionController extends ChangeNotifier {
     }
   }
 
+  Future<void> connectVpnGate(VpnGateServer server) async {
+    if (isConnected) return;
+    if (!Platform.isAndroid) {
+      _state = const ConnectionStateData(status: ConnectionStatus.error,
+          errorMessage: 'VPN Gate OpenVPN is not implemented on this platform.');
+      notifyListeners();
+      return;
+    }
+    final net = settings.network;
+    if (split.mode != TunnelMode.full || split.rules.any((r) => r.enabled) ||
+        net.killSwitch || net.dnsLeakProtection || net.autoReconnect ||
+        net.autoConnectOnLaunch || net.blockOnNetworkChange) {
+      _state = const ConnectionStateData(status: ConnectionStatus.error,
+          errorMessage: 'Select Full Tunnel, disable rules and unsupported security/reconnect settings.');
+      notifyListeners();
+      return;
+    }
+    _usingOpenVpn = true;
+    _vpnGateIp = server.ip;
+    _state = ConnectionStateData(status: ConnectionStatus.connecting,
+        serverName: server.ip, activeProtocol: 'OpenVPN');
+    notifyListeners();
+    try {
+      final config = VpnGateConfig.build(encoded: server.openVpnConfig ?? '', ip: server.ip);
+      final vpn = _openVpn ??= ovpn.OpenVPN(onVpnStageChanged: (stage, raw) {
+        if (!_usingOpenVpn) return;
+        ConnectionStatus status;
+        if (stage == ovpn.VPNStage.connected) {
+          status = ConnectionStatus.connected;
+        } else if (stage == ovpn.VPNStage.error || stage == ovpn.VPNStage.auth_failed || stage == ovpn.VPNStage.denied) {
+          status = ConnectionStatus.error;
+        } else if (stage.isDisconnected) {
+          status = ConnectionStatus.disconnected;
+        } else {
+          status = ConnectionStatus.connecting;
+        }
+        _state = ConnectionStateData(status: status, serverName: _vpnGateIp,
+            activeProtocol: 'OpenVPN', errorMessage: status == ConnectionStatus.error ? 'OpenVPN connection failed ($raw).' : null);
+        notifyListeners();
+      });
+      if (!vpn.initialized) await vpn.initialize(disconnectOnTaskRemoved: true);
+      // Initialization may emit a prior disconnected state; show this attempt.
+      _state = ConnectionStateData(status: ConnectionStatus.connecting,
+          serverName: server.ip, activeProtocol: 'OpenVPN');
+      notifyListeners();
+      final started = await vpn.connect(config, 'VPN Gate ${server.country}', username: 'vpn', password: 'vpn');
+      if (!started) throw StateError('VPN permission denied or connection cancelled');
+    } catch (_) {
+      _state = const ConnectionStateData(status: ConnectionStatus.error,
+          errorMessage: 'Could not start VPN Gate. Profile may be invalid or permission denied.');
+      notifyListeners();
+    }
+  }
+
   Future<void> disconnect() async {
     _log(LogLevel.info, LogCategory.connection, 'Disconnecting…');
-    await bridge.disconnect();
+    if (_usingOpenVpn) {
+      await _openVpn?.disconnect();
+      _state = const ConnectionStateData(status: ConnectionStatus.disconnected);
+      notifyListeners();
+    } else {
+      await bridge.disconnect();
+    }
   }
 
   Future<void> reconnectLast() async {
@@ -99,6 +170,7 @@ class ConnectionController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _openVpn?.dispose();
     _stateSubscription.cancel();
     _statsSubscription.cancel();
     super.dispose();

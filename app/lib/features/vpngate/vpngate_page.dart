@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+import 'package:esmairo_v/data/repositories/connection_controller.dart';
 import 'package:esmairo_v/data/vpngate/vpngate_service.dart';
 
 class VpnGatePage extends StatefulWidget {
@@ -24,9 +25,13 @@ class _VpnGatePageState extends State<VpnGatePage> {
     ]),
     body: Column(children: [
       const Padding(padding: EdgeInsets.all(12), child: Text(
-        'Public volunteer servers. Listing does not establish a VPN. '
-        'VPN Gate normally uses vpn / vpn; L2TP/IPsec uses PSK vpn. '
-        'WireGuard and V2Ray require separate compatible servers.')),
+        'Android: tap a server to try OpenVPN. Public volunteers may log traffic. '
+        'VPN Gate on Windows and V2Ray are not implemented. No kill switch.')),
+      Consumer<ConnectionController>(builder: (context, conn, _) => ListTile(
+        title: Text('Status: ${conn.state.status.name}'),
+        subtitle: Text(conn.state.errorMessage ?? conn.state.serverName ?? 'Not connected'),
+        trailing: conn.isConnected ? TextButton(onPressed: conn.disconnect, child: const Text('Disconnect')) : null,
+      )),
       Expanded(child: FutureBuilder<List<VpnGateServer>>(
         future: servers,
         builder: (context, snapshot) {
@@ -39,10 +44,9 @@ class _VpnGatePageState extends State<VpnGatePage> {
             return ListTile(
               title: Text('${server.country} · ${server.ip}'),
               subtitle: Text('${server.host} · ping ${server.ping ?? "?"} ms'),
-              trailing: IconButton(icon: const Icon(Icons.copy), tooltip: 'Copy IP', onPressed: () {
-                Clipboard.setData(ClipboardData(text: server.ip));
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('IP copied')));
-              }),
+              trailing: const Icon(Icons.power_settings_new),
+              enabled: server.openVpnConfig != null && server.openVpnConfig!.isNotEmpty,
+              onTap: () => context.read<ConnectionController>().connectVpnGate(server),
             );
           });
         },

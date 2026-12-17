@@ -53,7 +53,7 @@ jobs:
           cp -r "$RUNNER_TEMP/scaffold/android/gradle" app/android/
           cp "$RUNNER_TEMP/scaffold/android/build.gradle" app/android/
           chmod +x app/android/gradlew
-      - name: Build Android WireGuard test APK
+      - name: Build Android VPN test APK
         working-directory: app
         shell: bash
         run: |
@@ -64,7 +64,7 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: android-wireguard-test-unverified
+          name: android-vpngate-wireguard-unverified
           path: app/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
 
