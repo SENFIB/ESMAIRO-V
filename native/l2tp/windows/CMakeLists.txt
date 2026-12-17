@@ -20,3 +20,7 @@ add_executable(wintun_adapter_test tests/wintun_adapter_test.cpp)
 target_link_libraries(wintun_adapter_test PRIVATE esmairo_wintun_adapter)
 target_compile_definitions(wintun_adapter_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 add_test(NAME wintun_adapter_lifecycle COMMAND wintun_adapter_test $<TARGET_FILE:fake_wintun>)
+# Deliberately not a default CTest: requires a real signed driver and elevation.
+add_executable(wintun_driver_smoke tests/wintun_driver_smoke.cpp)
+target_link_libraries(wintun_driver_smoke PRIVATE esmairo_wintun_adapter)
+target_compile_definitions(wintun_driver_smoke PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)

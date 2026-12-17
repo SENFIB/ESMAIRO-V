@@ -103,3 +103,10 @@ A Java/JNI bridge connecting the shared `Platform.Tun` interface to the Windows
 packet adapter has been added. CI runs a concurrency/cleanup test with a fake
 Wintun DLL; no signed driver, routing, real tunnel, VPN server, DNS or leak test
 is involved. This bridge is not yet integrated into the Windows application.
+
+## Signed Windows Wintun smoke test
+
+The workflow now attempts a real adapter/session create-and-close on an elevated,
+disposable Windows runner using a hash- and Authenticode-verified Wintun 0.14.1
+DLL. No routes or addresses are set. This test is not a VPN connection, does not
+validate Android and does not make the Windows app functional.

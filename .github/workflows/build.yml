@@ -120,6 +120,25 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           java -cp "$env:RUNNER_TEMP/l2tp-test" WindowsTunTest "$env:RUNNER_TEMP/wintun-adapter/Debug/esmairo_wintun_jni.dll" "$env:RUNNER_TEMP/wintun-adapter/Debug/fake_wintun.dll"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify signed Wintun and exercise a real adapter
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $repo = "$env:RUNNER_TEMP/wintun-source"
+          git init -q $repo
+          git -C $repo remote add origin https://github.com/wzshiming/wintun.git
+          git -C $repo fetch -q --depth 1 origin f7950ee936b867bc9e950750b0b35ba9e69b5eb7
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to fetch the pinned Wintun mirror' }
+          git -C $repo checkout -q --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to check out the pinned Wintun mirror' }
+          $dll = "$repo/embedded/bin/amd64/wintun.dll"
+          $license = "$repo/embedded/LICENSE.txt"
+          if ((Get-FileHash -Algorithm SHA256 $dll).Hash.ToLowerInvariant() -ne 'e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce') { throw 'Wintun DLL hash mismatch' }
+          if ((Get-FileHash -Algorithm SHA256 $license).Hash.ToLowerInvariant() -ne '183adac21e7d96c508c8fd34d394b7b6708bc81564ad1bad61ab66143a008cd2') { throw 'Wintun license hash mismatch' }
+          $signature = Get-AuthenticodeSignature $dll
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=WireGuard LLC') { throw 'Wintun signature verification failed' }
+          & "$env:RUNNER_TEMP/wintun-adapter/Debug/wintun_driver_smoke.exe" $dll
+          if ($LASTEXITCODE -ne 0) { throw 'Real Wintun adapter smoke test failed' }
       - name: Generate Windows Flutter runner (native prototype not integrated)
         shell: pwsh
         run: |

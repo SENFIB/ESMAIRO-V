@@ -16,3 +16,8 @@ The `WindowsTun` Java/JNI bridge implements the protocol core's packet interface
 CI exercises it against the fake driver only. It still does not configure IP
 addresses/routes/DNS, protect upstream traffic, package a signed driver or hook
 it into Flutter, so this does not produce a functional Windows VPN.
+
+The `wintun_driver_smoke` CI test separately verifies the SHA-256 and
+Authenticode signature of Wintun 0.14.1 from a pinned GitHub mirror, then creates
+and closes a real adapter on a disposable Windows runner. It does not configure
+addresses, routes or a VPN server; passing it is not an end-to-end VPN test.
