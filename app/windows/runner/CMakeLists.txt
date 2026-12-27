@@ -33,6 +33,7 @@ target_include_directories(${BINARY_NAME} PRIVATE
 target_link_libraries(${BINARY_NAME} PRIVATE
   flutter
   flutter_wrapper_app
+  flutter_wrapper_plugin
   dwmapi.lib
   shell32.lib
   rasapi32.lib

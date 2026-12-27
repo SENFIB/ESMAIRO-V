@@ -58,10 +58,7 @@ jobs:
           reports = [Path('reports/flutter-analyze.txt'), Path('reports/flutter-tests.txt')]
           lines = [line for report in reports if report.exists()
                    for line in report.read_text(errors='replace').splitlines()]
-          diagnostic = [line for line in lines if any(
-              token in line.lower()
-              for token in ('error', 'warning', 'failed', 'exception', 'issue')
-          )][-40:] or lines[-40:]
+          diagnostic = lines[-80:]
           message = '\n'.join(diagnostic).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
           print(f'::error title=Flutter verification failed::{message}')
           PY
