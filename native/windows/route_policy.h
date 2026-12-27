@@ -61,15 +61,25 @@ class RouteApi {
                                RoutePath* path) = 0;
   virtual DWORD TunnelInterface(HRASCONN connection,
                                 uint64_t* interface_luid) = 0;
-  virtual DWORD AddRoute(const ResolvedPrefix& destination,
-                         const RoutePath& path, OwnedRoute* route) = 0;
+  virtual DWORD AddRoute(const OwnedRoute& route) = 0;
   virtual DWORD DeleteRoute(const OwnedRoute& route) = 0;
+};
+
+// Durable ownership journal. Production stores exact, non-secret route rows in
+// the current user's registry so a process restart can remove only routes that
+// ESMAIRO V installed. Tests inject an in-memory implementation.
+class RouteJournal {
+ public:
+  virtual ~RouteJournal() = default;
+  virtual DWORD Load(std::vector<OwnedRoute>* routes) = 0;
+  virtual DWORD Save(const std::vector<OwnedRoute>& routes) = 0;
 };
 
 class RoutePolicy {
  public:
   RoutePolicy();
   explicit RoutePolicy(RouteApi* api);
+  RoutePolicy(RouteApi* api, RouteJournal* journal);
   RoutePolicy(const RoutePolicy&) = delete;
   RoutePolicy& operator=(const RoutePolicy&) = delete;
 
@@ -85,6 +95,11 @@ class RoutePolicy {
   // Removes only routes created by this policy instance. Cleanup is retryable;
   // rows that fail deletion remain owned for the next call.
   bool Cleanup(std::wstring* error, DWORD* error_code);
+
+  // Replays the durable journal after an unclean process exit. Exact rows are
+  // deleted before stale RAS connections are hung up, retaining failures for a
+  // later retry.
+  bool Recover(std::wstring* error, DWORD* error_code);
 
   bool active() const { return !owned_routes_.empty(); }
   size_t prepared_route_count() const { return prepared_.size(); }
@@ -103,6 +118,7 @@ class RoutePolicy {
   static std::wstring ErrorMessage(DWORD code);
 
   RouteApi* api_;
+  RouteJournal* journal_;
   std::vector<PreparedRoute> prepared_;
   std::vector<OwnedRoute> owned_routes_;
 };

@@ -54,18 +54,13 @@ class FakeRouteApi final : public esmairo::RouteApi {
     return ERROR_SUCCESS;
   }
 
-  DWORD AddRoute(const esmairo::ResolvedPrefix& destination,
-                 const esmairo::RoutePath& path,
-                 esmairo::OwnedRoute* route) override {
-    added_destinations.push_back(destination);
-    added_paths.push_back(path);
+  DWORD AddRoute(const esmairo::OwnedRoute& route) override {
+    added_destinations.push_back(route.destination);
+    added_paths.push_back(route.path);
     DWORD result = ERROR_SUCCESS;
     if (!add_results.empty()) {
       result = add_results.front();
       add_results.pop_front();
-    }
-    if (result == ERROR_SUCCESS) {
-      route->metric = ++next_token;
     }
     return result;
   }
@@ -93,7 +88,35 @@ class FakeRouteApi final : public esmairo::RouteApi {
   std::vector<uint32_t> deleted_tokens;
   int tunnel_interface_calls = 0;
   HRASCONN tunnel_connection = nullptr;
-  uint32_t next_token = 0;
+};
+
+class FakeRouteJournal final : public esmairo::RouteJournal {
+ public:
+  DWORD Load(std::vector<esmairo::OwnedRoute>* routes) override {
+    ++load_calls;
+    if (load_result != ERROR_SUCCESS) return load_result;
+    *routes = persisted;
+    return ERROR_SUCCESS;
+  }
+
+  DWORD Save(const std::vector<esmairo::OwnedRoute>& routes) override {
+    ++save_calls;
+    if (!save_results.empty()) {
+      const DWORD result = save_results.front();
+      save_results.pop_front();
+      if (result != ERROR_SUCCESS) return result;
+    }
+    persisted = routes;
+    snapshots.push_back(routes);
+    return ERROR_SUCCESS;
+  }
+
+  DWORD load_result = ERROR_SUCCESS;
+  std::deque<DWORD> save_results;
+  std::vector<esmairo::OwnedRoute> persisted;
+  std::vector<std::vector<esmairo::OwnedRoute>> snapshots;
+  int load_calls = 0;
+  int save_calls = 0;
 };
 
 int failures = 0;
@@ -228,6 +251,74 @@ void TestTransactionalRollback() {
   Check(!policy.active(), "rollback leaves no owned route");
 }
 
+void TestDurableJournalRecovery() {
+  FakeRouteApi api;
+  FakeRouteJournal journal;
+  esmairo::RoutePolicy active(&api, &journal);
+  Check(Prepare(&active,
+                {Ip(L"198.51.100.0/24", esmairo::RouteChoice::kVpn)}),
+        "journal policy prepares");
+  Check(Apply(&active), "journaled route applies");
+  Check(journal.persisted.size() == 1,
+        "active route ownership is durably journaled");
+  Check(journal.persisted[0].destination == Prefix(L"198.51.100.0", 24),
+        "journal stores the exact destination prefix");
+
+  esmairo::RoutePolicy restarted(&api, &journal);
+  std::wstring error;
+  DWORD code = ERROR_SUCCESS;
+  Check(restarted.Recover(&error, &code),
+        "new process recovers the stale route journal");
+  Check(api.deleted_tokens.size() == 1,
+        "startup recovery deletes the exact stale route");
+  Check(journal.persisted.empty(),
+        "startup recovery clears durable ownership");
+}
+
+void TestJournalFailuresFailClosedAndRetry() {
+  {
+    FakeRouteApi api;
+    FakeRouteJournal journal;
+    journal.save_results.push_back(ERROR_ACCESS_DENIED);
+    journal.save_results.push_back(ERROR_SUCCESS);
+    esmairo::RoutePolicy policy(&api, &journal);
+    Check(Prepare(&policy,
+                  {Ip(L"203.0.113.0/24", esmairo::RouteChoice::kVpn)}),
+          "journal failure policy prepares");
+    DWORD code = ERROR_SUCCESS;
+    Check(!Apply(&policy, &code),
+          "route installation fails before an unjournaled mutation");
+    Check(code == ERROR_ACCESS_DENIED,
+          "journal write failure preserves its native code");
+    Check(api.added_destinations.empty(),
+          "no route is added when ownership cannot be persisted");
+  }
+  {
+    FakeRouteApi api;
+    FakeRouteJournal journal;
+    esmairo::OwnedRoute stale;
+    stale.destination = Prefix(L"2001:db8:77::", 48);
+    stale.path.interface_luid = 77;
+    stale.path.next_hop.family = AF_INET6;
+    stale.metric = 7;
+    journal.persisted.push_back(stale);
+    api.delete_results.push_back(ERROR_ACCESS_DENIED);
+    esmairo::RoutePolicy restarted(&api, &journal);
+    std::wstring error;
+    DWORD code = ERROR_SUCCESS;
+    Check(!restarted.Recover(&error, &code),
+          "failed startup route deletion is reported");
+    Check(code == ERROR_ACCESS_DENIED,
+          "startup cleanup preserves the deletion error");
+    Check(journal.persisted.size() == 1,
+          "failed startup cleanup retains durable ownership");
+    Check(restarted.Recover(&error, &code),
+          "startup cleanup can be retried");
+    Check(journal.persisted.empty(),
+          "successful retry clears durable ownership");
+  }
+}
+
 void TestConflictsAndMalformedTargetsFailClosed() {
   {
     FakeRouteApi api;
@@ -270,6 +361,8 @@ int main() {
   TestVpnIpv4Ipv6AndRangeLifecycle();
   TestDomainDirectPathSnapshotAndCleanupRetry();
   TestTransactionalRollback();
+  TestDurableJournalRecovery();
+  TestJournalFailuresFailClosedAndRetry();
   TestConflictsAndMalformedTargetsFailClosed();
   if (failures != 0) {
     std::cerr << failures << " route policy assertion(s) failed.\n";

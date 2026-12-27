@@ -39,6 +39,7 @@ target_link_libraries(${BINARY_NAME} PRIVATE
   shell32.lib
   rasapi32.lib
   iphlpapi.lib
+  advapi32.lib
   ws2_32.lib
 )
 add_dependencies(${BINARY_NAME} flutter_assemble)
@@ -58,6 +59,7 @@ target_include_directories(ras_engine_tests PRIVATE "${ESMAIRO_NATIVE}")
 target_link_libraries(ras_engine_tests PRIVATE
   rasapi32.lib
   iphlpapi.lib
+  advapi32.lib
   ws2_32.lib
 )
 
@@ -75,6 +77,7 @@ target_include_directories(route_policy_tests PRIVATE "${ESMAIRO_NATIVE}")
 target_link_libraries(route_policy_tests PRIVATE
   rasapi32.lib
   iphlpapi.lib
+  advapi32.lib
   ws2_32.lib
 )
 

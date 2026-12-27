@@ -362,7 +362,7 @@ bool RasEngine::RecoverOwnedState(std::wstring* error, DWORD* error_code) {
     *error = L"Cannot recover stale RAS state while this engine is active.";
     return false;
   }
-  if (!route_policy_.Cleanup(error, error_code)) return false;
+  if (!route_policy_.Recover(error, error_code)) return false;
 
   std::vector<RasConnectionInfo> connections;
   DWORD result = api_->EnumerateConnections(&connections);

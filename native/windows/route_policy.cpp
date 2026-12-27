@@ -3,6 +3,7 @@
 #include <ws2ipdef.h>
 #include <iphlpapi.h>
 #include <raserror.h>
+#include <winreg.h>
 #include <ws2tcpip.h>
 
 #include <algorithm>
@@ -10,12 +11,203 @@
 #include <cstring>
 #include <cwctype>
 #include <limits>
+#include <utility>
 
 namespace esmairo {
 namespace {
 
 constexpr ULONG kOwnedRouteMetric = 7;
 constexpr size_t kMaximumResolvedPrefixes = 512;
+constexpr uint32_t kJournalMagic = 0x31525645;  // EVR1, little-endian.
+constexpr uint32_t kJournalVersion = 1;
+constexpr wchar_t kJournalKey[] = L"Software\\ESMAIRO-V\\RoutePolicy";
+constexpr wchar_t kJournalValue[] = L"OwnedRoutesV1";
+
+void AppendInteger(std::vector<unsigned char>* bytes, uint64_t value,
+                   size_t width) {
+  for (size_t index = 0; index < width; ++index) {
+    bytes->push_back(static_cast<unsigned char>(value & 0xffu));
+    value >>= 8u;
+  }
+}
+
+bool ReadInteger(const std::vector<unsigned char>& bytes, size_t* offset,
+                 size_t width, uint64_t* value) {
+  if (width > bytes.size() || *offset > bytes.size() - width) return false;
+  *value = 0;
+  for (size_t index = 0; index < width; ++index) {
+    *value |= static_cast<uint64_t>(bytes[*offset + index]) << (index * 8u);
+  }
+  *offset += width;
+  return true;
+}
+
+bool ValidJournalAddress(const IpAddress& address) {
+  return address.family == AF_INET || address.family == AF_INET6;
+}
+
+std::vector<unsigned char> SerializeRoutes(
+    const std::vector<OwnedRoute>& routes) {
+  std::vector<unsigned char> bytes;
+  bytes.reserve(12 + routes.size() * 49);
+  AppendInteger(&bytes, kJournalMagic, 4);
+  AppendInteger(&bytes, kJournalVersion, 4);
+  AppendInteger(&bytes, routes.size(), 4);
+  for (const auto& route : routes) {
+    AppendInteger(&bytes, route.destination.address.family, 2);
+    AppendInteger(&bytes, route.destination.prefix_length, 1);
+    bytes.insert(bytes.end(), route.destination.address.bytes.begin(),
+                 route.destination.address.bytes.end());
+    AppendInteger(&bytes, route.path.interface_luid, 8);
+    AppendInteger(&bytes, route.path.next_hop.family, 2);
+    bytes.insert(bytes.end(), route.path.next_hop.bytes.begin(),
+                 route.path.next_hop.bytes.end());
+    AppendInteger(&bytes, route.metric, 4);
+  }
+  return bytes;
+}
+
+bool DeserializeRoutes(const std::vector<unsigned char>& bytes,
+                       std::vector<OwnedRoute>* routes) {
+  routes->clear();
+  size_t offset = 0;
+  uint64_t magic = 0;
+  uint64_t version = 0;
+  uint64_t count = 0;
+  if (!ReadInteger(bytes, &offset, 4, &magic) ||
+      !ReadInteger(bytes, &offset, 4, &version) ||
+      !ReadInteger(bytes, &offset, 4, &count) ||
+      magic != kJournalMagic || version != kJournalVersion ||
+      count > kMaximumResolvedPrefixes ||
+      bytes.size() != 12 + static_cast<size_t>(count) * 49) {
+    return false;
+  }
+  routes->reserve(static_cast<size_t>(count));
+  for (size_t index = 0; index < count; ++index) {
+    OwnedRoute route;
+    uint64_t value = 0;
+    if (!ReadInteger(bytes, &offset, 2, &value)) return false;
+    route.destination.address.family = static_cast<ADDRESS_FAMILY>(value);
+    if (!ReadInteger(bytes, &offset, 1, &value)) return false;
+    route.destination.prefix_length = static_cast<uint8_t>(value);
+    if (offset > bytes.size() - route.destination.address.bytes.size()) {
+      return false;
+    }
+    std::copy_n(bytes.begin() + offset,
+                route.destination.address.bytes.size(),
+                route.destination.address.bytes.begin());
+    offset += route.destination.address.bytes.size();
+    if (!ReadInteger(bytes, &offset, 8, &route.path.interface_luid) ||
+        !ReadInteger(bytes, &offset, 2, &value)) {
+      return false;
+    }
+    route.path.next_hop.family = static_cast<ADDRESS_FAMILY>(value);
+    if (offset > bytes.size() - route.path.next_hop.bytes.size()) return false;
+    std::copy_n(bytes.begin() + offset, route.path.next_hop.bytes.size(),
+                route.path.next_hop.bytes.begin());
+    offset += route.path.next_hop.bytes.size();
+    if (!ReadInteger(bytes, &offset, 4, &value)) return false;
+    route.metric = static_cast<uint32_t>(value);
+    const size_t maximum_prefix =
+        route.destination.address.family == AF_INET ? 32u : 128u;
+    if (!ValidJournalAddress(route.destination.address) ||
+        route.destination.prefix_length > maximum_prefix ||
+        route.path.interface_luid == 0 ||
+        route.path.next_hop.family != route.destination.address.family ||
+        route.metric != kOwnedRouteMetric) {
+      routes->clear();
+      return false;
+    }
+    routes->push_back(route);
+  }
+  return true;
+}
+
+class WindowsRouteJournal final : public RouteJournal {
+ public:
+  DWORD Load(std::vector<OwnedRoute>* routes) override {
+    routes->clear();
+    HKEY key = nullptr;
+    LSTATUS status = RegOpenKeyExW(HKEY_CURRENT_USER, kJournalKey, 0,
+                                   KEY_QUERY_VALUE, &key);
+    if (status == ERROR_FILE_NOT_FOUND) return ERROR_SUCCESS;
+    if (status != ERROR_SUCCESS) return static_cast<DWORD>(status);
+    DWORD type = 0;
+    DWORD size = 0;
+    status = RegQueryValueExW(key, kJournalValue, nullptr, &type, nullptr,
+                              &size);
+    if (status == ERROR_FILE_NOT_FOUND) {
+      RegCloseKey(key);
+      return ERROR_SUCCESS;
+    }
+    if (status != ERROR_SUCCESS || type != REG_BINARY ||
+        size > 12 + kMaximumResolvedPrefixes * 49) {
+      RegCloseKey(key);
+      return status == ERROR_SUCCESS ? ERROR_INVALID_DATA
+                                     : static_cast<DWORD>(status);
+    }
+    std::vector<unsigned char> bytes(size);
+    status = RegQueryValueExW(key, kJournalValue, nullptr, &type,
+                              bytes.data(), &size);
+    RegCloseKey(key);
+    if (status != ERROR_SUCCESS) return static_cast<DWORD>(status);
+    return DeserializeRoutes(bytes, routes) ? ERROR_SUCCESS
+                                            : ERROR_INVALID_DATA;
+  }
+
+  DWORD Save(const std::vector<OwnedRoute>& routes) override {
+    if (routes.size() > kMaximumResolvedPrefixes) return ERROR_BUFFER_OVERFLOW;
+    HKEY key = nullptr;
+    if (routes.empty()) {
+      LSTATUS status = RegOpenKeyExW(HKEY_CURRENT_USER, kJournalKey, 0,
+                                     KEY_SET_VALUE, &key);
+      if (status == ERROR_FILE_NOT_FOUND) return ERROR_SUCCESS;
+      if (status != ERROR_SUCCESS) return static_cast<DWORD>(status);
+      status = RegDeleteValueW(key, kJournalValue);
+      if (status == ERROR_FILE_NOT_FOUND) status = ERROR_SUCCESS;
+      if (status == ERROR_SUCCESS) {
+        const LSTATUS flush = RegFlushKey(key);
+        if (flush != ERROR_SUCCESS) status = flush;
+      }
+      RegCloseKey(key);
+      return static_cast<DWORD>(status);
+    }
+
+    DWORD disposition = 0;
+    LSTATUS status = RegCreateKeyExW(
+        HKEY_CURRENT_USER, kJournalKey, 0, nullptr, REG_OPTION_NON_VOLATILE,
+        KEY_SET_VALUE, nullptr, &key, &disposition);
+    if (status != ERROR_SUCCESS) return static_cast<DWORD>(status);
+    const std::vector<unsigned char> bytes = SerializeRoutes(routes);
+    status = RegSetValueExW(key, kJournalValue, 0, REG_BINARY, bytes.data(),
+                            static_cast<DWORD>(bytes.size()));
+    if (status == ERROR_SUCCESS) {
+      const LSTATUS flush = RegFlushKey(key);
+      if (flush != ERROR_SUCCESS) status = flush;
+    }
+    RegCloseKey(key);
+    return static_cast<DWORD>(status);
+  }
+};
+
+class NullRouteJournal final : public RouteJournal {
+ public:
+  DWORD Load(std::vector<OwnedRoute>* routes) override {
+    routes->clear();
+    return ERROR_SUCCESS;
+  }
+  DWORD Save(const std::vector<OwnedRoute>&) override { return ERROR_SUCCESS; }
+};
+
+RouteJournal* SystemRouteJournal() {
+  static WindowsRouteJournal journal;
+  return &journal;
+}
+
+RouteJournal* EmptyRouteJournal() {
+  static NullRouteJournal journal;
+  return &journal;
+}
 
 size_t AddressLength(ADDRESS_FAMILY family) {
   return family == AF_INET ? 4u : family == AF_INET6 ? 16u : 0u;
@@ -311,23 +503,16 @@ class WindowsRouteApi final : public RouteApi {
     return match;
   }
 
-  DWORD AddRoute(const ResolvedPrefix& destination, const RoutePath& path,
-                 OwnedRoute* route) override {
+  DWORD AddRoute(const OwnedRoute& route) override {
     MIB_IPFORWARD_ROW2 row{};
     InitializeIpForwardEntry(&row);
-    row.InterfaceLuid.Value = path.interface_luid;
-    row.DestinationPrefix = NativePrefix(destination);
-    row.NextHop = NativeAddress(path.next_hop);
-    row.Metric = kOwnedRouteMetric;
+    row.InterfaceLuid.Value = route.path.interface_luid;
+    row.DestinationPrefix = NativePrefix(route.destination);
+    row.NextHop = NativeAddress(route.path.next_hop);
+    row.Metric = route.metric;
     row.Protocol = MIB_IPPROTO_NETMGMT;
     row.Origin = NlroManual;
-    const DWORD result = CreateIpForwardEntry2(&row);
-    if (result == ERROR_SUCCESS) {
-      route->destination = destination;
-      route->path = path;
-      route->metric = kOwnedRouteMetric;
-    }
-    return result;
+    return CreateIpForwardEntry2(&row);
   }
 
   DWORD DeleteRoute(const OwnedRoute& route) override {
@@ -360,10 +545,16 @@ bool ResolvedPrefix::operator==(const ResolvedPrefix& other) const {
   return prefix_length == other.prefix_length && address == other.address;
 }
 
-RoutePolicy::RoutePolicy() : RoutePolicy(SystemRouteApi()) {}
+RoutePolicy::RoutePolicy()
+    : RoutePolicy(nullptr, SystemRouteJournal()) {}
 
 RoutePolicy::RoutePolicy(RouteApi* api)
-    : api_(api == nullptr ? SystemRouteApi() : api) {}
+    : RoutePolicy(api, api == nullptr ? SystemRouteJournal()
+                                          : EmptyRouteJournal()) {}
+
+RoutePolicy::RoutePolicy(RouteApi* api, RouteJournal* journal)
+    : api_(api == nullptr ? SystemRouteApi() : api),
+      journal_(journal == nullptr ? EmptyRouteJournal() : journal) {}
 
 bool RoutePolicy::Prepare(const std::vector<NativeRouteRule>& rules,
                           std::wstring* error, DWORD* error_code) {
@@ -495,13 +686,29 @@ bool RoutePolicy::Apply(HRASCONN connection, std::wstring* error,
       path.next_hop.family = prepared.destination.address.family;
     }
     OwnedRoute route;
-    const DWORD result = api_->AddRoute(prepared.destination, path, &route);
+    route.destination = prepared.destination;
+    route.path = path;
+    route.metric = kOwnedRouteMetric;
+
+    // Journal intent before mutating the system route table. A crash between
+    // these operations leaves a harmless exact-row deletion intent rather than
+    // an unowned route.
+    std::vector<OwnedRoute> journal_routes = owned_routes_;
+    journal_routes.push_back(route);
+    const DWORD journal_result = journal_->Save(journal_routes);
+    const DWORD result = journal_result == ERROR_SUCCESS
+                             ? api_->AddRoute(route)
+                             : journal_result;
     if (result != ERROR_SUCCESS) {
       std::wstring rollback_error;
       DWORD rollback_code = ERROR_SUCCESS;
       Cleanup(&rollback_error, &rollback_code);
       *error_code = result;
-      *error = L"Could not install an owned route: " + ErrorMessage(result);
+      *error = journal_result != ERROR_SUCCESS
+                   ? L"Could not persist route ownership: " +
+                         ErrorMessage(result)
+                   : L"Could not install an owned route: " +
+                         ErrorMessage(result);
       if (!rollback_error.empty()) {
         *error += L" Rollback also failed: " + rollback_error;
       }
@@ -515,6 +722,7 @@ bool RoutePolicy::Apply(HRASCONN connection, std::wstring* error,
 }
 
 bool RoutePolicy::Cleanup(std::wstring* error, DWORD* error_code) {
+  const std::vector<OwnedRoute> original = owned_routes_;
   std::vector<OwnedRoute> failed;
   DWORD first_error = ERROR_SUCCESS;
   for (auto iterator = owned_routes_.rbegin();
@@ -528,6 +736,21 @@ bool RoutePolicy::Cleanup(std::wstring* error, DWORD* error_code) {
     failed.push_back(*iterator);
   }
   std::reverse(failed.begin(), failed.end());
+  const DWORD journal_result = journal_->Save(failed);
+  if (journal_result != ERROR_SUCCESS) {
+    // Retain even already-removed rows in memory. Deleting those exact rows
+    // again is safe and avoids losing ownership if the journal write failed.
+    owned_routes_ = original;
+    *error_code = first_error == ERROR_SUCCESS ? journal_result : first_error;
+    *error = first_error == ERROR_SUCCESS
+                 ? L"Could not persist route cleanup: " +
+                       ErrorMessage(journal_result)
+                 : L"Could not remove all owned routes: " +
+                       ErrorMessage(first_error) +
+                       L" The recovery journal also failed: " +
+                       ErrorMessage(journal_result);
+    return false;
+  }
   owned_routes_.swap(failed);
   if (!owned_routes_.empty()) {
     *error_code = first_error;
@@ -536,6 +759,26 @@ bool RoutePolicy::Cleanup(std::wstring* error, DWORD* error_code) {
     return false;
   }
   prepared_.clear();
+  *error_code = ERROR_SUCCESS;
+  error->clear();
+  return true;
+}
+
+bool RoutePolicy::Recover(std::wstring* error, DWORD* error_code) {
+  if (!owned_routes_.empty() && !Cleanup(error, error_code)) return false;
+  std::vector<OwnedRoute> stale;
+  const DWORD result = journal_->Load(&stale);
+  if (result != ERROR_SUCCESS) {
+    *error_code = result;
+    *error = L"Could not read the route recovery journal: " +
+             ErrorMessage(result);
+    return false;
+  }
+  owned_routes_ = std::move(stale);
+  if (!Cleanup(error, error_code)) {
+    *error = L"Could not recover stale route ownership: " + *error;
+    return false;
+  }
   *error_code = ERROR_SUCCESS;
   error->clear();
   return true;

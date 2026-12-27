@@ -161,11 +161,8 @@ class FakeRouteApi final : public esmairo::RouteApi {
     return ERROR_SUCCESS;
   }
 
-  DWORD AddRoute(const esmairo::ResolvedPrefix&,
-                 const esmairo::RoutePath& path,
-                 esmairo::OwnedRoute* route) override {
-    installed_luids.push_back(path.interface_luid);
-    route->metric = ++route_token;
+  DWORD AddRoute(const esmairo::OwnedRoute& route) override {
+    installed_luids.push_back(route.path.interface_luid);
     return add_result;
   }
 
@@ -178,7 +175,6 @@ class FakeRouteApi final : public esmairo::RouteApi {
   DWORD delete_result = ERROR_SUCCESS;
   int tunnel_calls = 0;
   HRASCONN tunnel_connection = nullptr;
-  uint32_t route_token = 0;
   std::vector<uint64_t> installed_luids;
   std::vector<uint32_t> deleted_tokens;
 };
