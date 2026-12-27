@@ -32,7 +32,7 @@ Protected assets include passwords, PSKs, WireGuard private keys, profile identi
 - Effective direct split-routing exceptions cannot be silently ignored in full-tunnel mode.
 - Only an OS-confirmed RAS state or Android `TRANSPORT_VPN` network can produce `connected`.
 - PPTP is disabled because its security is obsolete.
-- Android does not request `QUERY_ALL_PACKAGES`.
+- Android does not request `QUERY_ALL_PACKAGES` and disables application-data backup so secure-storage material is not copied through the app backup channel.
 - Windows recovery only enumerates/deletes ESMAIRO V-owned `ESMAIRO-V-` RAS resources.
 
 ### Input and persistence controls

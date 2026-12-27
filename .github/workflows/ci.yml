@@ -44,7 +44,9 @@ jobs:
           import base64
           from pathlib import Path
           encoded = base64.b64encode(Path('pubspec.lock').read_bytes()).decode()
-          print(f'::notice file=app/pubspec.lock,line=1,title=Generated pubspec.lock::{encoded}')
+          for index, offset in enumerate(range(0, len(encoded), 3000)):
+              chunk = encoded[offset:offset + 3000]
+              print(f'::notice file=app/pubspec.lock,line=1,title=pubspec.lock chunk {index:03d}::{chunk}')
           PY
       - name: Analyze
         working-directory: app

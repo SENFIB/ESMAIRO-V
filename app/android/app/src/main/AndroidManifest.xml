@@ -5,6 +5,8 @@
     <application
         android:label="ESMAIRO V"
         android:name="${applicationName}"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
         android:usesCleartextTraffic="false">
         <activity
             android:name=".MainActivity"

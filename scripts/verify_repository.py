@@ -55,6 +55,8 @@ if "QUERY_ALL_PACKAGES" in manifest:
     failures.append("Android manifest uses overbroad QUERY_ALL_PACKAGES")
 if "EsmairoVpnService" in manifest:
     failures.append("Android manifest still advertises the removed packet-dropping VpnService")
+if 'android:allowBackup="false"' not in manifest:
+    failures.append("Android manifest permits backup of VPN client application data")
 
 registry = (ROOT / "app/lib/core/engine/protocol_registry.dart").read_text(encoding="utf-8")
 if "PPTP is cryptographically obsolete" not in registry:
@@ -71,6 +73,6 @@ print("[PASS] native channel interface is versioned on Dart/Kotlin/C++")
 print("[PASS] real Windows RAS and Android platform-IKEv2 API calls are present")
 print("[PASS] Android policy, capability preflight, and log-redaction contracts are present")
 print("[PASS] profile metadata serializer excludes credential fields")
-print("[PASS] Android manifest does not overclaim the removed VpnService")
+print("[PASS] Android manifest disables backup and does not overclaim a VpnService")
 print("[PASS] PPTP remains disabled in the registry")
 print("NOTE: static contracts are not native build or connectivity evidence")

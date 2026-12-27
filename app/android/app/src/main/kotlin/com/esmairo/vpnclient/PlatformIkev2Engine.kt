@@ -30,6 +30,8 @@ class PlatformIkev2Engine(private val activity: Activity) {
     private val handler = Handler(Looper.getMainLooper())
     private var callback: ConnectivityManager.NetworkCallback? = null
     private var timeout: Runnable? = null
+    private var preexistingVpnNetworks: Set<Network> = emptySet()
+    private var verifiedNetwork: Network? = null
     private var pendingStart: (() -> Unit)? = null
     private var currentProfileId: String? = null
     private var currentProfileName: String? = null
@@ -173,10 +175,20 @@ class PlatformIkev2Engine(private val activity: Activity) {
         emit("connecting", id, name, protocol = "ikev2", mode = currentMode)
         emit("establishingTunnel", id, name, protocol = "ikev2", mode = currentMode)
         clearNetworkWatch()
+        preexistingVpnNetworks = connectivityManager.allNetworks
+            .filter { network ->
+                connectivityManager.getNetworkCapabilities(network)
+                    ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+            }
+            .toSet()
         callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 val caps = connectivityManager.getNetworkCapabilities(network)
-                if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) {
+                if (startedProvisionedProfile &&
+                    network !in preexistingVpnNetworks &&
+                    caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+                ) {
+                    verifiedNetwork = network
                     timeout?.let(handler::removeCallbacks)
                     timeout = null
                     emit(
@@ -191,6 +203,8 @@ class PlatformIkev2Engine(private val activity: Activity) {
             }
 
             override fun onLost(network: Network) {
+                if (network != verifiedNetwork) return
+                verifiedNetwork = null
                 emit(
                     "failed",
                     id,
@@ -215,10 +229,29 @@ class PlatformIkev2Engine(private val activity: Activity) {
                 "android_connectivity",
                 "No VPN network became available within 45 seconds.",
             )
-            runCatching { vpnManager?.stopProvisionedVpnProfile() }
+            if (startedProvisionedProfile) {
+                runCatching { vpnManager?.stopProvisionedVpnProfile() }
+            }
+            startedProvisionedProfile = false
         }.also { handler.postDelayed(it, 45_000) }
-        vpnManager!!.startProvisionedVpnProfile()
-        startedProvisionedProfile = true
+        try {
+            startedProvisionedProfile = true
+            vpnManager!!.startProvisionedVpnProfile()
+        } catch (error: SecurityException) {
+            startedProvisionedProfile = false
+            fail(
+                "PERMISSION_DENIED",
+                "android_vpn_manager",
+                error.message ?: "VPN start permission denied.",
+            )
+        } catch (error: Exception) {
+            startedProvisionedProfile = false
+            fail(
+                "TUNNEL_INITIALIZATION_FAILED",
+                "android_vpn_manager",
+                error.message ?: error.javaClass.simpleName,
+            )
+        }
     }
 
     fun disconnect() {
@@ -250,6 +283,8 @@ class PlatformIkev2Engine(private val activity: Activity) {
         timeout = null
         callback?.let { runCatching { connectivityManager.unregisterNetworkCallback(it) } }
         callback = null
+        preexistingVpnNetworks = emptySet()
+        verifiedNetwork = null
     }
 
     private fun fail(code: String, component: String, message: String) {
