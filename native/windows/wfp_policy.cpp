@@ -122,7 +122,7 @@ DWORD DeleteOwned(HANDLE engine) {
     if (result != ERROR_SUCCESS) {
       if (entries != nullptr) FwpmFreeMemory0(reinterpret_cast<void**>(&entries));
       FwpmFilterDestroyEnumHandle0(engine, enum_handle);
-      return result;
+      return IgnoreMissing(result) ? ERROR_SUCCESS : result;
     }
     for (UINT32 index = 0; index < count; ++index) {
       ids.push_back(entries[index]->filterId);
