@@ -68,11 +68,6 @@ jobs:
           channel: stable
           cache: true
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.3'
-      - name: Generate pinned Gradle wrapper binary
-        working-directory: app/android
-        run: gradle wrapper --gradle-version 8.3
       - name: Build debug APK (Kotlin and manifest included)
         working-directory: app
         run: |
@@ -103,7 +98,19 @@ jobs:
           flutter config --enable-windows-desktop
           flutter pub get
           flutter build windows --debug *>&1 | Tee-Object ../reports/windows-build.txt
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $buildExitCode = $LASTEXITCODE
+          if ($buildExitCode -ne 0) {
+            $lines = Get-Content ../reports/windows-build.txt
+            $diagnostic = @($lines | Where-Object {
+              $_ -match '(?i)(error|fatal|failed|exception|undefined)'
+            } | Select-Object -Last 30)
+            if ($diagnostic.Count -eq 0) {
+              $diagnostic = @($lines | Select-Object -Last 30)
+            }
+            $message = ($diagnostic -join "`n").Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+            Write-Host "::error title=Windows native build failed::$message"
+            exit $buildExitCode
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
