@@ -2,6 +2,7 @@
 
 #include <winternl.h>
 #include <iphlpapi.h>
+#include <netioapi.h>
 #include <raserror.h>
 #include <ws2tcpip.h>
 
