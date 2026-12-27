@@ -1,7 +1,9 @@
 package com.esmairo.vpnclient
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AndroidVpnPolicyTest {
@@ -214,6 +216,25 @@ class AndroidVpnPolicyTest {
                 injectedTarget,
             )?.code,
         )
+    }
+
+    @Test
+    fun wireGuardReconnectPolicyIsBoundedAndBacksOff() {
+        assertTrue(WireGuardReconnectPolicy.shouldRestart(1))
+        assertTrue(WireGuardReconnectPolicy.shouldRestart(3))
+        assertFalse(WireGuardReconnectPolicy.shouldRestart(0))
+        assertFalse(WireGuardReconnectPolicy.shouldRestart(4))
+        assertEquals(1_000L, WireGuardReconnectPolicy.restartDelayMillis(1))
+        assertEquals(2_000L, WireGuardReconnectPolicy.restartDelayMillis(2))
+        assertEquals(4_000L, WireGuardReconnectPolicy.restartDelayMillis(3))
+    }
+
+    @Test
+    fun wireGuardHandshakeMustBelongToCurrentAttempt() {
+        assertFalse(WireGuardReconnectPolicy.handshakeBelongsToAttempt(9_999L, 10_000L))
+        assertTrue(WireGuardReconnectPolicy.handshakeBelongsToAttempt(10_000L, 10_000L))
+        assertTrue(WireGuardReconnectPolicy.handshakeBelongsToAttempt(10_001L, 10_000L))
+        assertFalse(WireGuardReconnectPolicy.handshakeBelongsToAttempt(10_001L, 0L))
     }
 
     @Test

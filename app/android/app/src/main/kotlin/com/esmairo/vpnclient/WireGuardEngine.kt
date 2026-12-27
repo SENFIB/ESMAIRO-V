@@ -1,7 +1,12 @@
 package com.esmairo.vpnclient
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Handler
 import android.os.Looper
@@ -18,7 +23,15 @@ class WireGuardEngine(private val activity: Activity) {
     private val handler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
     private val backend by lazy { GoBackend(activity.applicationContext) }
+    private val connectivityManager =
+        activity.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     private var pendingStart: (() -> Unit)? = null
+    private var activeConfig: Config? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private val underlyingNetworks = mutableSetOf<Network>()
+    private var waitingForNetwork = false
+    private var recoveryTimeout: Runnable? = null
+    private var restartAttempts = 0
     private var currentProfileId: String? = null
     private var currentProfileName: String? = null
     private var currentMode = "full"
@@ -35,14 +48,10 @@ class WireGuardEngine(private val activity: Activity) {
         override fun getName(): String = TUNNEL_NAME
 
         override fun onStateChange(newState: Tunnel.State) {
-            if (newState != Tunnel.State.DOWN || intentionalDisconnect || currentProfileId == null) return
+            if (newState != Tunnel.State.DOWN) return
             handler.post {
                 if (!intentionalDisconnect && currentProfileId != null) {
-                    fail(
-                        "SERVER_UNAVAILABLE",
-                        "android_wireguard",
-                        "The WireGuard tunnel stopped unexpectedly.",
-                    )
+                    beginRestart("The WireGuard tunnel stopped unexpectedly.")
                 }
             }
         }
@@ -81,12 +90,17 @@ class WireGuardEngine(private val activity: Activity) {
         generation++
         connected = false
         intentionalDisconnect = false
+        clearNetworkMonitor()
+        activeConfig = null
         currentProfileId = profileId
         currentProfileName = name
         currentMode = mode
         previousRx = 0
         previousTx = 0
         previousStatsAt = 0
+        restartAttempts = 0
+        waitingForNetwork = false
+        clearRecoveryTimeout()
         emit("initializing", protocol = "wireguard")
         val start = { start(profileId, configText) }
         pendingStart = start
@@ -128,6 +142,10 @@ class WireGuardEngine(private val activity: Activity) {
                 backend.setState(tunnel, Tunnel.State.UP, config)
                 handler.post {
                     if (token != generation || currentProfileId != profileId) return@post
+                    activeConfig = config
+                    restartAttempts = 0
+                    clearRecoveryTimeout()
+                    if (!registerNetworkMonitor()) return@post
                     emit("establishingTunnel", protocol = "wireguard")
                     monitorStartedAt = SystemClock.elapsedRealtime()
                     poll(token, profileId)
@@ -160,14 +178,18 @@ class WireGuardEngine(private val activity: Activity) {
                 previousTx = tx
                 previousStatsAt = now
                 val handshake = statistics.peers().any { key ->
-                    (statistics.peer(key)?.latestHandshakeEpochMillis() ?: 0L) >=
-                        attemptStartedEpochMillis
+                    WireGuardReconnectPolicy.handshakeBelongsToAttempt(
+                        statistics.peer(key)?.latestHandshakeEpochMillis() ?: 0L,
+                        attemptStartedEpochMillis,
+                    )
                 }
                 handler.post {
                     if (token != generation || currentProfileId != profileId) return@post
                     StatsStreamHandler.emit(rx, tx, rxSpeed, txSpeed)
                     if (!connected && handshake) {
                         connected = true
+                        restartAttempts = 0
+                        clearRecoveryTimeout()
                         emit(
                             "connected",
                             protocol = "wireguard",
@@ -203,6 +225,136 @@ class WireGuardEngine(private val activity: Activity) {
         }
     }
 
+    private fun registerNetworkMonitor(): Boolean {
+        if (networkCallback != null) return true
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                handler.post {
+                    underlyingNetworks.add(network)
+                    if (waitingForNetwork && currentProfileId != null && !intentionalDisconnect) {
+                        waitingForNetwork = false
+                        beginRestart("An underlying network became available again.")
+                    }
+                }
+            }
+
+            override fun onLost(network: Network) {
+                handler.post {
+                    underlyingNetworks.remove(network)
+                    if (underlyingNetworks.isNotEmpty() ||
+                        currentProfileId == null ||
+                        intentionalDisconnect
+                    ) return@post
+                    waitingForNetwork = true
+                    connected = false
+                    generation++ // Cancel the active statistics/handshake poll.
+                    emit("reconnecting", protocol = "wireguard")
+                    scheduleRecoveryTimeout(
+                        "No usable underlying network returned within 45 seconds.",
+                    )
+                }
+            }
+        }
+        networkCallback = callback
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
+        return try {
+            connectivityManager.registerNetworkCallback(request, callback)
+            true
+        } catch (error: RuntimeException) {
+            networkCallback = null
+            underlyingNetworks.clear()
+            failAndStop(
+                "TUNNEL_INITIALIZATION_FAILED",
+                "android_wireguard_network",
+                "The underlying-network monitor could not be registered: ${safeMessage(error)}",
+            )
+            false
+        }
+    }
+
+    private fun beginRestart(reason: String) {
+        val config = activeConfig
+        val profileId = currentProfileId
+        if (config == null || profileId == null || waitingForNetwork || intentionalDisconnect) return
+        restartAttempts++
+        if (!WireGuardReconnectPolicy.shouldRestart(restartAttempts)) {
+            failAndStop(
+                "SERVER_UNAVAILABLE",
+                "android_wireguard_reconnect",
+                "WireGuard recovery exhausted after ${WireGuardReconnectPolicy.MAX_RESTART_ATTEMPTS} attempts: $reason",
+            )
+            return
+        }
+        connected = false
+        intentionalDisconnect = true
+        generation++
+        val token = generation
+        emit("reconnecting", protocol = "wireguard")
+        scheduleRecoveryTimeout("The WireGuard tunnel did not recover within 45 seconds.")
+        handler.postDelayed(
+            { restartTunnel(token, profileId, config, reason) },
+            WireGuardReconnectPolicy.restartDelayMillis(restartAttempts),
+        )
+    }
+
+    private fun restartTunnel(token: Int, profileId: String, config: Config, reason: String) {
+        if (token != generation || currentProfileId != profileId || waitingForNetwork) return
+        attemptStartedEpochMillis = System.currentTimeMillis() / 1_000L * 1_000L
+        executor.execute {
+            val failure = runCatching {
+                backend.setState(tunnel, Tunnel.State.DOWN, null)
+                backend.setState(tunnel, Tunnel.State.UP, config)
+            }.exceptionOrNull()
+            handler.post {
+                if (token != generation || currentProfileId != profileId) return@post
+                intentionalDisconnect = false
+                if (failure != null) {
+                    beginRestart("$reason ${safeMessage(failure)}")
+                    return@post
+                }
+                previousRx = 0
+                previousTx = 0
+                previousStatsAt = 0
+                monitorStartedAt = SystemClock.elapsedRealtime()
+                emit("establishingTunnel", protocol = "wireguard")
+                poll(token, profileId)
+            }
+        }
+    }
+
+    private fun scheduleRecoveryTimeout(message: String) {
+        if (recoveryTimeout != null) return
+        recoveryTimeout = Runnable {
+            recoveryTimeout = null
+            if (currentProfileId != null && !connected) {
+                failAndStop(
+                    "CONNECTION_TIMEOUT",
+                    "android_wireguard_reconnect",
+                    message,
+                )
+            }
+        }.also {
+            handler.postDelayed(it, WireGuardReconnectPolicy.RECOVERY_TIMEOUT_MS)
+        }
+    }
+
+    private fun clearRecoveryTimeout() {
+        recoveryTimeout?.let(handler::removeCallbacks)
+        recoveryTimeout = null
+    }
+
+    private fun clearNetworkMonitor() {
+        networkCallback?.let { callback ->
+            runCatching { connectivityManager.unregisterNetworkCallback(callback) }
+        }
+        networkCallback = null
+        underlyingNetworks.clear()
+        waitingForNetwork = false
+    }
+
     fun disconnect() {
         if (currentProfileId == null && pendingStart == null) {
             emit("disconnected")
@@ -213,6 +365,8 @@ class WireGuardEngine(private val activity: Activity) {
         val token = generation
         pendingStart = null
         intentionalDisconnect = true
+        clearRecoveryTimeout()
+        clearNetworkMonitor()
         stopBackend(token, emitDisconnected = true)
     }
 
@@ -242,9 +396,13 @@ class WireGuardEngine(private val activity: Activity) {
                 }
                 connected = false
                 intentionalDisconnect = false
+                activeConfig = null
                 currentProfileId = null
                 currentProfileName = null
                 attemptStartedEpochMillis = 0
+                restartAttempts = 0
+                clearRecoveryTimeout()
+                clearNetworkMonitor()
                 StatsStreamHandler.emit(0, 0, 0.0, 0.0)
                 if (emitDisconnected) emit("disconnected")
             }
@@ -329,6 +487,8 @@ class WireGuardEngine(private val activity: Activity) {
 
     private fun failAndStop(code: String, component: String, message: String) {
         intentionalDisconnect = true
+        clearRecoveryTimeout()
+        clearNetworkMonitor()
         fail(code, component, message)
         stopBackend(generation)
     }

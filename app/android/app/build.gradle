@@ -57,6 +57,11 @@ flutter {
 dependencies {
     implementation "androidx.core:core-ktx:1.13.1"
     implementation "com.wireguard.android:tunnel:1.0.20230706"
+    // Tink (via flutter_secure_storage) retains references to these
+    // compile-time annotations. Keep them on the shrinker classpath without
+    // packaging static-analysis libraries into the release APK.
+    compileOnly "com.google.errorprone:error_prone_annotations:2.28.0"
+    compileOnly "com.google.code.findbugs:jsr305:3.0.2"
     coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.0.3"
     testImplementation "junit:junit:4.13.2"
 }
