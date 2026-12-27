@@ -14,7 +14,7 @@ class LogsPage extends StatelessWidget {
     final store = context.watch<SettingsStore>();
     final logs = store.logs.reversed.toList();
 
-    final Color Function(LogLevel) colorOf = (l) => switch (l) {
+    Color colorOf(LogLevel level) => switch (level) {
           LogLevel.info => Colors.blueGrey,
           LogLevel.success => Colors.green,
           LogLevel.warning => Colors.orange,

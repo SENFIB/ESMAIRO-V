@@ -138,8 +138,11 @@ class _AppRulesTabState extends State<_AppRulesTab> {
                 subtitle: Text(a.package),
                 value: _selected.contains(a.package),
                 onChanged: (v) => setState(() {
-                  if (v == true) _selected.add(a.package);
-                  else _selected.remove(a.package);
+                  if (v == true) {
+                    _selected.add(a.package);
+                  } else {
+                    _selected.remove(a.package);
+                  }
                 }),
               )),
         const SizedBox(height: 8),
