@@ -109,6 +109,7 @@ target_link_libraries(wfp_policy_tests PRIVATE
 )
 
 add_executable(esmairo_v_cleanup
+  "${ESMAIRO_NATIVE}/ras_engine.cpp"
   "${ESMAIRO_NATIVE}/wfp_policy.cpp"
   "${ESMAIRO_NATIVE}/route_policy.cpp"
   "${ESMAIRO_NATIVE}/wfp_cleanup.cpp"

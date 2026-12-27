@@ -77,6 +77,7 @@ class RasEngine {
                 DWORD* error_code) const;
   bool connected() const { return connected_.load(); }
   uint64_t tunnel_interface_luid() const;
+  bool IdentifyTunnelInterface(std::wstring* error, DWORD* error_code);
   std::vector<ResolvedPrefix> route_prefixes(RouteChoice choice) const;
 
  private:

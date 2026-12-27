@@ -636,20 +636,36 @@ class VpnPlugin : public flutter::Plugin {
       std::string failure_component = "windows_ras";
       bool connection_ready = false;
       if (engine_.Connect(config, &error, &error_code)) {
-        protection_config.connected = true;
-        protection_config.tunnel_interface_luid =
-            engine_.tunnel_interface_luid();
-        protection_config.direct_prefixes =
-            engine_.route_prefixes(RouteChoice::kDirect);
-        protection_config.vpn_prefixes =
-            engine_.route_prefixes(RouteChoice::kVpn);
-        if (protection_.Apply(protection_config, &error, &error_code)) {
-          current_protection_config_ = protection_config;
-          connection_ready = true;
-          QueueState(State("connected", true));
-          if (window_ != nullptr) PostMessage(window_, kStateMessage, 0, 0);
-        } else {
-          failure_component = "windows_wfp_connected";
+        const bool needs_interface =
+            protection_config.kill_switch_mode != L"disabled" ||
+            protection_config.dns_leak_protection ||
+            !protection_config.ipv4 || !protection_config.ipv6;
+        bool interface_ready = true;
+        if (needs_interface) {
+          interface_ready =
+              engine_.IdentifyTunnelInterface(&error, &error_code);
+          if (!interface_ready) {
+            failure_component = "windows_ras_interface";
+          }
+        }
+        if (interface_ready) {
+          protection_config.connected = true;
+          protection_config.tunnel_interface_luid =
+              engine_.tunnel_interface_luid();
+          protection_config.direct_prefixes =
+              engine_.route_prefixes(RouteChoice::kDirect);
+          protection_config.vpn_prefixes =
+              engine_.route_prefixes(RouteChoice::kVpn);
+          if (protection_.Apply(protection_config, &error, &error_code)) {
+            current_protection_config_ = protection_config;
+            connection_ready = true;
+            QueueState(State("connected", true));
+            if (window_ != nullptr) PostMessage(window_, kStateMessage, 0, 0);
+          } else {
+            failure_component = "windows_wfp_connected";
+          }
+        }
+        if (!connection_ready) {
           const std::wstring primary_error = error;
           const DWORD primary_code = error_code;
           std::wstring cleanup_error;
@@ -840,6 +856,16 @@ class VpnPlugin : public flutter::Plugin {
               std::chrono::seconds(kReconnectDelaySeconds[attempt]));
           if (engine_.Reconnect(&reconnect_error, &reconnect_code)) {
             WfpPolicyConfig reconnected = current_protection_config_;
+            const bool needs_interface =
+                reconnected.kill_switch_mode != L"disabled" ||
+                reconnected.dns_leak_protection ||
+                !reconnected.ipv4 || !reconnected.ipv6;
+            if (needs_interface &&
+                !engine_.IdentifyTunnelInterface(
+                    &reconnect_error, &reconnect_code)) {
+              protection_failed = true;
+              continue;
+            }
             reconnected.connected = true;
             reconnected.tunnel_interface_luid =
                 engine_.tunnel_interface_luid();

@@ -20,6 +20,19 @@ class MemorySecretStore implements SecretStore {
   Future<void> write(String key, String value) async => values[key] = value;
 }
 
+class OneShotFailingSecretStore extends MemorySecretStore {
+  String? failDeleteKey;
+
+  @override
+  Future<void> delete(String key) async {
+    if (key == failDeleteKey) {
+      failDeleteKey = null;
+      throw StateError('injected secure-storage failure');
+    }
+    await super.delete(key);
+  }
+}
+
 const metadata = VpnGateMetadata(
   countryCode: 'JP',
   countryName: 'Japan',
@@ -144,6 +157,46 @@ void main() {
     await restored.init();
     expect(restored.vpnGateProfiles.single.name, 'VPN 1');
     expect(restored.vpnGateProfiles.single.id, original.id);
+  });
+
+  test('secure-store failure rolls profile and secrets back atomically', () async {
+    final secrets = OneShotFailingSecretStore();
+    final repository = ProfileRepository(secure: secrets);
+    await repository.init();
+    final wireguard = VpnProfile.create(
+      name: 'Transactional profile',
+      server: 'vpn.example.com',
+      vpnType: VpnType.wireguard,
+      wireguard: const WireGuardConfig(
+        addresses: '10.0.0.2/32',
+        publicKey: 'peer-public-key',
+        endpoint: 'vpn.example.com:51820',
+        allowedIPs: '0.0.0.0/0',
+        dns: '',
+      ),
+    );
+    await repository.addOrUpdate(
+      wireguard,
+      wgPrivateKey: 'original-private-key',
+    );
+
+    final changed = wireguard.copyWith(
+      vpnType: VpnType.ikev2,
+      username: 'alice',
+      clearWireguard: true,
+      ikev2: const Ikev2Config(authType: 'eap-mschapv2'),
+    );
+    secrets.failDeleteKey = SecureStorage.preSharedKey(wireguard.id);
+    await expectLater(
+      repository.addOrUpdate(changed, password: 'new-password'),
+      throwsStateError,
+    );
+
+    expect(repository.profiles.single.vpnType, VpnType.wireguard);
+    expect(
+      await repository.connectionSecrets(wireguard),
+      {'wireguardPrivateKey': 'original-private-key'},
+    );
   });
 
   test('protocol changes remove incompatible secrets from secure storage', () async {

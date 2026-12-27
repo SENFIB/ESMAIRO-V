@@ -323,8 +323,7 @@ bool RasEngine::Connect(const RasConnectConfig& config, std::wstring* error,
     *error = primary_error + cleanup_error;
     return false;
   }
-  if (!route_policy_.Apply(connection_, error, error_code) ||
-      !route_policy_.IdentifyTunnel(connection_, error, error_code)) {
+  if (!route_policy_.Apply(connection_, error, error_code)) {
     const DWORD primary_code = *error_code;
     const std::wstring primary_error = *error;
     std::wstring cleanup_error;
@@ -398,8 +397,7 @@ bool RasEngine::Reconnect(std::wstring* error, DWORD* error_code) {
     *error = primary_error + cleanup_error;
     return false;
   }
-  if (!route_policy_.Apply(connection_, error, error_code) ||
-      !route_policy_.IdentifyTunnel(connection_, error, error_code)) {
+  if (!route_policy_.Apply(connection_, error, error_code)) {
     const DWORD primary_code = *error_code;
     const std::wstring primary_error = *error;
     std::wstring cleanup_error;
@@ -555,6 +553,22 @@ bool RasEngine::GetStats(RasTransferStats* stats, std::wstring* error,
   *error_code = ERROR_SUCCESS;
   error->clear();
   return true;
+}
+
+bool RasEngine::IdentifyTunnelInterface(std::wstring* error,
+                                        DWORD* error_code) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  if (connection_ == nullptr || !connected_) {
+    *error_code = ERROR_NO_CONNECTION;
+    *error = L"No connected RAS tunnel is available for interface discovery.";
+    return false;
+  }
+  if (route_policy_.tunnel_interface_luid() != 0) {
+    *error_code = ERROR_SUCCESS;
+    error->clear();
+    return true;
+  }
+  return route_policy_.IdentifyTunnel(connection_, error, error_code);
 }
 
 uint64_t RasEngine::tunnel_interface_luid() const {

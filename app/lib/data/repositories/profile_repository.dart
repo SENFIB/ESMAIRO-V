@@ -134,19 +134,27 @@ class ProfileRepository extends ChangeNotifier {
 
   Future<void> _persist() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(
+    final profilesSaved = await prefs.setStringList(
       _profilesKey,
       _profiles.map((profile) => jsonEncode(profile.toJson())).toList(),
     );
-    if (_lastConnectedId == null) {
-      await prefs.remove('lastConnectedId');
-    } else {
-      await prefs.setString('lastConnectedId', _lastConnectedId!);
+    if (!profilesSaved) {
+      throw const ProfileRepositoryException(
+        'PERSISTENCE_FAILED',
+        'Profile metadata could not be persisted.',
+      );
     }
-    if (_defaultId == null) {
-      await prefs.remove('defaultProfileId');
-    } else {
-      await prefs.setString('defaultProfileId', _defaultId!);
+    final lastSaved = _lastConnectedId == null
+        ? await prefs.remove('lastConnectedId')
+        : await prefs.setString('lastConnectedId', _lastConnectedId!);
+    final defaultSaved = _defaultId == null
+        ? await prefs.remove('defaultProfileId')
+        : await prefs.setString('defaultProfileId', _defaultId!);
+    if (!lastSaved || !defaultSaved) {
+      throw const ProfileRepositoryException(
+        'PERSISTENCE_FAILED',
+        'Profile selection metadata could not be persisted.',
+      );
     }
   }
 
@@ -160,18 +168,31 @@ class ProfileRepository extends ChangeNotifier {
         _validate(profile);
         _ensureUniqueName(profile.name, exceptId: profile.id);
         final index = _profiles.indexWhere((item) => item.id == profile.id);
+        final previousProfile = index >= 0 ? _profiles[index] : null;
+        final previousSecrets = await _secretSnapshot(profile.id);
         if (index >= 0) {
           _profiles[index] = profile;
         } else {
           _profiles.add(profile);
         }
-        await _writeCompatibleSecrets(
-          profile,
-          password: password,
-          wgPrivateKey: wgPrivateKey,
-          preSharedKey: preSharedKey,
-        );
-        await _persist();
+        try {
+          await _writeCompatibleSecrets(
+            profile,
+            password: password,
+            wgPrivateKey: wgPrivateKey,
+            preSharedKey: preSharedKey,
+          );
+          await _persist();
+        } catch (error) {
+          if (previousProfile == null) {
+            _profiles.removeWhere((item) => item.id == profile.id);
+          } else {
+            _profiles[index] = previousProfile;
+          }
+          await _restoreSecretSnapshot(profile.id, previousSecrets);
+          await _persist();
+          rethrow;
+        }
         notifyListeners();
       });
 
@@ -258,6 +279,31 @@ class ProfileRepository extends ChangeNotifier {
         notifyListeners();
         return copy;
       });
+
+  Future<Map<String, String?>> _secretSnapshot(String profileId) async => {
+        'password': await _secure.read(SecureStorage.passwordKey(profileId)),
+        'wireguardPrivateKey':
+            await _secure.read(SecureStorage.privateKeyKey(profileId)),
+        'preSharedKey': await _secure.read(SecureStorage.preSharedKey(profileId)),
+      };
+
+  Future<void> _restoreSecretSnapshot(
+    String profileId,
+    Map<String, String?> snapshot,
+  ) async {
+    final entries = <String, String?>{
+      SecureStorage.passwordKey(profileId): snapshot['password'],
+      SecureStorage.privateKeyKey(profileId): snapshot['wireguardPrivateKey'],
+      SecureStorage.preSharedKey(profileId): snapshot['preSharedKey'],
+    };
+    for (final entry in entries.entries) {
+      if (entry.value == null) {
+        await _secure.delete(entry.key);
+      } else {
+        await _secure.write(entry.key, entry.value!);
+      }
+    }
+  }
 
   Future<void> _copySecret(
     Map<String, String> source,
