@@ -111,6 +111,7 @@ void main() {
           publicKey: 'peer-public-key\nInjected = value',
           endpoint: 'vpn.example.com:51820',
           allowedIPs: '0.0.0.0/0',
+          dns: '',
         ),
       );
 
