@@ -5,7 +5,7 @@
 - Flutter: 3.24.5 stable
 - Dart: version bundled with Flutter 3.24.5
 - Java: 17
-- Android Gradle Plugin: 8.1.0
+- Android Gradle Plugin: 8.9.1
 - Kotlin: 1.9.22
 - Gradle wrapper: 8.3, official wrapper JAR committed
 - Windows CI: Windows Server 2022, Visual Studio 2022/MSVC, Windows SDK

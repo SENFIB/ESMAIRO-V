@@ -57,7 +57,7 @@ The root `app/windows/CMakeLists.txt`, Flutter-managed CMake file, generated reg
 
 The manifest referenced `tools:ignore` without declaring the `tools` namespace. The only style recursively inherited from itself and required a Material library that was not declared. Kotlin used `FileInputStream` without importing it. Root Gradle/wrapper scaffolding was incomplete.
 
-**Remediation:** manifest and platform themes were repaired, fake service permissions were removed, root Gradle/wrapper launchers and the official Gradle 8.3 wrapper JAR were added, and Kotlin was replaced by platform-IKEv2 integration. The debug APK compiled successfully in Actions run `52086392783`; this remediation is `BUILD VERIFIED` but not `DEVICE VERIFIED`.
+**Remediation:** manifest and platform themes were repaired, fake service permissions were removed, root Gradle/wrapper launchers and the official Gradle wrapper JAR were added, and Kotlin was replaced by platform-IKEv2 integration. The debug APK compiled successfully in Actions run `52086392783`; this remediation is `BUILD VERIFIED` but not `DEVICE VERIFIED`.
 
 ### C-07 — No CI despite documentation claims
 

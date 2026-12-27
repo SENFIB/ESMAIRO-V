@@ -104,10 +104,16 @@ jobs:
           from pathlib import Path
           report = Path('reports/android-build.txt')
           lines = report.read_text(errors='replace').splitlines() if report.exists() else []
-          diagnostic = [line for line in lines if any(
+          indices = [index for index, line in enumerate(lines) if any(
               token in line.lower()
-              for token in ('error', 'fatal', 'failed', 'exception', 'unresolved')
-          )][-30:] or lines[-30:]
+              for token in ('error', 'fatal', 'failed', 'exception', 'unresolved', 'aar metadata')
+          )]
+          selected = sorted({
+              offset
+              for index in indices[-15:]
+              for offset in range(max(0, index - 2), min(len(lines), index + 8))
+          })
+          diagnostic = [lines[index] for index in selected][-60:] or lines[-60:]
           message = '\n'.join(diagnostic).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
           print(f'::error title=Android native build failed::{message}')
           PY
