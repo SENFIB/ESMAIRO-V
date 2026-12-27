@@ -19,9 +19,9 @@ Windows application routing is `NOT IMPLEMENTED`: route-table entries are not re
 
 Build prerequisites: Windows 10/11 x64, Visual Studio 2022 C++ workload, Windows SDK, and Flutter 3.24.5. Build through `flutter build windows`; CMake builds both native test executables for CTest.
 
-Evidence at commit `3d8bb98`:
+Evidence at commit `12bc39d`:
 
-- Debug and Release Windows runner/plugin/RAS/route-policy builds: `BUILD VERIFIED` in Actions run `52105734730`.
+- Debug and Release Windows runner/plugin/RAS/route-policy builds: `BUILD VERIFIED` in Actions run `52108862014`.
 - Injected RAS lifecycle and route-policy suites in Debug and Release: `TEST VERIFIED` in the same run.
 - Unsigned Windows Release ZIP and SHA-256 manifest: `BUILD VERIFIED`; it is not an installer or signed production release.
 - Real IKEv2, L2TP, SSTP, route, DNS, application-routing, and leak behavior: `BLOCKED` pending a controlled Windows administrator device lab and endpoints; no capability is `DEVICE VERIFIED`.
