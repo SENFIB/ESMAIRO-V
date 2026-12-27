@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <mutex>
 #include <string>
 
 namespace esmairo {
@@ -23,9 +24,31 @@ struct RasTransferStats {
   uint64_t sent = 0;
 };
 
+// Narrow Win32 seam used by RasEngine. Production delegates to Rasapi32; native
+// tests inject a deterministic fake and never create a real phonebook entry.
+class RasApi {
+ public:
+  virtual ~RasApi() = default;
+
+  virtual DWORD ValidateEntryName(const wchar_t* entry_name) = 0;
+  virtual DWORD SetEntryProperties(const wchar_t* entry_name,
+                                   RASENTRYW* entry) = 0;
+  virtual DWORD SetCredentials(const wchar_t* entry_name,
+                               RASCREDENTIALSW* credentials) = 0;
+  virtual DWORD Dial(RASDIALPARAMSW* parameters, HRASCONN* connection) = 0;
+  virtual DWORD GetConnectStatus(HRASCONN connection,
+                                 RASCONNSTATUSW* status) = 0;
+  virtual DWORD HangUp(HRASCONN connection) = 0;
+  virtual DWORD DeleteEntry(const wchar_t* entry_name) = 0;
+  virtual DWORD GetConnectionStatistics(HRASCONN connection,
+                                        RAS_STATS* stats) = 0;
+  virtual void SleepFor(DWORD milliseconds) = 0;
+};
+
 class RasEngine {
  public:
-  RasEngine() = default;
+  RasEngine();
+  explicit RasEngine(RasApi* api);
   ~RasEngine();
   RasEngine(const RasEngine&) = delete;
   RasEngine& operator=(const RasEngine&) = delete;
@@ -33,18 +56,23 @@ class RasEngine {
   bool Connect(const RasConnectConfig& config, std::wstring* error,
                DWORD* error_code);
   bool Disconnect(std::wstring* error, DWORD* error_code);
-  bool GetStats(RasTransferStats* stats, std::wstring* error) const;
+  bool GetStats(RasTransferStats* stats, std::wstring* error,
+                DWORD* error_code) const;
   bool connected() const { return connected_.load(); }
 
  private:
   bool ConfigureEntry(const RasConnectConfig& config, std::wstring* error,
                       DWORD* error_code);
-  void DeleteEphemeralEntry();
+  bool DisconnectLocked(std::wstring* error, DWORD* error_code);
+  bool DeleteEphemeralEntry(std::wstring* error, DWORD* error_code);
+  void AppendCleanupFailure(std::wstring* error);
   static std::wstring ErrorMessage(DWORD code);
 
+  RasApi* api_;
   HRASCONN connection_ = nullptr;
   std::atomic<bool> connected_{false};
   std::wstring entry_name_;
+  mutable std::recursive_mutex mutex_;
 };
 
 }  // namespace esmairo

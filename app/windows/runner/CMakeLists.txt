@@ -41,3 +41,18 @@ target_link_libraries(${BINARY_NAME} PRIVATE
   ws2_32.lib
 )
 add_dependencies(${BINARY_NAME} flutter_assemble)
+
+add_executable(ras_engine_tests
+  "${ESMAIRO_NATIVE}/ras_engine.cpp"
+  "${ESMAIRO_NATIVE}/tests/ras_engine_test.cpp"
+)
+apply_standard_settings(ras_engine_tests)
+target_compile_definitions(ras_engine_tests PRIVATE
+  "NOMINMAX"
+  "WIN32_LEAN_AND_MEAN"
+  "_WIN32_WINNT=0x0A00"
+)
+target_include_directories(ras_engine_tests PRIVATE "${ESMAIRO_NATIVE}")
+target_link_libraries(ras_engine_tests PRIVATE rasapi32.lib)
+add_dependencies(${BINARY_NAME} ras_engine_tests)
+add_test(NAME ras_engine_lifecycle COMMAND ras_engine_tests)

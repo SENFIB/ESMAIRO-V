@@ -115,6 +115,7 @@ class ConnectionStateData {
   final VpnErrorCode? errorCode;
   final String? errorComponent;
   final String? errorMessage;
+  final int? nativeErrorCode;
 
   const ConnectionStateData({
     this.status = ConnectionStatus.disconnected,
@@ -127,6 +128,7 @@ class ConnectionStateData {
     this.errorCode,
     this.errorComponent,
     this.errorMessage,
+    this.nativeErrorCode,
   });
 
   ConnectionStateData copyWith({
@@ -140,6 +142,7 @@ class ConnectionStateData {
     VpnErrorCode? errorCode,
     String? errorComponent,
     String? errorMessage,
+    int? nativeErrorCode,
     bool clearError = false,
   }) =>
       ConnectionStateData(
@@ -154,6 +157,8 @@ class ConnectionStateData {
         errorComponent:
             clearError ? null : errorComponent ?? this.errorComponent,
         errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
+        nativeErrorCode:
+            clearError ? null : nativeErrorCode ?? this.nativeErrorCode,
       );
 
   Duration? get uptime => connectedAt == null

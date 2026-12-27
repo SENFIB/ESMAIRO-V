@@ -1,0 +1,386 @@
+#include "ras_engine.h"
+
+#include <raserror.h>
+
+#include <deque>
+#include <iostream>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+
+constexpr DWORD kVpnStrategySstpOnly = 5;
+constexpr DWORD kVpnStrategyIkev2Only = 7;
+
+struct StatusResponse {
+  DWORD result;
+  RASCONNSTATE state;
+};
+
+class FakeRasApi final : public esmairo::RasApi {
+ public:
+  DWORD ValidateEntryName(const wchar_t* entry_name) override {
+    validated_name = entry_name;
+    return validate_result;
+  }
+
+  DWORD SetEntryProperties(const wchar_t* entry_name,
+                           RASENTRYW* entry) override {
+    configured_name = entry_name;
+    configured_entry = *entry;
+    ++set_entry_calls;
+    return set_entry_result;
+  }
+
+  DWORD SetCredentials(const wchar_t*,
+                       RASCREDENTIALSW* credentials) override {
+    credential_masks.push_back(credentials->dwMask);
+    credential_users.emplace_back(credentials->szUserName);
+    credential_passwords.emplace_back(credentials->szPassword);
+    if (!credential_results.empty()) {
+      const DWORD result = credential_results.front();
+      credential_results.pop_front();
+      return result;
+    }
+    return ERROR_SUCCESS;
+  }
+
+  DWORD Dial(RASDIALPARAMSW* parameters, HRASCONN* connection) override {
+    dial_entry = parameters->szEntryName;
+    dial_user = parameters->szUserName;
+    dial_password = parameters->szPassword;
+    ++dial_calls;
+    if (dial_sets_handle) *connection = handle;
+    return dial_result;
+  }
+
+  DWORD GetConnectStatus(HRASCONN, RASCONNSTATUSW* status) override {
+    ++status_calls;
+    StatusResponse response = default_status;
+    if (!status_responses.empty()) {
+      response = status_responses.front();
+      status_responses.pop_front();
+    }
+    status->rasconnstate = response.state;
+    return response.result;
+  }
+
+  DWORD HangUp(HRASCONN) override {
+    ++hang_up_calls;
+    return hang_up_result;
+  }
+
+  DWORD DeleteEntry(const wchar_t* entry_name) override {
+    deleted_names.emplace_back(entry_name);
+    if (!delete_results.empty()) {
+      const DWORD result = delete_results.front();
+      delete_results.pop_front();
+      return result;
+    }
+    return delete_result;
+  }
+
+  DWORD GetConnectionStatistics(HRASCONN, RAS_STATS* stats) override {
+    ++stats_calls;
+    stats->dwBytesRcved = received;
+    stats->dwBytesXmited = sent;
+    return stats_result;
+  }
+
+  void SleepFor(DWORD) override { ++sleep_calls; }
+
+  DWORD validate_result = ERROR_SUCCESS;
+  DWORD set_entry_result = ERROR_SUCCESS;
+  std::deque<DWORD> credential_results;
+  DWORD dial_result = ERROR_SUCCESS;
+  bool dial_sets_handle = true;
+  HRASCONN handle = reinterpret_cast<HRASCONN>(static_cast<UINT_PTR>(1));
+  std::deque<StatusResponse> status_responses;
+  StatusResponse default_status{ERROR_INVALID_HANDLE, RASCS_Disconnected};
+  DWORD hang_up_result = ERROR_SUCCESS;
+  DWORD delete_result = ERROR_SUCCESS;
+  std::deque<DWORD> delete_results;
+  DWORD stats_result = ERROR_SUCCESS;
+  DWORD received = 1234;
+  DWORD sent = 5678;
+
+  int set_entry_calls = 0;
+  int dial_calls = 0;
+  int status_calls = 0;
+  int hang_up_calls = 0;
+  int stats_calls = 0;
+  int sleep_calls = 0;
+  std::wstring validated_name;
+  std::wstring configured_name;
+  RASENTRYW configured_entry{};
+  std::vector<DWORD> credential_masks;
+  std::vector<std::wstring> credential_users;
+  std::vector<std::wstring> credential_passwords;
+  std::wstring dial_entry;
+  std::wstring dial_user;
+  std::wstring dial_password;
+  std::vector<std::wstring> deleted_names;
+};
+
+int failures = 0;
+
+void Check(bool condition, const char* description) {
+  if (!condition) {
+    std::cerr << "FAILED: " << description << '\n';
+    ++failures;
+  }
+}
+
+esmairo::RasConnectConfig Config(const wchar_t* protocol) {
+  esmairo::RasConnectConfig config;
+  config.profile_id = L"profile-{123}";
+  config.server = L"vpn.example.test";
+  config.protocol = protocol;
+  config.username = L"alice";
+  config.password = L"correct horse battery staple";
+  if (config.protocol == L"l2tpIpsec") config.pre_shared_key = L"test-psk";
+  return config;
+}
+
+bool Connect(esmairo::RasEngine* engine,
+             const esmairo::RasConnectConfig& config, DWORD* code = nullptr) {
+  std::wstring error;
+  DWORD local_code = ERROR_SUCCESS;
+  const bool connected = engine->Connect(config, &error, &local_code);
+  if (code != nullptr) *code = local_code;
+  return connected;
+}
+
+bool Disconnect(esmairo::RasEngine* engine, DWORD* code = nullptr) {
+  std::wstring error;
+  DWORD local_code = ERROR_SUCCESS;
+  const bool disconnected = engine->Disconnect(&error, &local_code);
+  if (code != nullptr) *code = local_code;
+  return disconnected;
+}
+
+void TestIkev2LifecycleAndStats() {
+  FakeRasApi api;
+  api.status_responses.push_back({ERROR_SUCCESS, RASCS_Connected});
+  api.status_responses.push_back({ERROR_INVALID_HANDLE, RASCS_Disconnected});
+  esmairo::RasEngine engine(&api);
+
+  Check(Connect(&engine, Config(L"ikev2")), "IKEv2 connect succeeds");
+  Check(engine.connected(), "engine records connected state");
+  Check(api.configured_name == L"ESMAIRO-V-profile-123",
+        "profile ID becomes a stable owned entry name");
+  Check(api.configured_entry.dwVpnStrategy == kVpnStrategyIkev2Only,
+        "IKEv2-only strategy is configured");
+  Check((api.configured_entry.dwfOptions & RASEO_RequireEAP) != 0,
+        "IKEv2 requires EAP");
+  Check((api.configured_entry.dwfOptions & RASEO_RemoteDefaultGateway) != 0,
+        "IPv4 remote default gateway is configured");
+  Check((api.configured_entry.dwfOptions2 &
+         RASEO2_IPv6RemoteDefaultGateway) != 0,
+        "IPv6 remote default gateway is configured");
+  Check((api.configured_entry.dwfNetProtocols & RASNP_Ip) != 0 &&
+            (api.configured_entry.dwfNetProtocols & RASNP_Ipv6) != 0,
+        "IPv4 and IPv6 are negotiated");
+  Check(api.credential_masks.size() == 1 &&
+            api.credential_masks[0] == (RASCM_UserName | RASCM_Password),
+        "username/password credentials are written once");
+  Check(api.dial_user == L"alice" &&
+            api.dial_password == L"correct horse battery staple",
+        "dial receives the requested credentials");
+
+  esmairo::RasTransferStats stats;
+  std::wstring stats_error;
+  DWORD stats_code = ERROR_SUCCESS;
+  Check(engine.GetStats(&stats, &stats_error, &stats_code),
+        "connected statistics succeed");
+  Check(stats.received == 1234 && stats.sent == 5678,
+        "native byte counters are preserved");
+
+  Check(Disconnect(&engine), "IKEv2 disconnect succeeds");
+  Check(!engine.connected(), "engine records disconnected state");
+  Check(api.hang_up_calls == 1, "disconnect hangs up exactly once");
+  Check(api.deleted_names.size() == 1,
+        "disconnect deletes the ephemeral entry");
+}
+
+void TestProtocolSpecificProfiles() {
+  {
+    FakeRasApi api;
+    api.status_responses.push_back({ERROR_SUCCESS, RASCS_Connected});
+    api.status_responses.push_back(
+        {ERROR_INVALID_HANDLE, RASCS_Disconnected});
+    esmairo::RasEngine engine(&api);
+    Check(Connect(&engine, Config(L"l2tpIpsec")), "L2TP connect succeeds");
+    Check(api.configured_entry.dwVpnStrategy == VS_L2tpOnly,
+          "L2TP-only strategy is configured");
+    Check((api.configured_entry.dwfOptions2 & RASEO2_UsePreSharedKey) != 0,
+          "L2TP PSK mode is configured");
+    Check(api.credential_masks.size() == 2 &&
+              api.credential_masks[1] == RASCM_PreSharedKey &&
+              api.credential_passwords[1] == L"test-psk",
+          "L2TP pre-shared key is written separately");
+    Check(Disconnect(&engine), "L2TP disconnect succeeds");
+  }
+  {
+    FakeRasApi api;
+    api.status_responses.push_back({ERROR_SUCCESS, RASCS_Connected});
+    api.status_responses.push_back(
+        {ERROR_INVALID_HANDLE, RASCS_Disconnected});
+    esmairo::RasEngine engine(&api);
+    Check(Connect(&engine, Config(L"sstp")), "SSTP connect succeeds");
+    Check(api.configured_entry.dwVpnStrategy == kVpnStrategySstpOnly,
+          "SSTP-only strategy is configured");
+    Check((api.configured_entry.dwfOptions & RASEO_RequireMsCHAP2) != 0,
+          "SSTP requires MS-CHAPv2");
+    Check(Disconnect(&engine), "SSTP disconnect succeeds");
+  }
+}
+
+void TestInvalidAndFailedDialCleanup() {
+  {
+    FakeRasApi api;
+    esmairo::RasEngine engine(&api);
+    auto config = Config(L"l2tpIpsec");
+    config.pre_shared_key.clear();
+    DWORD code = ERROR_SUCCESS;
+    Check(!Connect(&engine, config, &code), "L2TP without PSK is rejected");
+    Check(code == ERROR_INVALID_PARAMETER,
+          "missing L2TP PSK has an identifiable error");
+    Check(api.set_entry_calls == 0,
+          "invalid L2TP profile creates no phonebook entry");
+  }
+  {
+    FakeRasApi api;
+    api.dial_result = ERROR_AUTHENTICATION_FAILURE;
+    api.dial_sets_handle = false;
+    esmairo::RasEngine engine(&api);
+    DWORD code = ERROR_SUCCESS;
+    Check(!Connect(&engine, Config(L"ikev2"), &code),
+          "authentication failure is returned");
+    Check(code == ERROR_AUTHENTICATION_FAILURE,
+          "authentication failure preserves the RAS code");
+    Check(api.deleted_names.size() == 1,
+          "failed dial deletes credentials and entry");
+  }
+  {
+    FakeRasApi api;
+    api.dial_result = ERROR_AUTHENTICATION_FAILURE;
+    api.dial_sets_handle = true;
+    api.status_responses.push_back(
+        {ERROR_INVALID_HANDLE, RASCS_Disconnected});
+    esmairo::RasEngine engine(&api);
+    Check(!Connect(&engine, Config(L"ikev2")),
+          "failed dial with a returned handle is rejected");
+    Check(api.hang_up_calls == 1,
+          "failed dial handle is explicitly hung up");
+    Check(api.deleted_names.size() == 1,
+          "failed dial handle cleanup deletes the entry");
+  }
+}
+
+void TestConnectionVerificationAndDisconnectFailures() {
+  {
+    FakeRasApi api;
+    api.status_responses.push_back({ERROR_SUCCESS, RASCS_Authenticating});
+    api.status_responses.push_back(
+        {ERROR_INVALID_HANDLE, RASCS_Disconnected});
+    esmairo::RasEngine engine(&api);
+    DWORD code = ERROR_SUCCESS;
+    Check(!Connect(&engine, Config(L"sstp"), &code),
+          "non-connected post-dial state is rejected");
+    Check(code == ERROR_NO_CONNECTION,
+          "post-dial verification reports no connection");
+    Check(api.hang_up_calls == 1 && api.deleted_names.size() == 1,
+          "post-dial verification failure is cleaned up");
+  }
+  {
+    FakeRasApi api;
+    api.status_responses.push_back({ERROR_SUCCESS, RASCS_Connected});
+    api.hang_up_result = ERROR_ACCESS_DENIED;
+    esmairo::RasEngine engine(&api);
+    Check(Connect(&engine, Config(L"ikev2")),
+          "connect before hang-up failure succeeds");
+    DWORD code = ERROR_SUCCESS;
+    Check(!Disconnect(&engine, &code), "hang-up failure is reported");
+    Check(code == ERROR_ACCESS_DENIED,
+          "hang-up failure preserves the native code");
+    Check(engine.connected(), "failed hang-up preserves connected state");
+    Check(api.deleted_names.empty(),
+          "entry is not deleted while hang-up failed");
+    api.hang_up_result = ERROR_SUCCESS;
+    api.status_responses.push_back(
+        {ERROR_INVALID_HANDLE, RASCS_Disconnected});
+    Check(Disconnect(&engine), "hang-up can be retried");
+  }
+  {
+    FakeRasApi api;
+    api.status_responses.push_back({ERROR_SUCCESS, RASCS_Connected});
+    api.default_status = {ERROR_SUCCESS, RASCS_Connected};
+    esmairo::RasEngine engine(&api);
+    Check(Connect(&engine, Config(L"ikev2")),
+          "connect before disconnect timeout succeeds");
+    DWORD code = ERROR_SUCCESS;
+    Check(!Disconnect(&engine, &code), "disconnect timeout is reported");
+    Check(code == ERROR_TIMEOUT, "disconnect timeout has a stable native code");
+    Check(engine.connected(), "timeout retains state for cleanup retry");
+    Check(api.deleted_names.empty(),
+          "timeout does not delete an active entry");
+    api.default_status = {ERROR_INVALID_HANDLE, RASCS_Disconnected};
+    Check(Disconnect(&engine), "timed-out cleanup can be retried");
+  }
+}
+
+void TestDeleteRetryAndReconnect() {
+  {
+    FakeRasApi api;
+    api.status_responses.push_back({ERROR_SUCCESS, RASCS_Connected});
+    api.status_responses.push_back(
+        {ERROR_INVALID_HANDLE, RASCS_Disconnected});
+    api.delete_results.push_back(ERROR_ACCESS_DENIED);
+    api.delete_results.push_back(ERROR_SUCCESS);
+    esmairo::RasEngine engine(&api);
+    Check(Connect(&engine, Config(L"ikev2")),
+          "connect before delete failure succeeds");
+    DWORD code = ERROR_SUCCESS;
+    Check(!Disconnect(&engine, &code), "entry deletion failure is reported");
+    Check(code == ERROR_ACCESS_DENIED,
+          "entry deletion preserves the native error");
+    Check(!engine.connected(), "tunnel is down even when entry deletion fails");
+    Check(Disconnect(&engine), "entry deletion can be retried");
+    Check(api.deleted_names.size() == 2,
+          "retry attempts entry deletion again");
+  }
+  {
+    FakeRasApi api;
+    api.status_responses.push_back({ERROR_SUCCESS, RASCS_Connected});
+    api.status_responses.push_back(
+        {ERROR_INVALID_HANDLE, RASCS_Disconnected});
+    api.status_responses.push_back({ERROR_SUCCESS, RASCS_Connected});
+    api.status_responses.push_back(
+        {ERROR_INVALID_HANDLE, RASCS_Disconnected});
+    esmairo::RasEngine engine(&api);
+    Check(Connect(&engine, Config(L"sstp")), "first connection succeeds");
+    Check(Disconnect(&engine), "first cleanup succeeds");
+    Check(Connect(&engine, Config(L"sstp")), "reconnection succeeds");
+    Check(Disconnect(&engine), "reconnection cleanup succeeds");
+    Check(api.dial_calls == 2 && api.deleted_names.size() == 2,
+          "reconnect runs two complete lifecycles");
+  }
+}
+
+}  // namespace
+
+int main() {
+  TestIkev2LifecycleAndStats();
+  TestProtocolSpecificProfiles();
+  TestInvalidAndFailedDialCleanup();
+  TestConnectionVerificationAndDisconnectFailures();
+  TestDeleteRetryAndReconnect();
+  if (failures != 0) {
+    std::cerr << failures << " native RAS lifecycle assertion(s) failed.\n";
+    return 1;
+  }
+  std::cout << "All native RAS lifecycle assertions passed.\n";
+  return 0;
+}

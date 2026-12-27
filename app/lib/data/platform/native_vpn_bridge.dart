@@ -241,6 +241,7 @@ class NativeVpnBridge {
           : VpnErrorCode.parse(map['errorCode'] as String?),
       errorComponent: map['errorComponent'] as String?,
       errorMessage: map['errorMessage'] as String?,
+      nativeErrorCode: (map['nativeErrorCode'] as num?)?.toInt(),
     );
   }
 

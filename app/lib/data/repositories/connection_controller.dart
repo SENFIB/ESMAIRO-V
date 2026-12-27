@@ -90,7 +90,8 @@ class ConnectionController extends ChangeNotifier {
         LogLevel.error,
         LogCategory.connection,
         '${next.errorCode?.wireValue ?? 'UNKNOWN'} '
-        '[${next.errorComponent ?? 'native'}]: '
+        '[${next.errorComponent ?? 'native'}]'
+        '${next.nativeErrorCode == null ? '' : ' native=${next.nativeErrorCode}'}: '
         '${next.errorMessage ?? 'Unknown native failure'}',
       );
       if ((_hadVerifiedConnection || _reconnectAttempts > 0) &&

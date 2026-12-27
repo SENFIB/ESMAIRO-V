@@ -86,18 +86,37 @@ std::string Utf8(const std::wstring& value) {
 std::string RasErrorCode(DWORD code) {
   switch (code) {
     case ERROR_AUTHENTICATION_FAILURE:
-    case ERROR_ACCESS_DENIED:
       return "AUTHENTICATION_FAILED";
+    case ERROR_ACCESS_DENIED:
+    case ERROR_CANNOT_OPEN_PHONEBOOK:
+    case ERROR_CANNOT_LOAD_PHONEBOOK:
+    case ERROR_CANNOT_WRITE_PHONEBOOK:
+      return "PERMISSION_DENIED";
     case ERROR_NO_CONNECTION:
     case ERROR_PORT_NOT_AVAILABLE:
+    case ERROR_PORT_DISCONNECTED:
+    case ERROR_REMOTE_DISCONNECTION:
+    case ERROR_LINE_BUSY:
+    case ERROR_NO_ANSWER:
+    case ERROR_NO_DIALTONE:
       return "SERVER_UNAVAILABLE";
     case ERROR_TIMEOUT:
       return "CONNECTION_TIMEOUT";
     case ERROR_INVALID_PARAMETER:
+    case ERROR_INVALID_SIZE:
+    case ERROR_CANNOT_FIND_PHONEBOOK_ENTRY:
       return "INVALID_PROFILE";
+    case ERROR_DEVICE_DOES_NOT_EXIST:
+    case ERROR_WRONG_DEVICE_ATTACHED:
+    case ERROR_INVALID_FUNCTION_FOR_ENTRY:
+      return "ENGINE_NOT_AVAILABLE";
     default:
       return "TUNNEL_INITIALIZATION_FAILED";
   }
+}
+
+std::string RasErrorMessage(const std::wstring& message, DWORD code) {
+  return Utf8(message) + " (Windows RAS " + std::to_string(code) + ")";
 }
 
 class SinkHandler : public flutter::StreamHandler<EncodableValue> {
@@ -356,6 +375,13 @@ class VpnPlugin : public flutter::Plugin {
                     FailureDetails("windows_ras_credentials", false));
       return;
     }
+    if (protocol == "l2tpIpsec" && config.pre_shared_key.empty()) {
+      busy_ = false;
+      result->Error("INVALID_PROFILE",
+                    "The L2TP/IPsec pre-shared key is missing from secure storage.",
+                    FailureDetails("windows_ras_credentials", false));
+      return;
+    }
 
     current_profile_id_ = profile_id;
     current_profile_name_ = profile_name;
@@ -377,7 +403,9 @@ class VpnPlugin : public flutter::Plugin {
         state[EncodableValue("errorComponent")] =
             EncodableValue("windows_ras");
         state[EncodableValue("errorMessage")] =
-            EncodableValue(Utf8(error));
+            EncodableValue(RasErrorMessage(error, error_code));
+        state[EncodableValue("nativeErrorCode")] =
+            EncodableValue(static_cast<int64_t>(error_code));
         QueueState(std::move(state));
       }
       SecureZeroMemory(config.password.data(),
@@ -413,7 +441,9 @@ class VpnPlugin : public flutter::Plugin {
         state[EncodableValue("errorComponent")] =
             EncodableValue("windows_ras_cleanup");
         state[EncodableValue("errorMessage")] =
-            EncodableValue(Utf8(error));
+            EncodableValue(RasErrorMessage(error, error_code));
+        state[EncodableValue("nativeErrorCode")] =
+            EncodableValue(static_cast<int64_t>(error_code));
         QueueState(std::move(state));
       }
       busy_ = false;
@@ -486,22 +516,41 @@ class VpnPlugin : public flutter::Plugin {
   }
 
   void EmitStats() {
-    if (stats_sink_ == nullptr || !engine_.connected()) return;
+    if (!engine_.connected()) return;
     RasTransferStats stats;
     std::wstring error;
-    if (!engine_.GetStats(&stats, &error)) {
+    DWORD error_code = ERROR_SUCCESS;
+    if (!engine_.GetStats(&stats, &error, &error_code)) {
       KillTimer(window_, kStatsTimer);
       auto state = State("failed");
       state[EncodableValue("errorCode")] =
-          EncodableValue("SERVER_UNAVAILABLE");
+          EncodableValue(RasErrorCode(error_code));
       state[EncodableValue("errorComponent")] =
           EncodableValue("windows_ras_monitor");
-      state[EncodableValue("errorMessage")] = EncodableValue(Utf8(error));
-      if (state_sink_ != nullptr) {
-        state_sink_->Success(EncodableValue(state));
+      state[EncodableValue("errorMessage")] =
+          EncodableValue(RasErrorMessage(error, error_code));
+      state[EncodableValue("nativeErrorCode")] =
+          EncodableValue(static_cast<int64_t>(error_code));
+      if (busy_.exchange(true)) {
+        QueueState(std::move(state));
+        return;
       }
+      if (worker_.joinable()) worker_.join();
+      worker_ = std::thread([this, state = std::move(state)]() mutable {
+        std::wstring cleanup_error;
+        DWORD cleanup_code = ERROR_SUCCESS;
+        if (!engine_.Disconnect(&cleanup_error, &cleanup_code)) {
+          const std::string message = StringAt(state, "errorMessage") +
+              " Cleanup also failed: " +
+              RasErrorMessage(cleanup_error, cleanup_code);
+          state[EncodableValue("errorMessage")] = EncodableValue(message);
+        }
+        QueueState(std::move(state));
+        busy_ = false;
+      });
       return;
     }
+    if (stats_sink_ == nullptr) return;
     const auto now = std::chrono::steady_clock::now();
     const double elapsed = std::chrono::duration<double>(now - last_stats_time_).count();
     EncodableMap event;

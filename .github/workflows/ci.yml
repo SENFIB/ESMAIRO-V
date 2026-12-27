@@ -140,8 +140,17 @@ jobs:
             Write-Host "::error title=Windows native build failed::$message"
             exit $buildExitCode
           }
+          ctest --test-dir build/windows/x64 -C Debug --output-on-failure *>&1 | Tee-Object ../reports/windows-native-tests.txt
+          $testExitCode = $LASTEXITCODE
+          if ($testExitCode -ne 0) {
+            $message = ((Get-Content ../reports/windows-native-tests.txt) -join "`n").Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+            Write-Host "::error title=Windows native tests failed::$message"
+            exit $testExitCode
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: windows-native-build-report
-          path: reports/windows-build.txt
+          path: |
+            reports/windows-build.txt
+            reports/windows-native-tests.txt

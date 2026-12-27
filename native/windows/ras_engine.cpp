@@ -3,7 +3,6 @@
 #include <raserror.h>
 #include <strsafe.h>
 
-#include <algorithm>
 #include <iterator>
 
 namespace esmairo {
@@ -13,6 +12,8 @@ namespace {
 // headers do not always declare the names.
 constexpr DWORD kVpnStrategySstpOnly = 5;
 constexpr DWORD kVpnStrategyIkev2Only = 7;
+constexpr int kDisconnectPollAttempts = 100;
+constexpr DWORD kDisconnectPollDelayMs = 50;
 
 void Copy(wchar_t* destination, size_t count, const std::wstring& value) {
   StringCchCopyW(destination, count, value.c_str());
@@ -35,7 +36,56 @@ std::wstring StableEntryName(const std::wstring& profile_id) {
   return L"ESMAIRO-V-" + safe;
 }
 
+class WindowsRasApi final : public RasApi {
+ public:
+  DWORD ValidateEntryName(const wchar_t* entry_name) override {
+    return RasValidateEntryNameW(nullptr, entry_name);
+  }
+
+  DWORD SetEntryProperties(const wchar_t* entry_name,
+                           RASENTRYW* entry) override {
+    return RasSetEntryPropertiesW(nullptr, entry_name, entry, sizeof(*entry),
+                                  nullptr, 0);
+  }
+
+  DWORD SetCredentials(const wchar_t* entry_name,
+                       RASCREDENTIALSW* credentials) override {
+    return RasSetCredentialsW(nullptr, entry_name, credentials, FALSE);
+  }
+
+  DWORD Dial(RASDIALPARAMSW* parameters, HRASCONN* connection) override {
+    return RasDialW(nullptr, nullptr, parameters, 0, nullptr, connection);
+  }
+
+  DWORD GetConnectStatus(HRASCONN connection,
+                         RASCONNSTATUSW* status) override {
+    return RasGetConnectStatusW(connection, status);
+  }
+
+  DWORD HangUp(HRASCONN connection) override { return RasHangUpW(connection); }
+
+  DWORD DeleteEntry(const wchar_t* entry_name) override {
+    return RasDeleteEntryW(nullptr, entry_name);
+  }
+
+  DWORD GetConnectionStatistics(HRASCONN connection,
+                                RAS_STATS* stats) override {
+    return RasGetConnectionStatistics(connection, stats);
+  }
+
+  void SleepFor(DWORD milliseconds) override { Sleep(milliseconds); }
+};
+
+RasApi* SystemRasApi() {
+  static WindowsRasApi api;
+  return &api;
+}
+
 }  // namespace
+
+RasEngine::RasEngine() : RasEngine(SystemRasApi()) {}
+
+RasEngine::RasEngine(RasApi* api) : api_(api == nullptr ? SystemRasApi() : api) {}
 
 RasEngine::~RasEngine() {
   std::wstring ignored;
@@ -45,13 +95,12 @@ RasEngine::~RasEngine() {
 
 bool RasEngine::ConfigureEntry(const RasConnectConfig& config,
                                std::wstring* error, DWORD* error_code) {
-  entry_name_ = StableEntryName(config.profile_id);
   RASENTRYW entry{};
   entry.dwSize = sizeof(entry);
   entry.dwfOptions = RASEO_RemoteDefaultGateway | RASEO_RequireEncryptedPw |
                      RASEO_RequireDataEncryption;
-  entry.dwfOptions2 = RASEO2_Internet;
-  entry.dwfNetProtocols = RASNP_Ip;
+  entry.dwfOptions2 = RASEO2_Internet | RASEO2_IPv6RemoteDefaultGateway;
+  entry.dwfNetProtocols = RASNP_Ip | RASNP_Ipv6;
   entry.dwFramingProtocol = RASFP_Ppp;
   entry.dwType = RASET_Vpn;
   entry.dwEncryptionType = ET_Require;
@@ -61,30 +110,38 @@ bool RasEngine::ConfigureEntry(const RasConnectConfig& config,
 
   if (config.protocol == L"ikev2") {
     entry.dwVpnStrategy = kVpnStrategyIkev2Only;
+    entry.dwfOptions |= RASEO_RequireEAP;
   } else if (config.protocol == L"sstp") {
     entry.dwVpnStrategy = kVpnStrategySstpOnly;
+    entry.dwfOptions |= RASEO_RequireMsCHAP2;
   } else if (config.protocol == L"l2tpIpsec") {
-    entry.dwVpnStrategy = VS_L2tpOnly;
-    if (!config.pre_shared_key.empty()) {
-      entry.dwfOptions2 |= RASEO2_UsePreSharedKey;
+    if (config.pre_shared_key.empty()) {
+      *error_code = ERROR_INVALID_PARAMETER;
+      *error = L"An L2TP/IPsec pre-shared key is required.";
+      return false;
     }
+    entry.dwVpnStrategy = VS_L2tpOnly;
+    entry.dwfOptions |= RASEO_RequireMsCHAP2;
+    entry.dwfOptions2 |= RASEO2_UsePreSharedKey;
   } else {
     *error_code = ERROR_NOT_SUPPORTED;
     *error = L"The requested protocol is not a Windows RAS backend.";
     return false;
   }
 
-  DWORD result = RasValidateEntryNameW(nullptr, entry_name_.c_str());
+  entry_name_ = StableEntryName(config.profile_id);
+  DWORD result = api_->ValidateEntryName(entry_name_.c_str());
   if (result != ERROR_SUCCESS && result != ERROR_ALREADY_EXISTS) {
     *error_code = result;
     *error = ErrorMessage(result);
+    entry_name_.clear();
     return false;
   }
-  result = RasSetEntryPropertiesW(nullptr, entry_name_.c_str(), &entry,
-                                  sizeof(entry), nullptr, 0);
+  result = api_->SetEntryProperties(entry_name_.c_str(), &entry);
   if (result != ERROR_SUCCESS) {
     *error_code = result;
     *error = ErrorMessage(result);
+    AppendCleanupFailure(error);
     return false;
   }
 
@@ -95,26 +152,26 @@ bool RasEngine::ConfigureEntry(const RasConnectConfig& config,
        config.username);
   Copy(credentials.szPassword, std::size(credentials.szPassword),
        config.password);
-  result = RasSetCredentialsW(nullptr, entry_name_.c_str(), &credentials, FALSE);
+  result = api_->SetCredentials(entry_name_.c_str(), &credentials);
   SecureZeroMemory(credentials.szPassword, sizeof(credentials.szPassword));
   if (result != ERROR_SUCCESS) {
     *error_code = result;
     *error = ErrorMessage(result);
-    DeleteEphemeralEntry();
+    AppendCleanupFailure(error);
     return false;
   }
 
-  if (!config.pre_shared_key.empty()) {
+  if (config.protocol == L"l2tpIpsec") {
     RASCREDENTIALSW psk{};
     psk.dwSize = sizeof(psk);
     psk.dwMask = RASCM_PreSharedKey;
     Copy(psk.szPassword, std::size(psk.szPassword), config.pre_shared_key);
-    result = RasSetCredentialsW(nullptr, entry_name_.c_str(), &psk, FALSE);
+    result = api_->SetCredentials(entry_name_.c_str(), &psk);
     SecureZeroMemory(psk.szPassword, sizeof(psk.szPassword));
     if (result != ERROR_SUCCESS) {
       *error_code = result;
       *error = ErrorMessage(result);
-      DeleteEphemeralEntry();
+      AppendCleanupFailure(error);
       return false;
     }
   }
@@ -123,9 +180,13 @@ bool RasEngine::ConfigureEntry(const RasConnectConfig& config,
 
 bool RasEngine::Connect(const RasConnectConfig& config, std::wstring* error,
                         DWORD* error_code) {
-  if (connection_ != nullptr) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  if (connection_ != nullptr || connected_) {
     *error_code = ERROR_ALREADY_EXISTS;
-    *error = L"A RAS connection is already active.";
+    *error = L"A RAS connection is already active or awaiting cleanup.";
+    return false;
+  }
+  if (!entry_name_.empty() && !DeleteEphemeralEntry(error, error_code)) {
     return false;
   }
   if (!ConfigureEntry(config, error, error_code)) return false;
@@ -136,29 +197,48 @@ bool RasEngine::Connect(const RasConnectConfig& config, std::wstring* error,
   Copy(parameters.szUserName, std::size(parameters.szUserName), config.username);
   Copy(parameters.szPassword, std::size(parameters.szPassword), config.password);
 
-  // A null notifier makes RasDial synchronous. This guarantees that success is
-  // returned only after RAS has authenticated and established the tunnel.
-  const DWORD result = RasDialW(nullptr, nullptr, &parameters, 0, nullptr,
-                                &connection_);
+  // A null notifier makes RasDial synchronous. Success is returned only after
+  // RAS has authenticated and established the tunnel.
+  const DWORD result = api_->Dial(&parameters, &connection_);
   SecureZeroMemory(parameters.szPassword, sizeof(parameters.szPassword));
   if (result != ERROR_SUCCESS) {
-    connection_ = nullptr;
+    const std::wstring primary_error = ErrorMessage(result);
+    std::wstring cleanup_error;
+    DWORD cleanup_code = ERROR_SUCCESS;
+    if (connection_ != nullptr) {
+      if (!DisconnectLocked(&cleanup_error, &cleanup_code)) {
+        cleanup_error = L" Cleanup also failed: " + cleanup_error;
+      } else {
+        cleanup_error.clear();
+      }
+    } else if (!DeleteEphemeralEntry(&cleanup_error, &cleanup_code)) {
+      cleanup_error = L" Cleanup also failed: " + cleanup_error;
+    } else {
+      cleanup_error.clear();
+    }
+    connected_ = false;
     *error_code = result;
-    *error = ErrorMessage(result);
-    DeleteEphemeralEntry();
+    *error = primary_error + cleanup_error;
     return false;
   }
 
   RASCONNSTATUSW status{};
   status.dwSize = sizeof(status);
-  const DWORD status_result = RasGetConnectStatusW(connection_, &status);
+  const DWORD status_result = api_->GetConnectStatus(connection_, &status);
   if (status_result != ERROR_SUCCESS || status.rasconnstate != RASCS_Connected) {
-    *error_code = status_result == ERROR_SUCCESS ? ERROR_NO_CONNECTION
-                                                 : status_result;
-    *error = ErrorMessage(*error_code);
-    std::wstring ignored;
-    DWORD ignored_code = ERROR_SUCCESS;
-    Disconnect(&ignored, &ignored_code);
+    const DWORD primary_code = status_result == ERROR_SUCCESS
+                                   ? ERROR_NO_CONNECTION
+                                   : status_result;
+    const std::wstring primary_error = ErrorMessage(primary_code);
+    std::wstring cleanup_error;
+    DWORD cleanup_code = ERROR_SUCCESS;
+    if (!DisconnectLocked(&cleanup_error, &cleanup_code)) {
+      cleanup_error = L" Cleanup also failed: " + cleanup_error;
+    } else {
+      cleanup_error.clear();
+    }
+    *error_code = primary_code;
+    *error = primary_error + cleanup_error;
     return false;
   }
   connected_ = true;
@@ -168,54 +248,97 @@ bool RasEngine::Connect(const RasConnectConfig& config, std::wstring* error,
 }
 
 bool RasEngine::Disconnect(std::wstring* error, DWORD* error_code) {
-  connected_ = false;
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  return DisconnectLocked(error, error_code);
+}
+
+bool RasEngine::DisconnectLocked(std::wstring* error, DWORD* error_code) {
   if (connection_ != nullptr) {
-    DWORD result = RasHangUpW(connection_);
-    if (result != ERROR_SUCCESS && result != ERROR_NO_CONNECTION) {
+    DWORD result = api_->HangUp(connection_);
+    bool disconnected = result == ERROR_NO_CONNECTION;
+    if (result != ERROR_SUCCESS && !disconnected) {
       *error_code = result;
       *error = ErrorMessage(result);
       return false;
     }
+
     RASCONNSTATUSW status{};
     status.dwSize = sizeof(status);
-    for (int attempt = 0; attempt < 100; ++attempt) {
-      result = RasGetConnectStatusW(connection_, &status);
+    for (int attempt = 0;
+         !disconnected && attempt < kDisconnectPollAttempts; ++attempt) {
+      result = api_->GetConnectStatus(connection_, &status);
       if (result == ERROR_INVALID_HANDLE || result == ERROR_NO_CONNECTION ||
-          status.rasconnstate == RASCS_Disconnected) {
+          (result == ERROR_SUCCESS &&
+           status.rasconnstate == RASCS_Disconnected)) {
+        disconnected = true;
         break;
       }
-      Sleep(50);
+      if (result != ERROR_SUCCESS) {
+        *error_code = result;
+        *error = ErrorMessage(result);
+        return false;
+      }
+      api_->SleepFor(kDisconnectPollDelayMs);
+    }
+    if (!disconnected) {
+      *error_code = ERROR_TIMEOUT;
+      *error = L"Timed out waiting for Windows RAS to disconnect.";
+      return false;
     }
     connection_ = nullptr;
   }
-  DeleteEphemeralEntry();
-  *error_code = ERROR_SUCCESS;
-  error->clear();
-  return true;
+
+  connected_ = false;
+  return DeleteEphemeralEntry(error, error_code);
 }
 
-bool RasEngine::GetStats(RasTransferStats* stats, std::wstring* error) const {
+bool RasEngine::GetStats(RasTransferStats* stats, std::wstring* error,
+                         DWORD* error_code) const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   if (connection_ == nullptr) {
+    *error_code = ERROR_NO_CONNECTION;
     *error = L"No RAS connection is active.";
     return false;
   }
   RAS_STATS native_stats{};
   native_stats.dwSize = sizeof(native_stats);
-  const DWORD result = RasGetConnectionStatistics(connection_, &native_stats);
+  const DWORD result = api_->GetConnectionStatistics(connection_, &native_stats);
   if (result != ERROR_SUCCESS) {
+    *error_code = result;
     *error = ErrorMessage(result);
     return false;
   }
   stats->received = native_stats.dwBytesRcved;
   stats->sent = native_stats.dwBytesXmited;
+  *error_code = ERROR_SUCCESS;
   error->clear();
   return true;
 }
 
-void RasEngine::DeleteEphemeralEntry() {
-  if (!entry_name_.empty()) {
-    RasDeleteEntryW(nullptr, entry_name_.c_str());
-    entry_name_.clear();
+bool RasEngine::DeleteEphemeralEntry(std::wstring* error, DWORD* error_code) {
+  if (entry_name_.empty()) {
+    *error_code = ERROR_SUCCESS;
+    error->clear();
+    return true;
+  }
+  const DWORD result = api_->DeleteEntry(entry_name_.c_str());
+  if (result != ERROR_SUCCESS &&
+      result != ERROR_CANNOT_FIND_PHONEBOOK_ENTRY) {
+    *error_code = result;
+    *error = ErrorMessage(result);
+    return false;
+  }
+  entry_name_.clear();
+  *error_code = ERROR_SUCCESS;
+  error->clear();
+  return true;
+}
+
+void RasEngine::AppendCleanupFailure(std::wstring* error) {
+  std::wstring cleanup_error;
+  DWORD cleanup_code = ERROR_SUCCESS;
+  if (!DeleteEphemeralEntry(&cleanup_error, &cleanup_code)) {
+    *error += L" Cleanup also failed: " + cleanup_error;
   }
 }
 
