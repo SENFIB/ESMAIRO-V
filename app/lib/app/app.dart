@@ -82,21 +82,23 @@ class _AppShellState extends State<AppShell> {
       return Scaffold(
         body: Row(
           children: [
-            NavigationRail(
-              selectedIndex: _index,
-              onDestinationSelected: (value) => setState(() => _index = value),
-              labelType: NavigationRailLabelType.all,
-              scrollable: true,
-              leading: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Icon(Icons.shield_rounded, size: 32),
+            SingleChildScrollView(
+              child: NavigationRail(
+                selectedIndex: _index,
+                onDestinationSelected: (value) =>
+                    setState(() => _index = value),
+                labelType: NavigationRailLabelType.all,
+                leading: const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Icon(Icons.shield_rounded, size: 32),
+                ),
+                destinations: _items
+                    .map((item) => NavigationRailDestination(
+                          icon: Icon(item.icon),
+                          label: Text(persian ? item.fa : item.en),
+                        ))
+                    .toList(),
               ),
-              destinations: _items
-                  .map((item) => NavigationRailDestination(
-                        icon: Icon(item.icon),
-                        label: Text(persian ? item.fa : item.en),
-                      ))
-                  .toList(),
             ),
             const VerticalDivider(width: 1),
             Expanded(child: _items[_index].page),

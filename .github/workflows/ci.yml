@@ -43,10 +43,13 @@ jobs:
         working-directory: app
         run: |
           mkdir -p ../reports
+          set -o pipefail
           flutter analyze 2>&1 | tee ../reports/flutter-analyze.txt
       - name: Unit tests
         working-directory: app
-        run: flutter test --reporter expanded 2>&1 | tee ../reports/flutter-tests.txt
+        run: |
+          set -o pipefail
+          flutter test --reporter expanded 2>&1 | tee ../reports/flutter-tests.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -74,6 +77,20 @@ jobs:
           mkdir -p ../reports
           set -o pipefail
           flutter build apk --debug 2>&1 | tee ../reports/android-build.txt
+      - name: Surface Android build diagnostics
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          report = Path('reports/android-build.txt')
+          lines = report.read_text(errors='replace').splitlines() if report.exists() else []
+          diagnostic = [line for line in lines if any(
+              token in line.lower()
+              for token in ('error', 'fatal', 'failed', 'exception', 'unresolved')
+          )][-30:] or lines[-30:]
+          message = '\n'.join(diagnostic).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          print(f'::error title=Android native build failed::{message}')
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
