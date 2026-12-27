@@ -11,6 +11,8 @@ import io.flutter.plugin.common.MethodChannel
 
 class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCallHandler {
     private val ikev2 = PlatformIkev2Engine(activity)
+    private val wireguard = WireGuardEngine(activity)
+    private var activeProtocol: String? = null
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         if (call.method != "getCapabilities" && !validVersion(call, result)) return
@@ -18,7 +20,12 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
             "getCapabilities" -> result.success(capabilities())
             "connect" -> handleConnect(call, result)
             "disconnect" -> {
-                ikev2.disconnect()
+                when (activeProtocol) {
+                    "wireguard" -> wireguard.disconnect()
+                    "ikev2" -> ikev2.disconnect()
+                    else -> StateStreamHandler.emit(mapOf("status" to "disconnected"))
+                }
+                activeProtocol = null
                 result.success(null)
             }
             "listApps" -> result.success(listInstalledApps(activity))
@@ -29,9 +36,15 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
     }
 
     fun onActivityResult(requestCode: Int, resultCode: Int) {
-        if (requestCode == PlatformIkev2Engine.REQUEST_CODE) {
-            ikev2.onPermissionResult(resultCode)
+        when (requestCode) {
+            PlatformIkev2Engine.REQUEST_CODE -> ikev2.onPermissionResult(resultCode)
+            WireGuardEngine.REQUEST_CODE -> wireguard.onPermissionResult(resultCode)
         }
+    }
+
+    fun close() {
+        wireguard.close()
+        ikev2.disconnect()
     }
 
     private fun validVersion(call: MethodCall, result: MethodChannel.Result): Boolean {
@@ -77,7 +90,11 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
             )
             return
         }
-        ikev2.connect(profile, credentials, mode, settings)
+        activeProtocol = protocol
+        when (protocol) {
+            "ikev2" -> ikev2.connect(profile, credentials, mode, settings)
+            "wireguard" -> wireguard.connect(profile, credentials, rules, mode, settings)
+        }
         result.success(null)
     }
 
@@ -90,6 +107,20 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
         "domainRouting" to false,
         "ipRouting" to false,
         "killSwitch" to false,
+        "protocolCapabilities" to mapOf(
+            "ikev2" to mapOf(
+                "appRouting" to false,
+                "domainRouting" to false,
+                "ipRouting" to false,
+                "killSwitch" to false,
+            ),
+            "wireguard" to mapOf(
+                "appRouting" to true,
+                "domainRouting" to false,
+                "ipRouting" to false,
+                "killSwitch" to false,
+            ),
+        ),
     )
 
     private fun listInstalledApps(context: Context): List<Map<String, String>> {
@@ -159,11 +190,20 @@ object StatsStreamHandler : EventChannel.StreamHandler {
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
         sink = events
-        // No values are emitted until a backend can provide tunnel-specific
-        // counters. Android TrafficStats would count unrelated app traffic.
     }
 
     override fun onCancel(arguments: Any?) {
         sink = null
+    }
+
+    fun emit(rx: Long, tx: Long, rxSpeed: Double, txSpeed: Double) {
+        sink?.success(
+            mapOf(
+                "rxTotalBytes" to rx,
+                "txTotalBytes" to tx,
+                "rxSpeedBps" to rxSpeed,
+                "txSpeedBps" to txSpeed,
+            ),
+        )
     }
 }

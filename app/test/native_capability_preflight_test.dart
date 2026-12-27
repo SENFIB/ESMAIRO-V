@@ -20,6 +20,7 @@ void main() {
   test('full tunnel permits redundant VPN rules', () {
     NativeCapabilityPreflight.ensureSupported(
       capabilities: noRouting,
+      protocol: VpnType.ikev2,
       rules: [
         SplitRule.create(
           type: RuleType.domain,
@@ -36,6 +37,7 @@ void main() {
     expect(
       () => NativeCapabilityPreflight.ensureSupported(
         capabilities: noRouting,
+        protocol: VpnType.ikev2,
         rules: [
           SplitRule.create(
             type: RuleType.domain,
@@ -59,6 +61,7 @@ void main() {
   test('disabled direct rules are not treated as active policy', () {
     NativeCapabilityPreflight.ensureSupported(
       capabilities: noRouting,
+      protocol: VpnType.ikev2,
       rules: [
         SplitRule.create(
           type: RuleType.app,
@@ -75,6 +78,7 @@ void main() {
     expect(
       () => NativeCapabilityPreflight.ensureSupported(
         capabilities: noRouting,
+        protocol: VpnType.ikev2,
         rules: const [],
         mode: TunnelMode.split,
         settings: const NetworkSettings(),
@@ -89,10 +93,45 @@ void main() {
     );
   });
 
+  test('uses protocol-specific app-routing capability', () {
+    const capabilities = NativeCapabilities(
+      interfaceVersion: 1,
+      platform: 'android',
+      osVersion: 'API 34',
+      protocols: {VpnType.ikev2, VpnType.wireguard},
+      appRouting: false,
+      domainRouting: false,
+      ipRouting: false,
+      killSwitch: false,
+      protocolCapabilities: {
+        VpnType.wireguard: NativeProtocolCapabilities(
+          appRouting: true,
+          domainRouting: false,
+          ipRouting: false,
+          killSwitch: false,
+        ),
+      },
+    );
+    NativeCapabilityPreflight.ensureSupported(
+      capabilities: capabilities,
+      protocol: VpnType.wireguard,
+      rules: [
+        SplitRule.create(
+          type: RuleType.app,
+          target: 'com.example.app',
+          route: RouteChoice.vpn,
+        ),
+      ],
+      mode: TunnelMode.split,
+      settings: const NetworkSettings(),
+    );
+  });
+
   test('kill switch request is rejected when native capability is absent', () {
     expect(
       () => NativeCapabilityPreflight.ensureSupported(
         capabilities: noRouting,
+        protocol: VpnType.ikev2,
         rules: const [],
         mode: TunnelMode.full,
         settings: const NetworkSettings(

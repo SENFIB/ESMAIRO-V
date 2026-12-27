@@ -71,8 +71,49 @@ class ProfileValidator {
     }
     if (profile.vpnType == VpnType.wireguard) {
       final config = profile.wireguard;
-      if (config == null || config.publicKey.trim().isEmpty || config.endpoint.trim().isEmpty) {
-        issues.add(const ValidationIssue('wireguard', 'INVALID_WIREGUARD', 'WireGuard peer key and endpoint are required.'));
+      if (config == null ||
+          config.addresses.trim().isEmpty ||
+          config.publicKey.trim().isEmpty ||
+          config.endpoint.trim().isEmpty ||
+          config.allowedIPs.trim().isEmpty) {
+        issues.add(const ValidationIssue(
+          'wireguard',
+          'INVALID_WIREGUARD',
+          'WireGuard interface addresses, peer key, endpoint, and allowed IPs are required.',
+        ));
+      } else {
+        if (!_validNetworkList(config.addresses) ||
+            !_validNetworkList(config.allowedIPs)) {
+          issues.add(const ValidationIssue(
+            'wireguard',
+            'INVALID_WIREGUARD_NETWORK',
+            'WireGuard addresses and allowed IPs must be valid CIDR networks.',
+          ));
+        }
+        if (config.endpoint.contains(RegExp(r'[\r\n]')) ||
+            config.publicKey.contains(RegExp(r'[\r\n]'))) {
+          issues.add(const ValidationIssue(
+            'wireguard',
+            'INVALID_WIREGUARD_VALUE',
+            'WireGuard keys and endpoints cannot contain line breaks.',
+          ));
+        }
+        if (config.dns.trim().isNotEmpty &&
+            !_validAddressList(config.dns)) {
+          issues.add(const ValidationIssue(
+            'wireguard',
+            'INVALID_WIREGUARD_DNS',
+            'WireGuard DNS values must be valid IP addresses.',
+          ));
+        }
+        if (config.persistentKeepalive < 0 ||
+            config.persistentKeepalive > 65535) {
+          issues.add(const ValidationIssue(
+            'wireguard',
+            'INVALID_KEEPALIVE',
+            'WireGuard persistent keepalive must be between 0 and 65535 seconds.',
+          ));
+        }
       }
     }
     if (profile.vpnType == VpnType.openvpn) {
@@ -97,6 +138,33 @@ class ProfileValidator {
       }
     }
     return issues;
+  }
+
+  static bool _validNetworkList(String value) {
+    final items = value
+        .split(',')
+        .map((item) => item.trim())
+        .where((item) => item.isNotEmpty)
+        .toList();
+    return items.isNotEmpty && items.every((item) {
+      final parts = item.split('/');
+      if (parts.length != 2) return false;
+      final address = InternetAddress.tryParse(parts[0]);
+      final prefix = int.tryParse(parts[1]);
+      if (address == null || prefix == null) return false;
+      final maximum = address.type == InternetAddressType.IPv4 ? 32 : 128;
+      return prefix >= 0 && prefix <= maximum;
+    });
+  }
+
+  static bool _validAddressList(String value) {
+    final items = value
+        .split(',')
+        .map((item) => item.trim())
+        .where((item) => item.isNotEmpty)
+        .toList();
+    return items.isNotEmpty &&
+        items.every((item) => InternetAddress.tryParse(item) != null);
   }
 
   static bool _validHost(String value) {

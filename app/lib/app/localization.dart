@@ -66,6 +66,7 @@ const Map<String, String> _persian = {
   'WireGuard public key': 'کلید عمومی WireGuard',
   'WireGuard private key (secure storage)': 'کلید خصوصی WireGuard (فضای امن)',
   'Private key (secure storage)': 'کلید خصوصی (فضای امن)',
+  'Interface addresses': 'نشانی‌های رابط',
   'Peer public key': 'کلید عمومی همتا',
   'WireGuard endpoint': 'نقطهٔ پایانی WireGuard',
   'Endpoint host:port': 'میزبان و درگاه نقطهٔ پایانی',

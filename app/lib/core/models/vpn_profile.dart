@@ -33,6 +33,7 @@ extension VpnTypeX on VpnType {
 /// Non-secret WireGuard settings. The private key is stored only in the OS
 /// secure store and is supplied to a native backend for the duration of connect.
 class WireGuardConfig {
+  final String addresses;
   final String publicKey;
   final String endpoint;
   final String allowedIPs;
@@ -40,6 +41,7 @@ class WireGuardConfig {
   final int persistentKeepalive;
 
   const WireGuardConfig({
+    required this.addresses,
     required this.publicKey,
     required this.endpoint,
     required this.allowedIPs,
@@ -48,6 +50,7 @@ class WireGuardConfig {
   });
 
   Map<String, dynamic> toJson() => {
+        'addresses': addresses,
         'publicKey': publicKey,
         'endpoint': endpoint,
         'allowedIPs': allowedIPs,
@@ -56,6 +59,7 @@ class WireGuardConfig {
       };
 
   factory WireGuardConfig.fromJson(Map<String, dynamic> json) => WireGuardConfig(
+        addresses: json['addresses'] as String? ?? '',
         publicKey: json['publicKey'] as String? ?? '',
         endpoint: json['endpoint'] as String? ?? '',
         allowedIPs: json['allowedIPs'] as String? ?? '',

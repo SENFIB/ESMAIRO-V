@@ -26,7 +26,14 @@ class MainActivity : FlutterActivity() {
         ).setStreamHandler(StatsStreamHandler)
     }
 
-    @Deprecated("Deprecated by Android; retained for VpnManager consent on API 30–32")
+    override fun onDestroy() {
+        if (::vpnChannel.isInitialized && isFinishing) {
+            vpnChannel.close()
+        }
+        super.onDestroy()
+    }
+
+    @Deprecated("Deprecated by Android; retained for VPN consent results")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (::vpnChannel.isInitialized) {

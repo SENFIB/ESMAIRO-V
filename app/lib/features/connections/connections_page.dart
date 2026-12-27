@@ -263,6 +263,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
   late final TextEditingController _psk;
   late final TextEditingController _identity;
   late final TextEditingController _wgPrivate;
+  late final TextEditingController _wgAddresses;
   late final TextEditingController _wgPublic;
   late final TextEditingController _wgEndpoint;
   late final TextEditingController _wgAllowed;
@@ -290,6 +291,9 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     _psk = TextEditingController();
     _identity = TextEditingController(text: profile?.ikev2?.identity ?? '');
     _wgPrivate = TextEditingController();
+    _wgAddresses = TextEditingController(
+      text: profile?.wireguard?.addresses ?? '',
+    );
     _wgPublic = TextEditingController(text: profile?.wireguard?.publicKey ?? '');
     _wgEndpoint = TextEditingController(text: profile?.wireguard?.endpoint ?? '');
     _wgAllowed = TextEditingController(
@@ -310,6 +314,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
       _psk,
       _identity,
       _wgPrivate,
+      _wgAddresses,
       _wgPublic,
       _wgEndpoint,
       _wgAllowed,
@@ -406,6 +411,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
           ],
         VpnType.wireguard => [
             _field('Private key (secure storage)', _wgPrivate, obscure: true),
+            _field('Interface addresses', _wgAddresses),
             _field('Peer public key', _wgPublic),
             _field('Endpoint host:port', _wgEndpoint),
             _field('Allowed IPs', _wgAllowed),
@@ -472,6 +478,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
         clearUsername: _username.text.trim().isEmpty,
         wireguard: _type == VpnType.wireguard
             ? WireGuardConfig(
+                addresses: _wgAddresses.text.trim(),
                 publicKey: _wgPublic.text.trim(),
                 endpoint: _wgEndpoint.text.trim(),
                 allowedIPs: _wgAllowed.text.trim(),

@@ -12,10 +12,10 @@ class AndroidVpnPolicyTest {
     )
 
     @Test
-    fun api26Through29DoNotAdvertisePlatformIkev2() {
-        assertEquals(emptyList<String>(), AndroidVpnPolicy.protocols(26))
-        assertEquals(emptyList<String>(), AndroidVpnPolicy.protocols(29))
-        assertEquals(listOf("ikev2"), AndroidVpnPolicy.protocols(30))
+    fun api26Through29AdvertiseWireGuardButNotPlatformIkev2() {
+        assertEquals(listOf("wireguard"), AndroidVpnPolicy.protocols(26))
+        assertEquals(listOf("wireguard"), AndroidVpnPolicy.protocols(29))
+        assertEquals(listOf("wireguard", "ikev2"), AndroidVpnPolicy.protocols(30))
     }
 
     @Test
@@ -105,6 +105,43 @@ class AndroidVpnPolicyTest {
                 automaticSettings,
                 rules,
             ),
+        )
+    }
+
+    @Test
+    fun wireGuardAcceptsAppRulesAndRejectsDomainRules() {
+        val appRule = listOf(
+            mapOf(
+                "enabled" to true,
+                "type" to "app",
+                "route" to "vpn",
+            ),
+        )
+        assertNull(
+            AndroidVpnPolicy.validateConnect(
+                26,
+                "wireguard",
+                "split",
+                automaticSettings,
+                appRule,
+            ),
+        )
+        val domainRule = listOf(
+            mapOf(
+                "enabled" to true,
+                "type" to "domain",
+                "route" to "vpn",
+            ),
+        )
+        assertEquals(
+            "CAPABILITY_UNAVAILABLE",
+            AndroidVpnPolicy.validateConnect(
+                26,
+                "wireguard",
+                "split",
+                automaticSettings,
+                domainRule,
+            )?.code,
         )
     }
 

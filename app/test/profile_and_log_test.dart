@@ -9,6 +9,7 @@ void main() {
       server: 'vpn.example.com',
       vpnType: VpnType.wireguard,
       wireguard: const WireGuardConfig(
+        addresses: '10.0.0.2/32',
         publicKey: 'public-peer-key',
         endpoint: 'vpn.example.com:51820',
         allowedIPs: '0.0.0.0/0, ::/0',

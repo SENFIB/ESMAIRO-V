@@ -9,6 +9,28 @@ import 'package:esmairo_v/core/models/network_settings.dart';
 import 'package:esmairo_v/core/models/split_rule.dart';
 import 'package:esmairo_v/core/models/vpn_profile.dart';
 
+class NativeProtocolCapabilities {
+  final bool appRouting;
+  final bool domainRouting;
+  final bool ipRouting;
+  final bool killSwitch;
+
+  const NativeProtocolCapabilities({
+    required this.appRouting,
+    required this.domainRouting,
+    required this.ipRouting,
+    required this.killSwitch,
+  });
+
+  factory NativeProtocolCapabilities.fromMap(Map<String, dynamic> map) =>
+      NativeProtocolCapabilities(
+        appRouting: map['appRouting'] as bool? ?? false,
+        domainRouting: map['domainRouting'] as bool? ?? false,
+        ipRouting: map['ipRouting'] as bool? ?? false,
+        killSwitch: map['killSwitch'] as bool? ?? false,
+      );
+}
+
 class NativeCapabilities {
   final int interfaceVersion;
   final String platform;
@@ -18,6 +40,7 @@ class NativeCapabilities {
   final bool domainRouting;
   final bool ipRouting;
   final bool killSwitch;
+  final Map<VpnType, NativeProtocolCapabilities> protocolCapabilities;
 
   const NativeCapabilities({
     required this.interfaceVersion,
@@ -28,12 +51,38 @@ class NativeCapabilities {
     required this.domainRouting,
     required this.ipRouting,
     required this.killSwitch,
+    this.protocolCapabilities = const {},
   });
+
+  NativeProtocolCapabilities forProtocol(VpnType protocol) =>
+      protocolCapabilities[protocol] ??
+      NativeProtocolCapabilities(
+        appRouting: appRouting,
+        domainRouting: domainRouting,
+        ipRouting: ipRouting,
+        killSwitch: killSwitch,
+      );
 
   factory NativeCapabilities.fromMap(Map<String, dynamic> map) {
     final protocolNames = (map['protocols'] as List<dynamic>? ?? const [])
         .whereType<String>()
         .toSet();
+    final rawProtocolCapabilities = map['protocolCapabilities'];
+    final perProtocol = <VpnType, NativeProtocolCapabilities>{};
+    if (rawProtocolCapabilities is Map) {
+      for (final entry in rawProtocolCapabilities.entries) {
+        if (entry.key is! String || entry.value is! Map) continue;
+        VpnType? type;
+        for (final candidate in VpnType.values) {
+          if (candidate.name == entry.key) type = candidate;
+        }
+        if (type != null) {
+          perProtocol[type] = NativeProtocolCapabilities.fromMap(
+            Map<String, dynamic>.from(entry.value as Map),
+          );
+        }
+      }
+    }
     return NativeCapabilities(
       interfaceVersion: (map['interfaceVersion'] as num? ?? 0).toInt(),
       platform: map['platform'] as String? ?? 'unknown',
@@ -45,6 +94,7 @@ class NativeCapabilities {
       domainRouting: map['domainRouting'] as bool? ?? false,
       ipRouting: map['ipRouting'] as bool? ?? false,
       killSwitch: map['killSwitch'] as bool? ?? false,
+      protocolCapabilities: perProtocol,
     );
   }
 }
@@ -129,6 +179,7 @@ class NativeVpnBridge {
     }
     NativeCapabilityPreflight.ensureSupported(
       capabilities: native,
+      protocol: profile.vpnType,
       rules: rules,
       mode: mode,
       settings: settings,
@@ -285,22 +336,12 @@ class NativeCapabilityPreflight {
 
   static void ensureSupported({
     required NativeCapabilities capabilities,
+    required VpnType protocol,
     required List<SplitRule> rules,
     required TunnelMode mode,
     required NetworkSettings settings,
   }) {
-    if (mode != TunnelMode.full &&
-        !(capabilities.appRouting &&
-            capabilities.domainRouting &&
-            capabilities.ipRouting)) {
-      throw const VpnFailure(
-        code: VpnErrorCode.unsupportedRoutingMode,
-        component: 'capability_preflight',
-        message:
-            'The selected backend cannot enforce the selected split-tunnel mode.',
-      );
-    }
-
+    final support = capabilities.forProtocol(protocol);
     final effectiveRules = rules.where((rule) {
       if (!rule.enabled) return false;
       final defaultRoute = switch (mode) {
@@ -308,12 +349,20 @@ class NativeCapabilityPreflight {
         TunnelMode.full || TunnelMode.bypass => RouteChoice.vpn,
       };
       return rule.route != defaultRoute;
-    });
+    }).toList();
+    if (mode != TunnelMode.full && effectiveRules.isEmpty) {
+      throw const VpnFailure(
+        code: VpnErrorCode.unsupportedRoutingMode,
+        component: 'capability_preflight',
+        message:
+            'The selected split-tunnel mode has no enforceable enabled rules.',
+      );
+    }
     for (final rule in effectiveRules) {
       final supported = switch (rule.type) {
-        RuleType.app => capabilities.appRouting,
-        RuleType.domain => capabilities.domainRouting,
-        RuleType.ipRange => capabilities.ipRouting,
+        RuleType.app => support.appRouting,
+        RuleType.domain => support.domainRouting,
+        RuleType.ipRange => support.ipRouting,
       };
       if (!supported) {
         throw VpnFailure(
@@ -325,7 +374,7 @@ class NativeCapabilityPreflight {
       }
     }
     if (settings.killSwitchMode != KillSwitchMode.disabled &&
-        !capabilities.killSwitch) {
+        !support.killSwitch) {
       throw const VpnFailure(
         code: VpnErrorCode.capabilityUnavailable,
         component: 'capability_preflight',

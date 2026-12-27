@@ -8,14 +8,48 @@ data class NativePolicyFailure(
 )
 
 object AndroidVpnPolicy {
+    const val MIN_WIREGUARD_API = 26
     const val MIN_PLATFORM_IKEV2_API = 30
 
-    fun protocols(apiLevel: Int): List<String> =
-        if (apiLevel >= MIN_PLATFORM_IKEV2_API) listOf("ikev2") else emptyList()
+    fun protocols(apiLevel: Int): List<String> = buildList {
+        if (apiLevel >= MIN_WIREGUARD_API) add("wireguard")
+        if (apiLevel >= MIN_PLATFORM_IKEV2_API) add("ikev2")
+    }
 
     fun validateConnect(
         apiLevel: Int,
         protocol: String?,
+        mode: String,
+        settings: Map<*, *>,
+        rules: List<*>,
+    ): NativePolicyFailure? {
+        if ((settings["killSwitchMode"] as? String ?: "disabled") != "disabled") {
+            return NativePolicyFailure(
+                "CAPABILITY_UNAVAILABLE",
+                "android_vpn_lockdown",
+                "This app cannot programmatically enforce Android Always-on VPN lockdown.",
+            )
+        }
+        if ((settings["dnsLeakProtection"] as? Boolean) == true) {
+            return NativePolicyFailure(
+                "CAPABILITY_UNAVAILABLE",
+                "android_dns",
+                "Audited DNS leak protection is not available on this Android backend.",
+            )
+        }
+        return when (protocol) {
+            "ikev2" -> validateIkev2(apiLevel, mode, settings, rules)
+            "wireguard" -> validateWireGuard(apiLevel, mode, settings, rules)
+            else -> NativePolicyFailure(
+                "ENGINE_NOT_AVAILABLE",
+                "android_protocol_registry",
+                "$protocol has no integrated Android transport.",
+            )
+        }
+    }
+
+    private fun validateIkev2(
+        apiLevel: Int,
         mode: String,
         settings: Map<*, *>,
         rules: List<*>,
@@ -27,43 +61,18 @@ object AndroidVpnPolicy {
                 "Android platform IKEv2 requires Android 11 (API 30) or newer.",
             )
         }
-        if (protocol != "ikev2") {
-            return NativePolicyFailure(
-                "ENGINE_NOT_AVAILABLE",
-                "android_protocol_registry",
-                "$protocol has no integrated Android transport.",
-            )
-        }
         if (mode != "full") {
             return NativePolicyFailure(
                 "UNSUPPORTED_ROUTING_MODE",
                 "android_vpn_manager",
-                "Platform IKEv2 supports full tunnel only; policy routing requires a VpnService transport.",
+                "Platform IKEv2 supports full tunnel only.",
             )
         }
-        val hasDirectException = rules.any { rawRule ->
-            val rule = rawRule as? Map<*, *> ?: return@any false
-            (rule["enabled"] as? Boolean ?: true) && rule["route"] == "direct"
-        }
-        if (hasDirectException) {
+        if (effectiveRules(rules, mode).isNotEmpty()) {
             return NativePolicyFailure(
                 "CAPABILITY_UNAVAILABLE",
                 "android_vpn_manager",
-                "Platform IKEv2 cannot enforce direct app, domain, or IP exceptions.",
-            )
-        }
-        if ((settings["killSwitchMode"] as? String ?: "disabled") != "disabled") {
-            return NativePolicyFailure(
-                "CAPABILITY_UNAVAILABLE",
-                "android_vpn_manager",
-                "This app cannot enforce Android Always-on VPN lockdown for a platform IKEv2 profile.",
-            )
-        }
-        if ((settings["dnsLeakProtection"] as? Boolean) == true) {
-            return NativePolicyFailure(
-                "CAPABILITY_UNAVAILABLE",
-                "android_vpn_manager",
-                "DNS leak protection cannot be audited through Android PlatformVpnProfile.",
+                "Platform IKEv2 cannot enforce app, domain, or IP exceptions.",
             )
         }
         if ((settings["dnsMode"] as? String ?: "automatic") != "automatic") {
@@ -74,5 +83,53 @@ object AndroidVpnPolicy {
             )
         }
         return null
+    }
+
+    private fun validateWireGuard(
+        apiLevel: Int,
+        mode: String,
+        settings: Map<*, *>,
+        rules: List<*>,
+    ): NativePolicyFailure? {
+        if (apiLevel < MIN_WIREGUARD_API) {
+            return NativePolicyFailure(
+                "ENGINE_NOT_AVAILABLE",
+                "android_wireguard",
+                "The WireGuard backend requires Android 8 (API 26) or newer.",
+            )
+        }
+        val effective = effectiveRules(rules, mode)
+        if (mode != "full" && effective.isEmpty()) {
+            return NativePolicyFailure(
+                "UNSUPPORTED_ROUTING_MODE",
+                "android_wireguard",
+                "The selected split-tunnel mode has no enabled routing rules.",
+            )
+        }
+        if (effective.any { it["type"] != "app" }) {
+            return NativePolicyFailure(
+                "CAPABILITY_UNAVAILABLE",
+                "android_wireguard",
+                "The WireGuard backend currently enforces application rules only.",
+            )
+        }
+        if ((settings["dnsMode"] as? String) == "custom") {
+            val servers = settings["customDns"] as? List<*>
+            if (servers.isNullOrEmpty()) {
+                return NativePolicyFailure(
+                    "INVALID_PROFILE",
+                    "android_wireguard",
+                    "Custom DNS mode requires at least one DNS server.",
+                )
+            }
+        }
+        return null
+    }
+
+    private fun effectiveRules(rules: List<*>, mode: String): List<Map<*, *>> {
+        val defaultRoute = if (mode == "split") "direct" else "vpn"
+        return rules.mapNotNull { it as? Map<*, *> }.filter { rule ->
+            (rule["enabled"] as? Boolean ?: true) && rule["route"] != defaultRoute
+        }
     }
 }
