@@ -346,7 +346,9 @@ std::vector<WfpRule> WfpPolicyPlanner::Build(
   if (!Validate(config, &ignored)) return rules;
 
   const bool kill_switch = config.kill_switch_mode != L"disabled";
-  for (const ADDRESS_FAMILY family : {AF_INET, AF_INET6}) {
+  for (const ADDRESS_FAMILY family :
+       std::array<ADDRESS_FAMILY, 2>{static_cast<ADDRESS_FAMILY>(AF_INET),
+                                     static_cast<ADDRESS_FAMILY>(AF_INET6)}) {
     const bool family_enabled =
         family == AF_INET ? config.ipv4 : config.ipv6;
     if (!family_enabled) {
