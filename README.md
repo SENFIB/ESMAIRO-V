@@ -52,7 +52,7 @@ flutter build apk --debug
 flutter build windows --debug
 ```
 
-The official Gradle 8.11.1 wrapper and `app/pubspec.lock` are committed; CI enforces the locked Flutter dependency graph. Production release still requires signing identities, device validation, and installer/package review.
+The official Gradle 8.3 wrapper and `app/pubspec.lock` are committed; CI enforces the locked Flutter dependency graph. Production release still requires signing identities, device validation, and installer/package review.
 
 ## Documentation
 

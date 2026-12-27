@@ -13,10 +13,10 @@
 | uuid | 4.5.0 | MIT | include copyright/license notice |
 | flutter_lints | 4.0.0, development only | BSD-3-Clause | not normally shipped as runtime code |
 | AndroidX Core KTX | 1.13.1 | Apache-2.0 | include Apache 2.0 notice |
-| WireGuard Android tunnel | 1.0.20260315 | Apache-2.0 | official embeddable GoBackend; include library/native notices |
-| Android desugar JDK libraries | 2.1.5 | GPL-2.0-with-Classpath-Exception and component notices | include required notices and SBOM entries |
+| WireGuard Android tunnel | 1.0.20230706 | Apache-2.0 | official embeddable GoBackend; include library/native notices |
+| Android desugar JDK libraries | 2.0.3 | GPL-2.0-with-Classpath-Exception and component notices | include required notices and SBOM entries |
 | Kotlin Gradle/plugin/runtime | 1.9.22/toolchain | Apache-2.0 | include applicable notices |
-| Android Gradle Plugin | 8.9.1, build only | Apache-2.0 | build tool; retain provenance |
+| Android Gradle Plugin | 8.1.0, build only | Apache-2.0 | build tool; retain provenance |
 | Gradle wrapper | 8.3, build only | Apache-2.0 | official wrapper JAR is committed |
 | JUnit | 4.13.2, test only | EPL-1.0 | not shipped in application runtime |
 
