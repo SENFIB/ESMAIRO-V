@@ -100,7 +100,7 @@ void AddDnsRules(std::vector<WfpRule>* rules, ADDRESS_FAMILY family,
 bool IgnoreMissing(DWORD code) {
   return code == ERROR_SUCCESS || code == FWP_E_FILTER_NOT_FOUND ||
          code == FWP_E_SUBLAYER_NOT_FOUND ||
-         code == FWP_E_PROVIDER_NOT_FOUND;
+         code == FWP_E_PROVIDER_NOT_FOUND || code == FWP_E_NEVER_MATCH;
 }
 
 DWORD DeleteOwned(HANDLE engine) {
@@ -109,10 +109,11 @@ DWORD DeleteOwned(HANDLE engine) {
   HANDLE enum_handle = nullptr;
   DWORD result =
       FwpmFilterCreateEnumHandle0(engine, &filter_template, &enum_handle);
-  // A clean machine has no ESMAIRO V provider. Treat that state as already
-  // clean so recovery and MSI uninstall remain idempotent.
-  if (result == FWP_E_PROVIDER_NOT_FOUND) return ERROR_SUCCESS;
-  if (result != ERROR_SUCCESS) return result;
+  // A clean machine has no matching ESMAIRO V provider. Treat that state as
+  // already clean so recovery and MSI uninstall remain idempotent.
+  if (result != ERROR_SUCCESS) {
+    return IgnoreMissing(result) ? ERROR_SUCCESS : result;
+  }
 
   std::vector<UINT64> ids;
   for (;;) {

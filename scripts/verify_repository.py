@@ -40,6 +40,7 @@ require("app/android/app/src/main/kotlin/com/esmairo/vpnclient/VpnEngineChannel.
 require("native/windows/ras_engine.cpp", "RasDialW")
 require("native/windows/route_policy.cpp", "WindowsRouteJournal")
 require("native/windows/wfp_policy.cpp", "FwpmFilterAdd0")
+require("native/windows/wfp_policy.cpp", "FWP_E_NEVER_MATCH")
 require("native/windows/wfp_cleanup.cpp", "RecoverOwnedState")
 require("native/windows/tests/wfp_policy_test.cpp", "TestConnectedFullPolicy")
 require("packaging/windows/Product.wxs", "CleanupWfpBeforeRemove")
