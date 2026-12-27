@@ -2,7 +2,7 @@
 
 Cross-platform Flutter VPN client under active engineering for Windows 10/11 x64 and Android 8+.
 
-> **Current release status: not production-ready.** The repository refuses unsupported protocols and removes the previous false connection paths. Windows RAS and Android API 30+ platform IKEv2 builds pass hosted CI, Windows lifecycle logic and Android capability policy have deterministic test coverage, but no native transport has real-device connectivity evidence.
+> **Current release status: not production-ready.** The repository refuses unsupported protocols and removes the previous false connection paths. Windows RAS, Windows domain/IP route policy, Android platform IKEv2, and Android WireGuard builds pass hosted CI; deterministic host tests cover their policy/lifecycle logic, but no native transport or route policy has real-device connectivity evidence.
 
 ## Current capabilities
 
@@ -14,14 +14,14 @@ Cross-platform Flutter VPN client under active engineering for Windows 10/11 x64
 - Official VPN Gate CSV parsing without a proprietary API.
 - Pure Dart priority resolver and validation for app/domain/IPv4/IPv6/CIDR/range rules.
 - Persian locale and RTL by default with localized primary feature flows; English switch available.
-- Windows native backend: RAS full tunnel for L2TP/IPsec, IKEv2 EAP, and SSTP.
+- Windows native backend: RAS for L2TP/IPsec, IKEv2 EAP, and SSTP, with full/split/bypass domain and IP/CIDR/range route-table policy.
 - Android native backends: official WireGuard GoBackend on Android 8/API 26+ and platform IKEv2 on Android 11/API 30+.
 - Android WireGuard application allow/exclude rules and genuine per-tunnel transfer counters; connected state waits for a WireGuard handshake.
 
 ## Not yet available
 
 - OpenVPN and SoftEther packet transports, plus Windows WireGuard.
-- Native domain/IP policy enforcement and Windows application policy routing.
+- Windows per-application routing and Android domain/IP policy enforcement. Windows domain rules currently use a connect-time DNS snapshot, not dynamic hostname/flow classification.
 - Audited DNS leak protection and kill switch.
 - Production signing, installer, and completed real-device matrix.
 

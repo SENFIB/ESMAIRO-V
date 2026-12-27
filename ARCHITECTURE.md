@@ -23,7 +23,7 @@ A method-channel command is only command acceptance. The application becomes con
 - `ProtocolRegistry` records per-platform backend/build truth. Runtime `getCapabilities` narrows it by OS version.
 - `ConnectionStateMachine` validates lifecycle transitions.
 - `VpnFailure` carries a stable code, component, message, details, and retryability.
-- `SplitTunnelEngine` resolves priority policy only; it is not represented as native packet enforcement.
+- `SplitTunnelEngine` resolves shared priority policy. Native capability negotiation permits only the rule types each backend actually enforces; Windows RAS now consumes domain/IP rules, while Windows app rules remain unavailable.
 
 ## Native interface v1
 
@@ -53,7 +53,7 @@ Every command except the initial capability query carries `interfaceVersion: 1`.
 
 The engine sets credentials, calls synchronous `RasDialW` on a worker, verifies `RASCS_Connected`, obtains `RasGetConnectionStatistics`, hangs up, and deletes the entry. Password/PSK buffers are zeroed after use.
 
-Only full tunnel and server-provided DNS are accepted. WFP policy routing and kill switch are not integrated; requests are rejected.
+RAS accepts full, split, and bypass modes for native domain/IP/CIDR/range route-table rules. Before dialing, `RoutePolicy` validates targets, resolves domain addresses, and snapshots direct paths. After `RASCS_Connected`, it identifies the RAS interface and transactionally installs IPv4/IPv6 routes through IP Helper; partial failure rolls back, and disconnect removes owned routes before hanging up. Domain resolution is a connect-time DNS snapshot, not continuous DNS/flow classification. Per-application routing still requires a signed WFP design, and kill-switch/custom-DNS protection requests remain rejected.
 
 ## Android
 
@@ -75,11 +75,14 @@ Standard `vpn` credentials and PSK are written only for a manually confirmed VPN
 
 `SplitTunnelEngine` applies enabled rules by descending priority; first match wins. Mode fallback is full→VPN, split→direct, bypass→VPN. Input validation rejects malformed and system-critical routes.
 
-Android WireGuard advertises application routing only. Other current protocol/platform pairs advertise no shared policy routing. Remaining implementation requires:
+Windows RAS advertises native domain and IP routing for L2TP/IPsec, IKEv2, and SSTP. It maps split-mode VPN inclusions and full/bypass direct exceptions to owned IP Helper routes with IPv4/IPv6 parity. Opposite-choice overlapping prefixes are rejected because a route table cannot preserve per-flow priority semantics. Domain names are resolved once before connection; DNS changes after connection are not monitored.
 
-- Windows WFP classification plus an actual redirect/compartment/tunnel path, not route-table-only app rules.
+Android WireGuard advertises application routing only. Remaining implementation requires:
+
+- Windows WFP classification plus an actual redirect/compartment/tunnel path for executable identity; route-table entries are intentionally not described as app routing.
 - Additional genuine Android protocol transports before package rules can apply beyond WireGuard.
-- Native IP-rule integration and DNS proxy/flow correlation for conservative hostname routing.
+- Dynamic DNS proxy/flow correlation if conservative hostname routing beyond the current connect-time snapshot is required.
+- Device route-table, traffic, reconnect, and cleanup evidence for the Windows route engine.
 
 ## Security
 

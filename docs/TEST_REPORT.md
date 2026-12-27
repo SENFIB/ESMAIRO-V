@@ -1,7 +1,7 @@
 # ESMAIRO V Test and Validation Report
 
 **Updated:** 2026-12-27  
-**Latest fully successful evidence run at time of this report:** [GitHub Actions 52093488449](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52093488449), commit `1c7569d`.
+**Latest fully successful evidence run at time of this report:** [GitHub Actions 52098693204](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52098693204), commit `f67a8a0`.
 
 **Evidence vocabulary:** `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED`, `DEVICE VERIFIED`, `NOT IMPLEMENTED`, `BLOCKED`.
 
@@ -15,12 +15,12 @@ Hosted GitHub Actions provides pinned Flutter 3.24.5 workers, Android tooling, a
 
 | Scope | Evidence state | Run/job |
 |---|---|---|
-| Repository contracts and Python routing reference | `TEST VERIFIED` | run `52093488449`, job `161077521646` |
-| Flutter static analysis and shared unit tests | `TEST VERIFIED` | run `52093488449`, job `161077521699` |
-| Android debug APK/Kotlin/WireGuard compilation | `BUILD VERIFIED` | run `52093488449`, job `161077521804` |
-| Android pure JVM capability/policy suite | `TEST VERIFIED` | run `52093488449`, job `161077521804` |
-| Windows Flutter/C++/RAS build | `BUILD VERIFIED` | run `52093488449`, job `161077521363` |
-| Windows injected RAS lifecycle suite | `TEST VERIFIED` | run `52093488449`, job `161077521363` |
+| Repository contracts and Python routing reference | `TEST VERIFIED` | run `52098693204`, job `161094275515` |
+| Flutter static analysis and shared unit tests | `TEST VERIFIED` | run `52098693204`, job `161094275734` |
+| Android debug APK/Kotlin/WireGuard compilation | `BUILD VERIFIED` | run `52098693204`, job `161094275780` |
+| Android pure JVM capability/policy suite | `TEST VERIFIED` | run `52098693204`, job `161094275780` |
+| Windows Flutter/C++/RAS/route-policy build | `BUILD VERIFIED` | run `52098693204`, job `161094275873` |
+| Windows injected RAS lifecycle and route-policy suites | `TEST VERIFIED` | run `52098693204`, job `161094275873` |
 
 Local `python3 scripts/verify_repository.py`, `python3 scripts/splittunnel_engine.py`, XML parsing, and `git diff --check` also pass for the current documentation increment. These checks are not native build or connectivity evidence.
 
@@ -49,9 +49,11 @@ This suite does not call `VpnManager` and is not Android connectivity evidence.
 
 ### Windows native CTest
 
-The RAS suite uses an injected fake API and does not alter the runner phonebook. It covers IKEv2, L2TP/IPsec and SSTP strategy; credentials; full-tunnel IPv4/IPv6 flags; state verification; genuine statistics plumbing; dial/disconnect errors and timeouts; cleanup retry; reconnect; startup failure; and cleanup of ESMAIRO V-owned state only.
+The RAS suite uses injected fake RAS and route APIs and does not alter the runner phonebook or route table. It covers IKEv2, L2TP/IPsec and SSTP strategy; credentials; full/split IPv4/IPv6 gateway flags; state verification; genuine statistics plumbing; dial/disconnect errors and timeouts; cleanup retry; reconnect; startup failure; owned-state cleanup; route-before-hang-up ordering; and fail-closed route cleanup.
 
-This is lifecycle/control-flow evidence, not authentication, traffic, DNS, routing, or leak evidence.
+The route-policy suite covers IPv4/IPv6 hosts and CIDRs, range-to-prefix expansion, connect-time dual-stack domain snapshots, direct-path snapshots, overlap rejection, transactional rollback, and cleanup retry.
+
+This is deterministic lifecycle/control-flow evidence, not authentication, actual traffic steering, live DNS behavior, leak testing, or device route-table evidence.
 
 ## Capability matrix
 
@@ -67,7 +69,7 @@ This is lifecycle/control-flow evidence, not authentication, traffic, DNS, routi
 | WireGuard | `NOT IMPLEMENTED` | `IMPLEMENTED`, `BUILD VERIFIED` | Android device evidence remains blocked |
 | SoftEther | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | no transport bundled |
 | Per-app split tunnel | `NOT IMPLEMENTED` | WireGuard: `IMPLEMENTED`; IKEv2: `NOT IMPLEMENTED` | Android device traffic proof required |
-| Domain/IP/CIDR enforcement | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | native classifier required |
+| Domain/IP/CIDR/range enforcement | `IMPLEMENTED`, `BUILD VERIFIED`, host logic `TEST VERIFIED` | `NOT IMPLEMENTED` | Windows device route/traffic proof required; domains are connect-time snapshots |
 | DNS leak protection | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | requests rejected |
 | Kill switch | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | requests rejected |
 | Real tunnel counters | `IMPLEMENTED`, `BUILD VERIFIED` through RAS | WireGuard: `IMPLEMENTED`; IKEv2: `NOT IMPLEMENTED` | values not device-validated |
@@ -83,8 +85,8 @@ No capability is `DEVICE VERIFIED`.
 - no physical/suitable Android API 30/current device matrix;
 - no Windows 10/11 administrator device matrix;
 - no code-signing/Android signing identities;
-- no WFP/VpnService routing implementation, DNS proxy, leak protection, or kill switch;
-- no integrated OpenVPN, SoftEther, Windows WireGuard, Android IKEv2 API 26–29, domain/IP classifier, or cross-protocol app-routing transport;
+- no Windows WFP application routing, Android domain/IP routing, dynamic DNS proxy/classifier, leak protection, or kill switch;
+- no integrated OpenVPN, SoftEther, Windows WireGuard, Android IKEv2 API 26–29, or cross-protocol app-routing transport;
 - no production installer/uninstaller or completed SBOM pipeline.
 
 `.github/workflows/connectivity-validation.yml` remains an explicit disabled gate. It cannot report a synthetic pass without the named lab inputs.

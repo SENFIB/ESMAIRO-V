@@ -8,7 +8,7 @@
 
 The baseline was a UI-heavy prototype and did **not** contain a functional VPN transport. Its README claimed a “complete, real, and buildable source tree,” but the repository could not build and both native packet paths discarded packets or reported success without a protocol transport. The project was therefore not safe to release or describe as a working VPN client.
 
-This branch removes the false success paths, establishes a versioned native contract, adds a genuine Windows RAS backend for full-tunnel L2TP/IPsec, IKEv2, and SSTP, Android's platform IKEv2 backend for API 30+, and the official Android WireGuard GoBackend for API 26+. Prior GitHub Actions runs built the RAS/IKEv2 targets and executed deterministic Windows lifecycle and Android policy tests. Android WireGuard source/build/device evidence is tracked independently and is never inferred from profile support. No transport has `DEVICE VERIFIED` evidence. OpenVPN, SoftEther, Windows WireGuard, domain/IP native routing, and kill-switch work remain `NOT IMPLEMENTED` and are reported as unavailable rather than silently simulated.
+This branch removes the false success paths, establishes a versioned native contract, adds a genuine Windows RAS backend for L2TP/IPsec, IKEv2, and SSTP, native Windows IPv4/IPv6 domain/IP route policy, Android's platform IKEv2 backend for API 30+, and the official Android WireGuard GoBackend for API 26+. GitHub Actions builds all current native targets and executes deterministic Windows route/lifecycle and Android policy tests. No transport or route policy has `DEVICE VERIFIED` evidence. OpenVPN, SoftEther, Windows WireGuard, Windows application routing, dynamic DNS classification, and kill-switch work remain `NOT IMPLEMENTED` and are reported as unavailable rather than silently simulated.
 
 ## Baseline inventory
 
@@ -33,7 +33,7 @@ This branch removes the false success paths, establishes a versioned native cont
 
 The Windows plugin ignored all requested profile data, attempted to start a Wintun ring with a hard-coded address, ignored all return values, and emitted `connected`. No encryption/transport backend existed. The Wintun receive loop had no forwarder.
 
-**Remediation:** the non-functional Wintun sketch was removed from the source tree. A protocol-specific Windows RAS backend now creates an ephemeral phonebook entry, stores credentials through RAS for the dial operation, calls `RasDialW`, verifies `RASCS_Connected`, exposes genuine RAS byte counters, hangs up, and deletes the ephemeral entry. IPv4 and IPv6 remote-default-gateway options are configured. A narrow injected API seam tests profile strategy, credentials, dial verification, reconnect, statistics, timeout/error recovery, deletion retry, and owned-entry restart cleanup without creating real connections. The plugin enumerates and cleans only `ESMAIRO-V-` RAS state on startup, reports numeric native errors, and conservatively disconnects after monitor failure. It supports only full-tunnel L2TP/IPsec, IKEv2 EAP, and SSTP.
+**Remediation:** the non-functional Wintun sketch was removed from the source tree. A protocol-specific Windows RAS backend now creates an ephemeral phonebook entry, stores credentials through RAS for the dial operation, calls `RasDialW`, verifies `RASCS_Connected`, exposes genuine RAS byte counters, hangs up, and deletes the ephemeral entry. IPv4 and IPv6 remote-default-gateway options are configured. A narrow injected API seam tests profile strategy, credentials, dial verification, reconnect, statistics, timeout/error recovery, deletion retry, and owned-entry restart cleanup without creating real connections. The plugin enumerates and cleans only `ESMAIRO-V-` RAS state on startup, reports numeric native errors, and conservatively disconnects after monitor failure. It supports L2TP/IPsec, IKEv2 EAP, and SSTP with RAS full routing or explicit native split/bypass domain/IP routes.
 
 ### C-03 — Dangerous and incomplete WFP “kill switch”
 
@@ -83,9 +83,9 @@ No `.github/workflows` directory existed.
 
 | Capability | Windows | Android | Applicable evidence states |
 |---|---|---|---|
-| L2TP/IPsec transport | RAS, full tunnel only | no backend | Windows: `IMPLEMENTED`, `BUILD VERIFIED`; Android: `NOT IMPLEMENTED` |
-| IKEv2/IPsec transport | RAS EAP, full tunnel only | `VpnManager` API 30+, EAP/PSK, full tunnel only | Windows and Android: `IMPLEMENTED`, `BUILD VERIFIED` |
-| SSTP transport | RAS, full tunnel only | no backend | Windows: `IMPLEMENTED`, `BUILD VERIFIED`; Android: `NOT IMPLEMENTED` |
+| L2TP/IPsec transport | RAS full/split/bypass domain/IP routing | no backend | Windows: `IMPLEMENTED`, `BUILD VERIFIED`; Android: `NOT IMPLEMENTED` |
+| IKEv2/IPsec transport | RAS EAP with full/split/bypass domain/IP routing | `VpnManager` API 30+, EAP/PSK, full tunnel only | Windows and Android: `IMPLEMENTED`, `BUILD VERIFIED` |
+| SSTP transport | RAS full/split/bypass domain/IP routing | no backend | Windows: `IMPLEMENTED`, `BUILD VERIFIED`; Android: `NOT IMPLEMENTED` |
 | RAS profile/lifecycle coordinator | strategy, credentials, verification, reconnect, timeout, cleanup, restart recovery | not applicable | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` |
 | OpenVPN transport | profile/discovery model only | profile/discovery model only | `NOT IMPLEMENTED` |
 | WireGuard transport | profile model only | official tunnel GoBackend, handshake-gated state, counters | Windows: `NOT IMPLEMENTED`; Android: `IMPLEMENTED`, `BUILD VERIFIED`; device evidence blocked |
@@ -99,9 +99,10 @@ No `.github/workflows` directory existed.
 The pure Dart priority resolver is deterministic and its Python mirror executes successfully. That resolver is **policy logic, not packet enforcement**.
 
 - Android platform IKEv2 cannot apply app lists, domain rules, or custom routes. Non-full mode is rejected. Android WireGuard applies app allow/exclude lists through the official library, while shared domain/IP rules remain rejected.
-- Windows RAS integration does not yet contain a WFP redirect/callout layer. Non-full mode is rejected.
-- Domain routing has no DNS proxy/flow classifier. No native backend advertises it.
-- IP/CIDR validation exists, but no current transport advertises policy routing.
+- Windows RAS has native route-table enforcement for domain and IP/CIDR/range rules in full, split, and bypass modes. It snapshots direct routes before dialing, installs VPN routes only after identifying the connected RAS interface, rolls back partial installation, and removes owned routes before hang-up.
+- Windows domain routing resolves A/AAAA addresses once during connection preparation. It has no dynamic DNS proxy or per-flow hostname classifier; shared-CDN/private-resolver and post-connect DNS changes are not attributed.
+- Opposite VPN/direct rules with overlapping prefixes fail closed because route-table longest-prefix behavior cannot reproduce arbitrary per-flow priority.
+- Windows application rules still fail closed because no signed WFP redirect/callout layer exists.
 - There is no genuine kill switch in the branch; non-disabled policy is rejected.
 
 ## Test environment and evidence
@@ -114,12 +115,12 @@ Executed locally during the audit:
 - `python3 scripts/splittunnel_engine.py` — `TEST VERIFIED` for the reference policy cases only.
 - `python3 scripts/verify_repository.py` — `TEST VERIFIED` for repository source contracts only.
 
-Executed by GitHub Actions run `52086392783` for commit `6b8da39`:
+Current evidence was executed by GitHub Actions run `52098693204` for commit `f67a8a0`:
 
 - Flutter 3.24.5 analysis and unit tests — `TEST VERIFIED`.
-- Windows 2022 Flutter/C++ RAS executable build — `BUILD VERIFIED`.
-- Injected native RAS lifecycle assertions under CTest, with no real phonebook changes — `TEST VERIFIED`.
-- Android debug APK/Kotlin build — `BUILD VERIFIED`.
+- Windows 2022 Flutter/C++ RAS and route-policy executable build — `BUILD VERIFIED`.
+- Injected native RAS lifecycle and domain/IP route-policy assertions under CTest, with no real phonebook or route-table changes — `TEST VERIFIED`.
+- Android debug APK/Kotlin build and JVM policy tests — `BUILD VERIFIED`, `TEST VERIFIED`.
 - Repository contracts and Python routing reference — `TEST VERIFIED`.
 
 Native connectivity remains `BLOCKED` because no controlled Windows/Android device lab and VPN endpoints are available. Hosted compilation and fake-API lifecycle tests are not authentication, route, DNS, leak, or traffic evidence.
@@ -129,7 +130,7 @@ Native connectivity remains `BLOCKED` because no controlled Windows/Android devi
 1. Validate Windows RAS against controlled IKEv2 EAP, L2TP/PSK, and SSTP endpoints, including traffic, routes, DNS, forced loss, restart, and clean disconnect.
 2. Validate Android IKEv2 against controlled servers, including disconnect and DNS restoration.
 3. Integrate maintained OpenVPN and Windows WireGuard transports; device-test the official Android WireGuard transport before release.
-4. Build WFP routing and remaining Android protocol policy-routing implementations; Android WireGuard app rules do not provide domain/IP or cross-protocol enforcement.
+4. Build signed WFP application routing, dynamic DNS attribution if required, and remaining Android protocol policy-routing implementations; Windows route-table rules are not application routing, and Android WireGuard app rules do not provide domain/IP or cross-protocol enforcement.
 5. Implement and test kill-switch firewall/lockdown behavior, including crash recovery and IPv6.
 6. Add DNS proxy/leak tests and document DoH/DoT/QUIC limitations.
 7. Complete Persian accessibility/manual copy review and device UI tests.

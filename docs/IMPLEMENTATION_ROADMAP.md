@@ -6,9 +6,9 @@ A phase advances only when its acceptance evidence exists. Source presence alone
 |---:|---|---|---|
 | 1 | Repository audit | `IMPLEMENTED`, `TEST VERIFIED` | engineering audit, roadmap, compatibility matrix, and repository-contract checks |
 | 2 | Repair Windows native build | `IMPLEMENTED`, `BUILD VERIFIED` | satisfied by Windows 2022 Actions build `52086392783` |
-| 3 | Establish real Windows VPN | transport: `IMPLEMENTED`, `BUILD VERIFIED`; lifecycle coordinator: `TEST VERIFIED`; device validation: `BLOCKED` | controlled IKEv2, SSTP, and L2TP connects; server-observed client; route/DNS evidence; clean disconnect |
+| 3 | Establish real Windows VPN | transport and domain/IP route policy: `IMPLEMENTED`, `BUILD VERIFIED`; lifecycle/route host logic: `TEST VERIFIED`; device validation: `BLOCKED` | controlled IKEv2, SSTP, and L2TP connects; server-observed client; route/DNS evidence; clean disconnect |
 | 4 | Windows application routing | `NOT IMPLEMENTED` | signed WFP callout/redirect design and packet-capture tests by executable identity |
-| 5 | Windows domain/IP routing | `NOT IMPLEMENTED` | IPv4/IPv6 policy tests and conservative domain-classifier tests |
+| 5 | Windows domain/IP routing | connect-time domain snapshot and IPv4/IPv6 IP/CIDR/range routes: `IMPLEMENTED`, `BUILD VERIFIED`, host logic `TEST VERIFIED`; dynamic DNS/device proof `BLOCKED` | Windows device route/traffic/reconnect/cleanup tests; dynamic DNS classifier only if product requirements exceed snapshot semantics |
 | 6 | Android VPN transport | IKEv2 API 30+ and WireGuard API 26+: `IMPLEMENTED`, `BUILD VERIFIED`; capability policy `TEST VERIFIED` | API 26/30/current physical-device tests and authorized peers |
 | 7 | Android application routing | WireGuard package allow/exclude: `IMPLEMENTED`; other protocols `NOT IMPLEMENTED` | physical-device package traffic tests and lifecycle evidence |
 | 8 | Android domain/IP routing | `NOT IMPLEMENTED` | packet-forwarder policy tests on IPv4/IPv6 and encrypted-DNS limitations |
@@ -21,11 +21,11 @@ A phase advances only when its acceptance evidence exists. Source presence alone
 
 ### Build gate
 
-1. `BUILD VERIFIED` — Windows Flutter runner and C++ RAS plugin on Windows 2022 in Actions run `52086392783`.
-2. `TEST VERIFIED` — injected Windows RAS profile/lifecycle assertions, including reconnect and restart cleanup, in the same run.
-3. `BUILD VERIFIED` — Android debug APK and Kotlin platform-IKEv2 source in the same run.
-4. `TEST VERIFIED` — Flutter analysis/unit tests and repository-contract checks in the same run.
-5. Generate and commit `app/pubspec.lock` from the pinned Flutter SDK.
+1. `BUILD VERIFIED` — Windows Flutter runner, C++ RAS plugin, and route-policy engine on Windows 2022 in Actions run `52098693204`.
+2. `TEST VERIFIED` — injected Windows RAS profile/lifecycle and route-policy assertions, including reconnect, rollback, cleanup retry, IPv4/IPv6/range parsing, and connect-time DNS snapshots, in the same run.
+3. `BUILD VERIFIED` — Android debug APK, platform IKEv2, and WireGuard source in the same run.
+4. `TEST VERIFIED` — Android JVM policy, Flutter analysis/unit tests, and repository-contract checks in the same run.
+5. `app/pubspec.lock` is committed and CI resolves it with `--enforce-lockfile`.
 6. Continue recording logs as CI artifacts; never convert a failed native job into an allowed failure.
 
 ### Transport gate
@@ -39,8 +39,8 @@ A phase advances only when its acceptance evidence exists. Source presence alone
 
 1. Write the Windows WFP architecture threat model. Ordinary route-table entries cannot implement per-app routing.
 2. Device-test the official Android WireGuard `VpnService` package lists; do not enable package lists for platform IKEv2 or absent transports.
-3. Implement IP policy with local/system route conflict checks and IPv6 parity.
-4. Implement a DNS proxy/classifier and explicitly test shared-CDN, DoH/DoT, QUIC, cache expiry, and private resolvers.
+3. Device-validate the implemented Windows IP policy, including IPv4/IPv6 parity, route conflicts, reconnect, remote loss, and cleanup.
+4. Decide whether connect-time domain snapshots satisfy the product contract; otherwise implement a DNS proxy/classifier and explicitly test shared-CDN, DoH/DoT, QUIC, cache expiry, and private resolvers.
 5. Implement kill switch as a separately tested platform capability. Ensure transactional cleanup and startup recovery.
 
 ### Product/release gate
