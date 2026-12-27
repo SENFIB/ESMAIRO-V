@@ -8,7 +8,7 @@
 
 The baseline was a UI-heavy prototype and did **not** contain a functional VPN transport. Its README claimed a “complete, real, and buildable source tree,” but the repository could not build and both native packet paths discarded packets or reported success without a protocol transport. The project was therefore not safe to release or describe as a working VPN client.
 
-This branch removes the false success paths, establishes a versioned native contract, adds a genuine Windows RAS backend for full-tunnel L2TP/IPsec, IKEv2, and SSTP, and adds Android's genuine platform IKEv2 backend for API 30+. GitHub Actions run `52084577080` at commit `d3faae4` built both native targets successfully with Flutter 3.24.5, so those transports now have `BUILD VERIFIED` evidence in addition to `IMPLEMENTED`. They do not have `DEVICE VERIFIED` evidence. OpenVPN, WireGuard, SoftEther, advanced routing, and kill-switch work remain `NOT IMPLEMENTED` and are reported as unavailable rather than silently simulated.
+This branch removes the false success paths, establishes a versioned native contract, adds a genuine Windows RAS backend for full-tunnel L2TP/IPsec, IKEv2, and SSTP, and adds Android's genuine platform IKEv2 backend for API 30+. GitHub Actions run `52086392783` at commit `6b8da39` built both native targets successfully with Flutter 3.24.5. The same Windows job executed deterministic native lifecycle tests through an injected RAS API seam. The transports have `BUILD VERIFIED` evidence in addition to `IMPLEMENTED`; the Windows profile/lifecycle logic also has `TEST VERIFIED` evidence. They do not have `DEVICE VERIFIED` evidence. OpenVPN, WireGuard, SoftEther, advanced routing, and kill-switch work remain `NOT IMPLEMENTED` and are reported as unavailable rather than silently simulated.
 
 ## Baseline inventory
 
@@ -33,7 +33,7 @@ This branch removes the false success paths, establishes a versioned native cont
 
 The Windows plugin ignored all requested profile data, attempted to start a Wintun ring with a hard-coded address, ignored all return values, and emitted `connected`. No encryption/transport backend existed. The Wintun receive loop had no forwarder.
 
-**Remediation:** the non-functional Wintun sketch was removed from the source tree. A protocol-specific Windows RAS backend now creates an ephemeral phonebook entry, stores credentials through RAS for the dial operation, calls `RasDialW`, verifies `RASCS_Connected`, exposes genuine RAS byte counters, hangs up, and deletes the ephemeral entry. It supports only full-tunnel L2TP/IPsec, IKEv2 EAP, and SSTP.
+**Remediation:** the non-functional Wintun sketch was removed from the source tree. A protocol-specific Windows RAS backend now creates an ephemeral phonebook entry, stores credentials through RAS for the dial operation, calls `RasDialW`, verifies `RASCS_Connected`, exposes genuine RAS byte counters, hangs up, and deletes the ephemeral entry. IPv4 and IPv6 remote-default-gateway options are configured. A narrow injected API seam tests profile strategy, credentials, dial verification, reconnect, statistics, timeout/error recovery, deletion retry, and owned-entry restart cleanup without creating real connections. The plugin enumerates and cleans only `ESMAIRO-V-` RAS state on startup, reports numeric native errors, and conservatively disconnects after monitor failure. It supports only full-tunnel L2TP/IPsec, IKEv2 EAP, and SSTP.
 
 ### C-03 — Dangerous and incomplete WFP “kill switch”
 
@@ -51,13 +51,13 @@ The baseline installed a broad IPv4 block filter without a valid permit for the 
 
 The root `app/windows/CMakeLists.txt`, Flutter-managed CMake file, generated registrant, manifest, and resources were absent. Runner code called methods that did not exist (`CreateAndShow`, `GetFlutterViewId`), the VPN plugin source was not part of the target, and `RegisterVpnPlugin` was therefore unresolved.
 
-**Remediation:** the runner was replaced with the standard Flutter Windows scaffold and explicit RAS/plugin build wiring. The Windows 2022 CI runner compiled and linked the Flutter executable, C++ plugin, and RAS engine successfully in Actions run `52084577080`; this remediation is `BUILD VERIFIED` but not `DEVICE VERIFIED`.
+**Remediation:** the runner was replaced with the standard Flutter Windows scaffold and explicit RAS/plugin build wiring. The Windows 2022 CI runner compiled and linked the Flutter executable, C++ plugin, and RAS engine successfully in Actions run `52086392783`; this remediation is `BUILD VERIFIED` but not `DEVICE VERIFIED`.
 
 ### C-06 — Android project had build errors
 
 The manifest referenced `tools:ignore` without declaring the `tools` namespace. The only style recursively inherited from itself and required a Material library that was not declared. Kotlin used `FileInputStream` without importing it. Root Gradle/wrapper scaffolding was incomplete.
 
-**Remediation:** manifest and platform themes were repaired, fake service permissions were removed, root Gradle/wrapper launchers and the official Gradle 8.3 wrapper JAR were added, and Kotlin was replaced by platform-IKEv2 integration. The debug APK compiled successfully in Actions run `52084577080`; this remediation is `BUILD VERIFIED` but not `DEVICE VERIFIED`.
+**Remediation:** manifest and platform themes were repaired, fake service permissions were removed, root Gradle/wrapper launchers and the official Gradle 8.3 wrapper JAR were added, and Kotlin was replaced by platform-IKEv2 integration. The debug APK compiled successfully in Actions run `52086392783`; this remediation is `BUILD VERIFIED` but not `DEVICE VERIFIED`.
 
 ### C-07 — No CI despite documentation claims
 
@@ -86,12 +86,13 @@ No `.github/workflows` directory existed.
 | L2TP/IPsec transport | RAS, full tunnel only | no backend | Windows: `IMPLEMENTED`, `BUILD VERIFIED`; Android: `NOT IMPLEMENTED` |
 | IKEv2/IPsec transport | RAS EAP, full tunnel only | `VpnManager` API 30+, EAP/PSK, full tunnel only | Windows and Android: `IMPLEMENTED`, `BUILD VERIFIED` |
 | SSTP transport | RAS, full tunnel only | no backend | Windows: `IMPLEMENTED`, `BUILD VERIFIED`; Android: `NOT IMPLEMENTED` |
+| RAS profile/lifecycle coordinator | strategy, credentials, verification, reconnect, timeout, cleanup, restart recovery | not applicable | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` |
 | OpenVPN transport | profile/discovery model only | profile/discovery model only | `NOT IMPLEMENTED` |
 | WireGuard transport | profile model only | profile model only | `NOT IMPLEMENTED` |
 | SoftEther transport | VPN Gate format metadata only | no backend | `NOT IMPLEMENTED` |
 | PPTP transport | disabled by policy | disabled by policy | `NOT IMPLEMENTED` |
 
-`BUILD VERIFIED` means the native source compiled and linked; it does not imply authentication, traffic flow, route correctness, DNS behavior, recovery, or cleanup. No native transport in this table is currently `DEVICE VERIFIED`.
+`BUILD VERIFIED` means the native source compiled and linked. The RAS coordinator's `TEST VERIFIED` state applies only to deterministic fake-API lifecycle assertions; it does not imply real authentication, traffic flow, route correctness, or DNS behavior. No native transport in this table is currently `DEVICE VERIFIED`.
 
 ## Routing audit
 
@@ -113,19 +114,20 @@ Executed locally during the audit:
 - `python3 scripts/splittunnel_engine.py` — `TEST VERIFIED` for the reference policy cases only.
 - `python3 scripts/verify_repository.py` — `TEST VERIFIED` for repository source contracts only.
 
-Executed by GitHub Actions run `52084577080` for commit `d3faae4`:
+Executed by GitHub Actions run `52086392783` for commit `6b8da39`:
 
 - Flutter 3.24.5 analysis and unit tests — `TEST VERIFIED`.
 - Windows 2022 Flutter/C++ RAS executable build — `BUILD VERIFIED`.
+- Injected native RAS lifecycle assertions under CTest, with no real phonebook changes — `TEST VERIFIED`.
 - Android debug APK/Kotlin build — `BUILD VERIFIED`.
 - Repository contracts and Python routing reference — `TEST VERIFIED`.
 
-Native connectivity remains `BLOCKED` because no controlled Windows/Android device lab and VPN endpoints are available. Hosted compilation is not authentication, route, DNS, leak, recovery, or cleanup evidence.
+Native connectivity remains `BLOCKED` because no controlled Windows/Android device lab and VPN endpoints are available. Hosted compilation and fake-API lifecycle tests are not authentication, route, DNS, leak, or traffic evidence.
 
 ## Remaining release blockers
 
-1. Add injectable Windows RAS lifecycle tests for profile, credential, dial, hang-up, failure, and cleanup paths.
-2. Validate RAS and Android IKEv2 against controlled servers, including disconnect and DNS restoration.
+1. Validate Windows RAS against controlled IKEv2 EAP, L2TP/PSK, and SSTP endpoints, including traffic, routes, DNS, forced loss, restart, and clean disconnect.
+2. Validate Android IKEv2 against controlled servers, including disconnect and DNS restoration.
 3. Integrate maintained OpenVPN and WireGuard transports before exposing them as connectable.
 4. Build WFP and VpnService policy-routing implementations; the pure resolver is insufficient.
 5. Implement and test kill-switch firewall/lockdown behavior, including crash recovery and IPv6.

@@ -14,16 +14,17 @@ GitHub Actions provides pinned Flutter 3.24.5 Linux/Windows workers, Android too
 
 | Scope | Evidence state | Command or artifact |
 |---|---|---|
-| Python split-policy reference | `TEST VERIFIED` | local `python3 scripts/splittunnel_engine.py` and Actions run `52084577080` |
-| Repository source contracts | `TEST VERIFIED` | local `python3 scripts/verify_repository.py` and Actions run `52084577080` |
-| Flutter static analysis | `TEST VERIFIED` | Flutter 3.24.5 `flutter analyze`, Actions job `161048981998` |
-| Flutter unit tests | `TEST VERIFIED` | Flutter 3.24.5 `flutter test --reporter expanded`, Actions job `161048981998` |
-| Android Kotlin/debug APK build | `BUILD VERIFIED` | Actions job `161048981905` |
-| Windows Flutter/C++ RAS executable build | `BUILD VERIFIED` | Actions job `161048981946` |
+| Python split-policy reference | `TEST VERIFIED` | local `python3 scripts/splittunnel_engine.py` and Actions run `52086392783` |
+| Repository source contracts | `TEST VERIFIED` | local `python3 scripts/verify_repository.py` and Actions run `52086392783` |
+| Flutter static analysis | `TEST VERIFIED` | Flutter 3.24.5 `flutter analyze`, Actions job `161054729699` |
+| Flutter unit tests | `TEST VERIFIED` | Flutter 3.24.5 `flutter test --reporter expanded`, Actions job `161054729699` |
+| Windows RAS lifecycle assertions | `TEST VERIFIED` | CTest with `--no-tests=error`, Actions job `161054729673` |
+| Android Kotlin/debug APK build | `BUILD VERIFIED` | Actions job `161054729395` |
+| Windows Flutter/C++ RAS executable build | `BUILD VERIFIED` | Actions job `161054729673` |
 
-All four jobs in Actions run `52084577080` completed successfully at commit `d3faae4`. The Windows job compiled and linked the RAS engine and plugin into the runner; the Android job compiled the platform-IKEv2 Kotlin source into a debug APK.
+All four jobs in Actions run `52086392783` completed successfully at commit `6b8da39`. The Windows job compiled and linked the RAS engine/plugin and executed the native lifecycle test executable; the Android job compiled the platform-IKEv2 Kotlin source into a debug APK.
 
-The source-contract and policy-reference checks are not native transport evidence. The Windows and Android builds are not authentication, traffic, route, DNS, leak, recovery, cleanup, or real-device evidence.
+The native RAS assertions use an injected fake API. They verify profile strategy, credential calls, IPv4/IPv6 full-tunnel flags, dial-state verification, statistics, disconnect retry/timeout, reconnect, and owned-entry startup cleanup without modifying the runner's phonebook. The source-contract and policy-reference checks are not native transport evidence. Neither the builds nor the fake-API tests are authentication, traffic, route, DNS, leak, or real-device evidence.
 
 ## Flutter test coverage that executed
 
@@ -38,7 +39,8 @@ These areas are `TEST VERIFIED` at the shared Dart layer. They do not establish 
 
 | Capability | Windows evidence | Android evidence | Notes |
 |---|---|---|---|
-| Native project build | `BUILD VERIFIED` | `BUILD VERIFIED` | Actions run `52084577080` |
+| Native project build | `BUILD VERIFIED` | `BUILD VERIFIED` | Actions run `52086392783` |
+| Native profile/lifecycle logic | `TEST VERIFIED` | `IMPLEMENTED`, `BUILD VERIFIED` | Windows injected lifecycle suite; Android has no equivalent native unit suite yet |
 | IKEv2 successful connection | `BLOCKED` | `BLOCKED` | controlled endpoint and device required |
 | L2TP/IPsec successful connection | `BLOCKED` | `NOT IMPLEMENTED` | Windows RAS only |
 | SSTP successful connection | `BLOCKED` | `NOT IMPLEMENTED` | Windows RAS only |

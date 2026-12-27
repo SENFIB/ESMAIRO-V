@@ -5,8 +5,8 @@ A phase advances only when its acceptance evidence exists. Source presence alone
 | Phase | Scope | Current evidence | Exit evidence required |
 |---:|---|---|---|
 | 1 | Repository audit | `IMPLEMENTED`, `TEST VERIFIED` | engineering audit, roadmap, compatibility matrix, and repository-contract checks |
-| 2 | Repair Windows native build | `IMPLEMENTED`, `BUILD VERIFIED` | satisfied by Windows 2022 Actions build `52084577080` |
-| 3 | Establish real Windows VPN | `IMPLEMENTED`, `BUILD VERIFIED` | native lifecycle tests plus controlled IKEv2, SSTP, and L2TP connects; server-observed client; route/DNS evidence; clean disconnect |
+| 2 | Repair Windows native build | `IMPLEMENTED`, `BUILD VERIFIED` | satisfied by Windows 2022 Actions build `52086392783` |
+| 3 | Establish real Windows VPN | transport: `IMPLEMENTED`, `BUILD VERIFIED`; lifecycle coordinator: `TEST VERIFIED`; device validation: `BLOCKED` | controlled IKEv2, SSTP, and L2TP connects; server-observed client; route/DNS evidence; clean disconnect |
 | 4 | Windows application routing | `NOT IMPLEMENTED` | signed WFP callout/redirect design and packet-capture tests by executable identity |
 | 5 | Windows domain/IP routing | `NOT IMPLEMENTED` | IPv4/IPv6 policy tests and conservative domain-classifier tests |
 | 6 | Android VPN transport | `IMPLEMENTED`, `BUILD VERIFIED` for API 30+ IKEv2; `NOT IMPLEMENTED` for API 26–29 | API 30/34 physical-device tests; Android 8–10 backend decision |
@@ -21,11 +21,12 @@ A phase advances only when its acceptance evidence exists. Source presence alone
 
 ### Build gate
 
-1. `BUILD VERIFIED` — Windows Flutter runner and C++ RAS plugin on Windows 2022 in Actions run `52084577080`.
-2. `BUILD VERIFIED` — Android debug APK and Kotlin platform-IKEv2 source in the same run.
-3. `TEST VERIFIED` — Flutter analysis/unit tests and repository-contract checks in the same run.
-4. Generate and commit `app/pubspec.lock` from the pinned Flutter SDK.
-5. Continue recording logs as CI artifacts; never convert a failed native job into an allowed failure.
+1. `BUILD VERIFIED` — Windows Flutter runner and C++ RAS plugin on Windows 2022 in Actions run `52086392783`.
+2. `TEST VERIFIED` — injected Windows RAS profile/lifecycle assertions, including reconnect and restart cleanup, in the same run.
+3. `BUILD VERIFIED` — Android debug APK and Kotlin platform-IKEv2 source in the same run.
+4. `TEST VERIFIED` — Flutter analysis/unit tests and repository-contract checks in the same run.
+5. Generate and commit `app/pubspec.lock` from the pinned Flutter SDK.
+6. Continue recording logs as CI artifacts; never convert a failed native job into an allowed failure.
 
 ### Transport gate
 
