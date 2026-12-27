@@ -38,7 +38,14 @@ jobs:
           cache: true
       - name: Resolve dependencies
         working-directory: app
-        run: flutter pub get
+        run: |
+          flutter pub get
+          python3 - <<'PY'
+          import base64
+          from pathlib import Path
+          encoded = base64.b64encode(Path('pubspec.lock').read_bytes()).decode()
+          print(f'::notice file=app/pubspec.lock,line=1,title=Generated pubspec.lock::{encoded}')
+          PY
       - name: Analyze
         working-directory: app
         run: |
