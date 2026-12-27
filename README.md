@@ -2,7 +2,7 @@
 
 Cross-platform Flutter VPN client under active engineering for Windows 10/11 x64 and Android 8+.
 
-> **Current release status: not production-ready.** The repository now refuses unsupported protocols and removes the previous false connection paths. Windows RAS and Android API 30+ platform IKEv2 source are integrated, but native builds and real-device connectivity have not yet passed in this environment.
+> **Current release status: not production-ready.** The repository refuses unsupported protocols and removes the previous false connection paths. Windows RAS and Android API 30+ platform IKEv2 builds pass hosted CI, Windows lifecycle logic and Android capability policy have deterministic test coverage, but no native transport has real-device connectivity evidence.
 
 ## Current capabilities
 
@@ -13,7 +13,7 @@ Cross-platform Flutter VPN client under active engineering for Windows 10/11 x64
 - Atomic VPN Gate default names (`VPN 1`, `VPN 2`, lowest unused positive number).
 - Official VPN Gate CSV parsing without a proprietary API.
 - Pure Dart priority resolver and validation for app/domain/IPv4/IPv6/CIDR/range rules.
-- Persian locale and RTL by default; English switch available (translation is still incomplete).
+- Persian locale and RTL by default with localized primary feature flows; English switch available.
 - Windows native backend: RAS full tunnel for L2TP/IPsec, IKEv2 EAP, and SSTP.
 - Android native backend: platform IKEv2 on Android 11/API 30+.
 
@@ -52,7 +52,7 @@ flutter build apk --debug
 flutter build windows --debug
 ```
 
-The Android Gradle wrapper JAR is not committed as an opaque generated binary. CI generates the Gradle 8.3 wrapper (or uses a compatible installed Gradle) before building.
+The official Gradle 8.3 wrapper JAR and wrapper properties are committed so Android builds do not generate build tooling at runtime. Production release still requires a committed `app/pubspec.lock`, signing identities, device validation, and installer/package review.
 
 ## Documentation
 
@@ -60,7 +60,13 @@ The Android Gradle wrapper JAR is not committed as an opaque generated binary. C
 - [Implementation roadmap](docs/IMPLEMENTATION_ROADMAP.md)
 - [Platform compatibility](docs/PLATFORM_COMPATIBILITY.md)
 - [Architecture](ARCHITECTURE.md)
-- [Executed test report](TEST_REPORT.md)
+- [Executed test report](docs/TEST_REPORT.md)
+- [Android native backend](docs/ANDROID_NATIVE.md)
+- [VPN Gate integration](docs/VPN_GATE.md)
+- [Security model](docs/SECURITY.md)
+- [Build and release guide](docs/BUILD_AND_RELEASE.md)
+- [Persian user guide](docs/USER_GUIDE_FA.md)
+- [Third-party notices](docs/THIRD_PARTY_NOTICES.md)
 
 ## License
 

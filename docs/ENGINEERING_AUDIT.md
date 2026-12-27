@@ -77,7 +77,7 @@ No `.github/workflows` directory existed.
 | H-06 | Split rules accepted malformed CIDRs and an out-of-range prefix could throw | Validation and fail-closed prefix/range handling added |
 | H-07 | `ChangeNotifier` was used without importing Flutter foundation in three repositories | Imports and repository implementations repaired |
 | H-08 | Android requested `QUERY_ALL_PACKAGES`, creating Play policy risk | Replaced with a launcher-intent `<queries>` declaration |
-| H-09 | Persian was not default and no locale state existed | Persian locale/RTL default and English selector added; many feature-body strings still need translation |
+| H-09 | Persian was not default and no locale state existed | Persian locale/RTL default, English selector, and localized primary feature flows added; device accessibility/manual copy review remains blocked |
 
 ## Native backend truth table after remediation
 
@@ -132,5 +132,5 @@ Native connectivity remains `BLOCKED` because no controlled Windows/Android devi
 4. Build WFP and VpnService policy-routing implementations; the pure resolver is insufficient.
 5. Implement and test kill-switch firewall/lockdown behavior, including crash recovery and IPv6.
 6. Add DNS proxy/leak tests and document DoH/DoT/QUIC limitations.
-7. Complete Persian translations and accessibility/device UI tests.
-8. Add release signing, Windows installer/uninstaller, SBOM, third-party notices, and a committed generated lockfile.
+7. Complete Persian accessibility/manual copy review and device UI tests.
+8. Add release signing, Windows installer/uninstaller, generated SBOM, and a committed generated lockfile; direct third-party notices are now inventoried.

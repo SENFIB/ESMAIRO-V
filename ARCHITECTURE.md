@@ -18,7 +18,7 @@ A method-channel command is only command acceptance. The application becomes con
 ## Shared domain
 
 - `VpnProfile` has stable identity, explicit `ProfileKind`, and concrete `VpnType`.
-- Profile JSON excludes passwords, PSKs, and WireGuard private keys.
+- Profile JSON excludes passwords, PSKs, and WireGuard private keys; protocol/auth changes remove incompatible secret entries.
 - `ProfileRepository` serializes mutations, uses an OS file lock plus persisted-metadata reload for cross-process name allocation, enforces unique names, migrates legacy secrets, and owns VPN Gate default-name allocation.
 - `ProtocolRegistry` records per-platform backend/build truth. Runtime `getCapabilities` narrows it by OS version.
 - `ConnectionStateMachine` validates lifecycle transitions.
@@ -59,7 +59,7 @@ Only full tunnel and server-provided DNS are accepted. WFP policy routing and ki
 
 On API 30+, `PlatformIkev2Engine` builds an `Ikev2VpnProfile`, provisions it through `VpnManager`, handles user consent, starts it, and waits for a `ConnectivityManager` network with `TRANSPORT_VPN`. A timeout or network loss becomes a structured failure.
 
-The platform profile backend does not support `VpnService.Builder` app lists or arbitrary route/DNS policy, so it accepts only full tunnel and automatic gateway DNS. API 26–29 currently has no transport.
+The platform profile backend does not support `VpnService.Builder` app lists or arbitrary route/DNS policy, so it accepts only full tunnel and automatic gateway DNS. A pure Kotlin policy gate has deterministic JVM tests and rejects unsupported API levels, protocols, effective direct rules, DNS protection, and kill-switch requests before framework dispatch. API 26–29 currently has no transport.
 
 The former `VpnService` packet sink was removed because creating a TUN and dropping packets is not a VPN engine.
 
@@ -83,7 +83,9 @@ Native backends currently advertise no policy routing. Future implementation req
 
 - Secrets live behind `SecretStore` (`flutter_secure_storage` in production).
 - Export/import excludes secrets and preserves profile identity.
-- Native calls receive credentials only for connection establishment.
+- Native calls receive only protocol-compatible credentials for connection establishment.
+- Capability preflight prevents current backends from silently ignoring effective routing or kill-switch policy.
+- Persistent logs redact credential assignments, authorization values, and private-key blocks, including legacy entries loaded from storage.
 - Unsupported protocol or security capability is an explicit error.
 - PPTP is disabled by policy.
 - Kill switch defaults off until a tested native firewall implementation exists.

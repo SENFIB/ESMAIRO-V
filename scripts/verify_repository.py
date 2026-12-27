@@ -24,6 +24,13 @@ for document in (
     "docs/ENGINEERING_AUDIT.md",
     "docs/IMPLEMENTATION_ROADMAP.md",
     "docs/PLATFORM_COMPATIBILITY.md",
+    "docs/TEST_REPORT.md",
+    "docs/ANDROID_NATIVE.md",
+    "docs/VPN_GATE.md",
+    "docs/SECURITY.md",
+    "docs/BUILD_AND_RELEASE.md",
+    "docs/USER_GUIDE_FA.md",
+    "docs/THIRD_PARTY_NOTICES.md",
 ):
     require(document)
 
@@ -32,7 +39,10 @@ require("native/windows/vpn_plugin.cc", '"interfaceVersion"')
 require("app/android/app/src/main/kotlin/com/esmairo/vpnclient/VpnEngineChannel.kt", "INTERFACE_VERSION = 1")
 require("native/windows/ras_engine.cpp", "RasDialW")
 require("app/android/app/src/main/kotlin/com/esmairo/vpnclient/PlatformIkev2Engine.kt", "Ikev2VpnProfile.Builder")
+require("app/android/app/src/test/kotlin/com/esmairo/vpnclient/AndroidVpnPolicyTest.kt", "api26Through29DoNotAdvertisePlatformIkev2")
 require("app/lib/features/vpn_gate/vpn_gate_page.dart", "createVpnGateProfile")
+require("app/lib/core/models/log_entry.dart", "sanitizeLogMessage")
+require("app/lib/data/platform/native_vpn_bridge.dart", "NativeCapabilityPreflight")
 
 profile = (ROOT / "app/lib/core/models/vpn_profile.dart").read_text(encoding="utf-8")
 serialized_block = profile[profile.index("Map<String, dynamic> toJson() =>", profile.index("class VpnProfile")) :]
@@ -56,9 +66,10 @@ if failures:
         print(f"[FAIL] {failure}")
     sys.exit(1)
 
-print("[PASS] mandatory audit documents exist")
+print("[PASS] mandatory audit, security, platform, release, and user documents exist")
 print("[PASS] native channel interface is versioned on Dart/Kotlin/C++")
 print("[PASS] real Windows RAS and Android platform-IKEv2 API calls are present")
+print("[PASS] Android policy, capability preflight, and log-redaction contracts are present")
 print("[PASS] profile metadata serializer excludes credential fields")
 print("[PASS] Android manifest does not overclaim the removed VpnService")
 print("[PASS] PPTP remains disabled in the registry")

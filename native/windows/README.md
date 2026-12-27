@@ -12,7 +12,7 @@ Integrated strategies:
 - IKEv2/IPsec (`VS_Ikev2Only`, EAP username/password)
 - SSTP (`VS_SstpOnly`, MS-CHAPv2)
 
-The profiles request IPv4 and IPv6 remote default gateways. Only full-tunnel and server-supplied DNS are accepted. WFP application/domain/IP routing and a kill switch are `NOT IMPLEMENTED`; the plugin rejects those settings. OpenVPN, WireGuardNT, and SoftEther are separate engines and are not substituted through RAS.
+The profiles request IPv4 and IPv6 remote default gateways. Only full-tunnel and server-supplied DNS are accepted. WFP application/domain/IP routing and a kill switch are `NOT IMPLEMENTED`; the Dart capability preflight and plugin reject unsupported modes, effective direct rules, and protection settings. OpenVPN, WireGuardNT, and SoftEther are separate engines and are not substituted through RAS.
 
 Build prerequisites: Windows 10/11 x64, Visual Studio 2022 C++ workload, Windows SDK, and Flutter 3.24.5. Build through `flutter build windows`. CMake also builds `ras_engine_tests`; run it through CTest with the Debug configuration.
 
@@ -22,4 +22,4 @@ Evidence at commit `6b8da39`:
 - Injected RAS profile/lifecycle suite: `TEST VERIFIED` in the same run.
 - Real IKEv2, L2TP, and SSTP connectivity: `BLOCKED` pending a controlled Windows administrator device lab and endpoints; no protocol is `DEVICE VERIFIED`.
 
-See `docs/ENGINEERING_AUDIT.md` and `TEST_REPORT.md` for the evidence boundary.
+See `docs/ENGINEERING_AUDIT.md` and `docs/TEST_REPORT.md` for the evidence boundary.

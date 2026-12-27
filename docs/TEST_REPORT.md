@@ -1,0 +1,89 @@
+# ESMAIRO V Test and Validation Report
+
+**Updated:** 2026-12-27  
+**Latest fully successful evidence run at time of this report:** [GitHub Actions 52090708356](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52090708356), commit `9d2707b`.
+
+**Evidence vocabulary:** `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED`, `DEVICE VERIFIED`, `NOT IMPLEMENTED`, `BLOCKED`.
+
+## Environment boundary
+
+The local Linux workspace provides Python but not Flutter/Dart, Java/Android SDK, MSVC/Windows SDK, a physical Android device, a Windows administrator device, signing identities, or controlled VPN endpoints.
+
+Hosted GitHub Actions provides pinned Flutter 3.24.5 workers, Android tooling, and Windows 2022/MSVC. It establishes build and deterministic host-test evidence only. It is not a VPN device lab.
+
+## Executed evidence
+
+| Scope | Evidence state | Run/job |
+|---|---|---|
+| Repository contracts and Python routing reference | `TEST VERIFIED` | run `52090708356`, job `161068588346` |
+| Flutter static analysis and shared unit tests | `TEST VERIFIED` | run `52090708356`, job `161068588383` |
+| Android debug APK/Kotlin compilation | `BUILD VERIFIED` | run `52090708356`, job `161068588337` |
+| Android pure JVM capability/policy suite | `TEST VERIFIED` | run `52090708356`, job `161068588337` |
+| Windows Flutter/C++/RAS build | `BUILD VERIFIED` | run `52090708356`, job `161068588152` |
+| Windows injected RAS lifecycle suite | `TEST VERIFIED` | run `52090708356`, job `161068588152` |
+
+Local `python3 scripts/verify_repository.py`, `python3 scripts/splittunnel_engine.py`, XML parsing, and `git diff --check` also pass for the current documentation increment. These checks are not native build or connectivity evidence.
+
+## Deterministic coverage
+
+### Shared Flutter/Dart
+
+- state-machine transitions and rejection of invalid transitions;
+- profile identity, serialization, validation, and secret exclusion;
+- protocol-change cleanup of incompatible secure-storage entries;
+- log redaction for credentials, authorization values, private-key blocks, and legacy persisted logs;
+- capability preflight rejection for unsupported routing and kill-switch policies;
+- routing priority, app/domain/subdomain, IPv4/IPv6 CIDR/range, and fail-closed malformed inputs;
+- VPN Gate CSV parsing, format detection, bounded malformed payload handling, serialized lowest-unused naming, duplicates, restart persistence, and contextual credentials.
+
+### Android JVM policy
+
+- API 26–29 advertise no platform IKEv2;
+- API 30+ advertises IKEv2;
+- unsupported protocols and non-full routing modes are rejected;
+- enabled direct rules cannot be silently ignored;
+- unsupported DNS protection/custom DNS/kill switch are rejected.
+
+This suite does not call `VpnManager` and is not Android connectivity evidence.
+
+### Windows native CTest
+
+The RAS suite uses an injected fake API and does not alter the runner phonebook. It covers IKEv2, L2TP/IPsec and SSTP strategy; credentials; full-tunnel IPv4/IPv6 flags; state verification; genuine statistics plumbing; dial/disconnect errors and timeouts; cleanup retry; reconnect; startup failure; and cleanup of ESMAIRO V-owned state only.
+
+This is lifecycle/control-flow evidence, not authentication, traffic, DNS, routing, or leak evidence.
+
+## Capability matrix
+
+| Capability | Windows | Android | Device status |
+|---|---|---|---|
+| Native project build | `BUILD VERIFIED` | `BUILD VERIFIED` | no device claim |
+| Native lifecycle/policy host logic | `TEST VERIFIED` | `TEST VERIFIED` | no device claim |
+| IKEv2 successful connection | `BLOCKED` | `BLOCKED` | endpoint + device required |
+| L2TP/IPsec successful connection | `BLOCKED` | `NOT IMPLEMENTED` | Windows endpoint + device required |
+| SSTP successful connection | `BLOCKED` | `NOT IMPLEMENTED` | Windows endpoint + device required |
+| Android API 26–29 transport | n/a | `NOT IMPLEMENTED` | maintained transport required |
+| OpenVPN | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | no transport bundled |
+| WireGuard | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | no transport bundled |
+| SoftEther | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | no transport bundled |
+| Per-app split tunnel | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | native enforcement required |
+| Domain/IP/CIDR enforcement | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | native classifier required |
+| DNS leak protection | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | requests rejected |
+| Kill switch | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | requests rejected |
+| Real tunnel counters | `IMPLEMENTED`, `BUILD VERIFIED` through RAS | `NOT IMPLEMENTED` | Windows values not device-validated |
+| Disconnect/route/DNS restoration | `BLOCKED` | `BLOCKED` | device snapshots required |
+| Crash/reboot/network-change recovery | `BLOCKED` | `BLOCKED` | isolated lab required |
+| VPN Gate connection | `BLOCKED` | `BLOCKED` | authorized/manual endpoint only |
+
+No capability is `DEVICE VERIFIED`.
+
+## Exact blockers
+
+- no controlled IKEv2 EAP/PSK, L2TP/IPsec, or SSTP endpoints and credentials;
+- no physical/suitable Android API 30/current device matrix;
+- no Windows 10/11 administrator device matrix;
+- no code-signing/Android signing identities;
+- no WFP/VpnService routing implementation, DNS proxy, leak protection, or kill switch;
+- no integrated OpenVPN, WireGuard, SoftEther, or Android API 26–29 transport;
+- no production installer/uninstaller or completed SBOM pipeline.
+
+`.github/workflows/connectivity-validation.yml` remains an explicit disabled gate. It cannot report a synthetic pass without the named lab inputs.

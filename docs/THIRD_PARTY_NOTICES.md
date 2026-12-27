@@ -1,0 +1,39 @@
+# Third-Party Dependency and License Review
+
+**Review date:** 2026-12-27. This is an engineering inventory, not legal advice. Exact notices and source-offer obligations must be regenerated from the locked dependency graph for every production release.
+
+## Direct build/runtime dependencies
+
+| Component | Pinned/direct version | Declared upstream license | Distribution note |
+|---|---:|---|---|
+| Flutter SDK / Dart SDK | Flutter 3.24.5 bundle | BSD-3-Clause and component notices | retain Flutter third-party notices |
+| provider | 6.1.2 | MIT | include copyright/license notice |
+| flutter_secure_storage | 9.2.2 | BSD-3-Clause | review transitive platform storage libraries |
+| shared_preferences | 2.3.2 | BSD-3-Clause | review platform plugin transitives |
+| uuid | 4.5.0 | MIT | include copyright/license notice |
+| flutter_lints | 4.0.0, development only | BSD-3-Clause | not normally shipped as runtime code |
+| AndroidX Core KTX | 1.13.1 | Apache-2.0 | include Apache 2.0 notice |
+| Kotlin Gradle/plugin/runtime | 1.9.22/toolchain | Apache-2.0 | include applicable notices |
+| Android Gradle Plugin | 8.1.0, build only | Apache-2.0 | build tool; retain provenance |
+| Gradle wrapper | 8.3, build only | Apache-2.0 | official wrapper JAR is committed |
+| JUnit | 4.13.2, test only | EPL-1.0 | not shipped in application runtime |
+
+The MIT `LICENSE` at repository root covers ESMAIRO V-owned source. Windows RAS, IP Helper, and Android VPN framework calls use operating-system SDK APIs; their redistributable/runtime terms are governed by the corresponding platform SDK and OS agreements.
+
+## Deliberately not bundled
+
+No OpenVPN, WireGuard, SoftEther, Wintun, packet-forwarding, DNS-proxy, or WFP callout third-party engine is bundled. Profiles and registry metadata must not be mistaken for a distributed implementation.
+
+Before adding one of these engines:
+
+1. identify the exact maintained upstream project and security owner;
+2. pin a source/binary revision and verify checksums/signatures;
+3. review license compatibility, linking model, trademarks, patents, and source/disclosure obligations;
+4. inventory transitive native dependencies and supported ABIs;
+5. add notices and machine-readable SBOM entries;
+6. define an update/CVE response process;
+7. run platform build, unit, integration, and controlled-device tests.
+
+## Release generation
+
+A production pipeline must derive notices and an SBOM from `app/pubspec.lock`, Gradle dependency locks/reports, Flutter SDK notices, and any native package manifests. The generated files must be compared with this reviewed direct-dependency inventory and attached to the signed release.

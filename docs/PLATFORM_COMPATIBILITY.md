@@ -9,7 +9,7 @@ This matrix separates source, build, test, and device evidence. `BUILD VERIFIED`
 | Flutter UI/profile storage | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` |
 | Native VPN transport | RAS for selected protocols: `IMPLEMENTED`, `BUILD VERIFIED` | `NOT IMPLEMENTED` | platform IKEv2: `IMPLEMENTED`, `BUILD VERIFIED` |
 | Full tunnel | L2TP/IKEv2/SSTP: `IMPLEMENTED`, `BUILD VERIFIED` | `NOT IMPLEMENTED` | IKEv2: `IMPLEMENTED`, `BUILD VERIFIED` |
-| Profile/lifecycle coordination | RAS strategy, credentials, reconnect, cleanup, restart recovery: `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` | `NOT IMPLEMENTED` | platform IKEv2 lifecycle: `IMPLEMENTED`, `BUILD VERIFIED` |
+| Profile/lifecycle coordination | RAS strategy, credentials, reconnect, cleanup, restart recovery: `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` | policy rejection: `TEST VERIFIED`; transport: `NOT IMPLEMENTED` | platform IKEv2 lifecycle: `IMPLEMENTED`, `BUILD VERIFIED`; capability policy: `TEST VERIFIED` |
 | Per-app routing | `NOT IMPLEMENTED`; WFP redirect/callout required | `NOT IMPLEMENTED` | `NOT IMPLEMENTED`; `PlatformVpnProfile` cannot enforce app lists |
 | Domain routing | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` |
 | IP/CIDR policy routing | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` |
@@ -44,4 +44,4 @@ No current native backend advertises domain routing. A future implementation mus
 
 ## Build versus runtime
 
-A successful Flutter analysis does not prove Kotlin or C++ compiles. A successful APK/EXE build does not prove authentication, routes, DNS, or leak protection. Injected lifecycle tests verify deterministic RAS control-flow and cleanup decisions but do not call a real VPN endpoint. Device results are reported separately in `TEST_REPORT.md`.
+A successful Flutter analysis does not prove Kotlin or C++ compiles. A successful APK/EXE build does not prove authentication, routes, DNS, or leak protection. Injected RAS lifecycle tests and Android JVM policy tests verify deterministic host logic but do not call a real VPN endpoint. Device results are reported separately in `docs/TEST_REPORT.md`.

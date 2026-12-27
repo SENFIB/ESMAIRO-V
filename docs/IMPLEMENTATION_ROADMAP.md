@@ -9,13 +9,13 @@ A phase advances only when its acceptance evidence exists. Source presence alone
 | 3 | Establish real Windows VPN | transport: `IMPLEMENTED`, `BUILD VERIFIED`; lifecycle coordinator: `TEST VERIFIED`; device validation: `BLOCKED` | controlled IKEv2, SSTP, and L2TP connects; server-observed client; route/DNS evidence; clean disconnect |
 | 4 | Windows application routing | `NOT IMPLEMENTED` | signed WFP callout/redirect design and packet-capture tests by executable identity |
 | 5 | Windows domain/IP routing | `NOT IMPLEMENTED` | IPv4/IPv6 policy tests and conservative domain-classifier tests |
-| 6 | Android VPN transport | `IMPLEMENTED`, `BUILD VERIFIED` for API 30+ IKEv2; `NOT IMPLEMENTED` for API 26–29 | API 30/34 physical-device tests; Android 8–10 backend decision |
+| 6 | Android VPN transport | `IMPLEMENTED`, `BUILD VERIFIED` for API 30+ IKEv2; capability policy `TEST VERIFIED`; `NOT IMPLEMENTED` for API 26–29 | API 30/current physical-device tests; Android 8–10 maintained transport |
 | 7 | Android application routing | `NOT IMPLEMENTED` | real `VpnService` transport plus allowed/disallowed package tests |
 | 8 | Android domain/IP routing | `NOT IMPLEMENTED` | packet-forwarder policy tests on IPv4/IPv6 and encrypted-DNS limitations |
 | 9 | VPN Gate shared profiles | `IMPLEMENTED`, `TEST VERIFIED`; compatible transport connection `BLOCKED` | real compatible server connects without automating volunteer endpoints in public CI |
 | 10 | DNS protection and kill switch | `NOT IMPLEMENTED` | leak suite, crash/forced-loss/reboot tests, cleanup proof |
-| 11 | Complete Flutter UI/localization scope | `NOT IMPLEMENTED` | all sections functional, complete Persian/English copy, accessibility/golden tests |
-| 12 | Integration and release | `NOT IMPLEMENTED` | signed APK, Windows installer, SBOM/licenses, full device matrix |
+| 11 | Complete Flutter UI/localization scope | Persian RTL default and primary feature copy `IMPLEMENTED`; accessibility/device review `BLOCKED` | complete error-copy review, accessibility/golden/device tests |
+| 12 | Integration and release | unsigned packaging harness and direct license inventory `IMPLEMENTED`; production release `BLOCKED` | signed APK/AAB, signed Windows installer, generated SBOM, full device matrix |
 
 ## Immediate work queue
 
@@ -45,7 +45,7 @@ A phase advances only when its acceptance evidence exists. Source presence alone
 
 ### Product/release gate
 
-1. Complete Persian translations (feature bodies and errors remain partially English) and add localization tests.
+1. Complete Persian error-copy/accessibility review and add localization/golden/device tests; primary feature flows are localized.
 2. Add profile-scoped DNS/routing/kill-switch settings and migration.
 3. Add VPN Gate profile rename/edit UI and fresh latency probes that are clearly distinguished from published ping.
 4. Add Windows application discovery/icons after WFP support exists.
