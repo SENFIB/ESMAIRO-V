@@ -49,6 +49,19 @@ jobs:
           cp "$apk" ../release/android/ESMAIRO-V-android-unsigned.apk
           sha256sum ../release/android/ESMAIRO-V-android-unsigned.apk \
             > ../release/android/SHA256SUMS.txt
+      - name: Generate release CycloneDX SBOM
+        working-directory: app
+        run: |
+          set -euo pipefail
+          ./android/gradlew -p android :app:dependencies \
+            --configuration releaseRuntimeClasspath --no-daemon 2>&1 | \
+            tee ../reports/android-release-dependencies.txt
+          python3 ../scripts/generate_sbom.py \
+            --pub-lock pubspec.lock \
+            --gradle-report ../reports/android-release-dependencies.txt \
+            --output ../release/sbom/ESMAIRO-V.cdx.json
+          sha256sum ../release/sbom/ESMAIRO-V.cdx.json \
+            > ../release/sbom/SHA256SUMS.txt
       - name: Surface Android release diagnostics
         if: failure()
         run: |
@@ -76,6 +89,11 @@ jobs:
           name: android-release-candidate-report
           path: reports/android-release-*.txt
           if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ESMAIRO-V-sbom
+          path: release/sbom/
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ESMAIRO-V-android-unsigned

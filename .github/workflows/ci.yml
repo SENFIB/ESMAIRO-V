@@ -26,6 +26,9 @@ jobs:
           mkdir -p reports
           python3 scripts/verify_repository.py | tee reports/repository-contracts.txt
           python3 scripts/splittunnel_engine.py | tee reports/split-routing-reference.txt
+          python3 scripts/generate_sbom.py \
+            --pub-lock app/pubspec.lock \
+            --output reports/esmairo-v-pub-dependencies.cdx.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
