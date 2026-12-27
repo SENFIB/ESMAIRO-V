@@ -154,9 +154,9 @@ class FakeRouteApi final : public esmairo::RouteApi {
   }
 
   DWORD TunnelInterface(HRASCONN connection,
-                        NET_LUID* interface_luid) override {
+                        uint64_t* interface_luid) override {
     tunnel_connection = connection;
-    interface_luid->Value = 77;
+    *interface_luid = 77;
     ++tunnel_calls;
     return ERROR_SUCCESS;
   }
@@ -164,13 +164,13 @@ class FakeRouteApi final : public esmairo::RouteApi {
   DWORD AddRoute(const esmairo::ResolvedPrefix&,
                  const esmairo::RoutePath& path,
                  esmairo::OwnedRoute* route) override {
-    installed_luids.push_back(path.interface_luid.Value);
-    route->row.InterfaceIndex = ++route_token;
+    installed_luids.push_back(path.interface_luid);
+    route->metric = ++route_token;
     return add_result;
   }
 
   DWORD DeleteRoute(const esmairo::OwnedRoute& route) override {
-    deleted_tokens.push_back(route.row.InterfaceIndex);
+    deleted_tokens.push_back(route.metric);
     return delete_result;
   }
 
@@ -178,9 +178,9 @@ class FakeRouteApi final : public esmairo::RouteApi {
   DWORD delete_result = ERROR_SUCCESS;
   int tunnel_calls = 0;
   HRASCONN tunnel_connection = nullptr;
-  NET_IFINDEX route_token = 0;
-  std::vector<ULONG64> installed_luids;
-  std::vector<NET_IFINDEX> deleted_tokens;
+  uint32_t route_token = 0;
+  std::vector<uint64_t> installed_luids;
+  std::vector<uint32_t> deleted_tokens;
 };
 
 int failures = 0;

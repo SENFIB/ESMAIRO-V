@@ -2,11 +2,9 @@
 
 #include <winsock2.h>
 #include <windows.h>
-#include <winternl.h>
-#include <ws2ipdef.h>
-#include <netioapi.h>
 #include <ras.h>
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -24,19 +22,29 @@ struct NativeRouteRule {
   int priority = 100;
 };
 
+struct IpAddress {
+  ADDRESS_FAMILY family = AF_UNSPEC;
+  std::array<unsigned char, 16> bytes{};
+
+  bool operator==(const IpAddress& other) const;
+};
+
 struct ResolvedPrefix {
-  IP_ADDRESS_PREFIX destination{};
+  IpAddress address;
+  uint8_t prefix_length = 0;
 
   bool operator==(const ResolvedPrefix& other) const;
 };
 
 struct RoutePath {
-  NET_LUID interface_luid{};
-  SOCKADDR_INET next_hop{};
+  uint64_t interface_luid = 0;
+  IpAddress next_hop;
 };
 
 struct OwnedRoute {
-  MIB_IPFORWARD_ROW2 row{};
+  ResolvedPrefix destination;
+  RoutePath path;
+  uint32_t metric = 0;
 };
 
 // Narrow IP Helper/DNS seam. Production uses GetBestRoute2,
@@ -50,7 +58,8 @@ class RouteApi {
                               std::vector<ResolvedPrefix>* prefixes) = 0;
   virtual DWORD BestDirectPath(const ResolvedPrefix& destination,
                                RoutePath* path) = 0;
-  virtual DWORD TunnelInterface(HRASCONN connection, NET_LUID* interface_luid) = 0;
+  virtual DWORD TunnelInterface(HRASCONN connection,
+                                uint64_t* interface_luid) = 0;
   virtual DWORD AddRoute(const ResolvedPrefix& destination,
                          const RoutePath& path, OwnedRoute* route) = 0;
   virtual DWORD DeleteRoute(const OwnedRoute& route) = 0;

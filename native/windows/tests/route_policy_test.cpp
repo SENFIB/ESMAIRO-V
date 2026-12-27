@@ -14,13 +14,13 @@ esmairo::ResolvedPrefix Prefix(const wchar_t* address,
                                unsigned char prefix_length) {
   esmairo::ResolvedPrefix prefix;
   if (InetPtonW(AF_INET, address,
-                &prefix.destination.Prefix.Ipv4.sin_addr) == 1) {
-    prefix.destination.Prefix.Ipv4.sin_family = AF_INET;
+                prefix.address.bytes.data()) == 1) {
+    prefix.address.family = AF_INET;
   } else {
-    InetPtonW(AF_INET6, address, &prefix.destination.Prefix.Ipv6.sin6_addr);
-    prefix.destination.Prefix.Ipv6.sin6_family = AF_INET6;
+    InetPtonW(AF_INET6, address, prefix.address.bytes.data());
+    prefix.address.family = AF_INET6;
   }
-  prefix.destination.PrefixLength = prefix_length;
+  prefix.prefix_length = prefix_length;
   return prefix;
 }
 
@@ -39,18 +39,18 @@ class FakeRouteApi final : public esmairo::RouteApi {
                        esmairo::RoutePath* path) override {
     direct_destinations.push_back(destination);
     if (best_path_result != ERROR_SUCCESS) return best_path_result;
-    path->interface_luid.Value =
-        destination.destination.Prefix.si_family == AF_INET ? 10 : 20;
-    path->next_hop.si_family = destination.destination.Prefix.si_family;
+    path->interface_luid =
+        destination.address.family == AF_INET ? 10 : 20;
+    path->next_hop.family = destination.address.family;
     return ERROR_SUCCESS;
   }
 
   DWORD TunnelInterface(HRASCONN connection,
-                        NET_LUID* interface_luid) override {
+                        uint64_t* interface_luid) override {
     ++tunnel_interface_calls;
     tunnel_connection = connection;
     if (tunnel_result != ERROR_SUCCESS) return tunnel_result;
-    interface_luid->Value = 99;
+    *interface_luid = 99;
     return ERROR_SUCCESS;
   }
 
@@ -65,13 +65,13 @@ class FakeRouteApi final : public esmairo::RouteApi {
       add_results.pop_front();
     }
     if (result == ERROR_SUCCESS) {
-      route->row.InterfaceIndex = ++next_token;
+      route->metric = ++next_token;
     }
     return result;
   }
 
   DWORD DeleteRoute(const esmairo::OwnedRoute& route) override {
-    deleted_tokens.push_back(route.row.InterfaceIndex);
+    deleted_tokens.push_back(route.metric);
     if (!delete_results.empty()) {
       const DWORD result = delete_results.front();
       delete_results.pop_front();
@@ -90,10 +90,10 @@ class FakeRouteApi final : public esmairo::RouteApi {
   std::vector<esmairo::ResolvedPrefix> direct_destinations;
   std::vector<esmairo::ResolvedPrefix> added_destinations;
   std::vector<esmairo::RoutePath> added_paths;
-  std::vector<NET_IFINDEX> deleted_tokens;
+  std::vector<uint32_t> deleted_tokens;
   int tunnel_interface_calls = 0;
   HRASCONN tunnel_connection = nullptr;
-  NET_IFINDEX next_token = 0;
+  uint32_t next_token = 0;
 };
 
 int failures = 0;
@@ -170,7 +170,7 @@ void TestVpnIpv4Ipv6AndRangeLifecycle() {
   Check(api.added_paths.size() == 4,
         "every prepared VPN prefix is installed");
   for (const auto& path : api.added_paths) {
-    Check(path.interface_luid.Value == 99,
+    Check(path.interface_luid == 99,
           "VPN routes use the resolved RAS interface");
   }
   Check(Cleanup(&policy), "VPN routes clean up");
@@ -195,8 +195,8 @@ void TestDomainDirectPathSnapshotAndCleanupRetry() {
   Check(Apply(&policy), "direct domain routes apply");
   Check(api.tunnel_interface_calls == 0,
         "direct-only policy does not query the tunnel interface");
-  Check(api.added_paths[0].interface_luid.Value == 10 &&
-            api.added_paths[1].interface_luid.Value == 20,
+  Check(api.added_paths[0].interface_luid == 10 &&
+            api.added_paths[1].interface_luid == 20,
         "domain addresses retain family-specific direct interfaces");
 
   api.delete_results.push_back(ERROR_ACCESS_DENIED);

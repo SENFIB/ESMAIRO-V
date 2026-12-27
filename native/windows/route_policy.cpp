@@ -1,5 +1,6 @@
 #include "route_policy.h"
 
+#include <winternl.h>
 #include <iphlpapi.h>
 #include <raserror.h>
 #include <ws2tcpip.h>
@@ -20,103 +21,83 @@ size_t AddressLength(ADDRESS_FAMILY family) {
   return family == AF_INET ? 4u : family == AF_INET6 ? 16u : 0u;
 }
 
-const unsigned char* AddressBytes(const SOCKADDR_INET& address) {
-  if (address.si_family == AF_INET) {
-    return reinterpret_cast<const unsigned char*>(&address.Ipv4.sin_addr);
-  }
-  if (address.si_family == AF_INET6) {
-    return reinterpret_cast<const unsigned char*>(&address.Ipv6.sin6_addr);
-  }
-  return nullptr;
-}
-
-unsigned char* AddressBytes(SOCKADDR_INET* address) {
-  if (address->si_family == AF_INET) {
-    return reinterpret_cast<unsigned char*>(&address->Ipv4.sin_addr);
-  }
-  if (address->si_family == AF_INET6) {
-    return reinterpret_cast<unsigned char*>(&address->Ipv6.sin6_addr);
-  }
-  return nullptr;
-}
-
 std::wstring Trim(const std::wstring& value) {
-  const auto first = std::find_if_not(value.begin(), value.end(), iswspace);
-  const auto last = std::find_if_not(value.rbegin(), value.rend(), iswspace)
-                        .base();
+  const auto whitespace = [](wchar_t character) {
+    return iswspace(character) != 0;
+  };
+  const auto first =
+      std::find_if_not(value.begin(), value.end(), whitespace);
+  const auto last =
+      std::find_if_not(value.rbegin(), value.rend(), whitespace).base();
   return first < last ? std::wstring(first, last) : std::wstring();
 }
 
-bool ParseAddress(const std::wstring& value, SOCKADDR_INET* address) {
+bool ParseAddress(const std::wstring& value, IpAddress* address) {
   *address = {};
-  address->Ipv4.sin_family = AF_INET;
-  if (InetPtonW(AF_INET, value.c_str(), &address->Ipv4.sin_addr) == 1) {
+  if (InetPtonW(AF_INET, value.c_str(), address->bytes.data()) == 1) {
+    address->family = AF_INET;
     return true;
   }
   *address = {};
-  address->Ipv6.sin6_family = AF_INET6;
-  if (InetPtonW(AF_INET6, value.c_str(), &address->Ipv6.sin6_addr) == 1) {
+  if (InetPtonW(AF_INET6, value.c_str(), address->bytes.data()) == 1) {
+    address->family = AF_INET6;
     return true;
   }
   *address = {};
   return false;
 }
 
-int CompareAddress(const SOCKADDR_INET& left, const SOCKADDR_INET& right) {
-  if (left.si_family != right.si_family) {
-    return left.si_family < right.si_family ? -1 : 1;
+int CompareAddress(const IpAddress& left, const IpAddress& right) {
+  if (left.family != right.family) {
+    return left.family < right.family ? -1 : 1;
   }
-  const size_t length = AddressLength(left.si_family);
-  return std::memcmp(AddressBytes(left), AddressBytes(right), length);
+  return std::memcmp(left.bytes.data(), right.bytes.data(),
+                     AddressLength(left.family));
 }
 
 void Normalize(ResolvedPrefix* prefix) {
-  unsigned char* bytes = AddressBytes(&prefix->destination.Prefix);
-  const size_t length = AddressLength(prefix->destination.Prefix.si_family);
-  const size_t bits = length * 8;
-  for (size_t bit = prefix->destination.PrefixLength; bit < bits; ++bit) {
-    bytes[bit / 8] &= static_cast<unsigned char>(
+  const size_t bits = AddressLength(prefix->address.family) * 8;
+  for (size_t bit = prefix->prefix_length; bit < bits; ++bit) {
+    prefix->address.bytes[bit / 8] &= static_cast<unsigned char>(
         ~(1u << static_cast<unsigned int>(7u - (bit % 8u))));
   }
 }
 
 bool PrefixContains(const ResolvedPrefix& outer,
                     const ResolvedPrefix& inner) {
-  if (outer.destination.Prefix.si_family !=
-          inner.destination.Prefix.si_family ||
-      outer.destination.PrefixLength > inner.destination.PrefixLength) {
+  if (outer.address.family != inner.address.family ||
+      outer.prefix_length > inner.prefix_length) {
     return false;
   }
-  const unsigned char* left = AddressBytes(outer.destination.Prefix);
-  const unsigned char* right = AddressBytes(inner.destination.Prefix);
-  const size_t full_bytes = outer.destination.PrefixLength / 8;
-  const size_t remainder = outer.destination.PrefixLength % 8;
-  if (full_bytes != 0 && std::memcmp(left, right, full_bytes) != 0) {
+  const size_t full_bytes = outer.prefix_length / 8;
+  const size_t remainder = outer.prefix_length % 8;
+  if (full_bytes != 0 &&
+      std::memcmp(outer.address.bytes.data(), inner.address.bytes.data(),
+                  full_bytes) != 0) {
     return false;
   }
   if (remainder == 0) return true;
   const unsigned char mask =
       static_cast<unsigned char>(0xffu << (8u - remainder));
-  return (left[full_bytes] & mask) == (right[full_bytes] & mask);
+  return (outer.address.bytes[full_bytes] & mask) ==
+         (inner.address.bytes[full_bytes] & mask);
 }
 
-SOCKADDR_INET BlockEnd(const SOCKADDR_INET& start, unsigned char prefix) {
-  SOCKADDR_INET result = start;
-  unsigned char* bytes = AddressBytes(&result);
-  const size_t bits = AddressLength(result.si_family) * 8;
+IpAddress BlockEnd(const IpAddress& start, unsigned char prefix) {
+  IpAddress result = start;
+  const size_t bits = AddressLength(result.family) * 8;
   for (size_t bit = prefix; bit < bits; ++bit) {
-    bytes[bit / 8] |= static_cast<unsigned char>(
+    result.bytes[bit / 8] |= static_cast<unsigned char>(
         1u << static_cast<unsigned int>(7u - (bit % 8u)));
   }
   return result;
 }
 
-size_t TrailingZeroBits(const SOCKADDR_INET& address) {
-  const unsigned char* bytes = AddressBytes(address);
-  const size_t length = AddressLength(address.si_family);
+size_t TrailingZeroBits(const IpAddress& address) {
+  const size_t length = AddressLength(address.family);
   size_t result = 0;
   for (size_t index = length; index > 0; --index) {
-    unsigned char value = bytes[index - 1];
+    unsigned char value = address.bytes[index - 1];
     if (value == 0) {
       result += 8;
       continue;
@@ -130,37 +111,35 @@ size_t TrailingZeroBits(const SOCKADDR_INET& address) {
   return result;
 }
 
-bool IncrementAddress(const SOCKADDR_INET& value, SOCKADDR_INET* result) {
+bool IncrementAddress(const IpAddress& value, IpAddress* result) {
   *result = value;
-  unsigned char* bytes = AddressBytes(result);
-  const size_t length = AddressLength(result->si_family);
+  const size_t length = AddressLength(result->family);
   for (size_t index = length; index > 0; --index) {
-    ++bytes[index - 1];
-    if (bytes[index - 1] != 0) return true;
+    ++result->bytes[index - 1];
+    if (result->bytes[index - 1] != 0) return true;
   }
   return false;
 }
 
-bool ExpandRange(const SOCKADDR_INET& start, const SOCKADDR_INET& end,
+bool ExpandRange(const IpAddress& start, const IpAddress& end,
                  std::vector<ResolvedPrefix>* prefixes) {
-  if (start.si_family != end.si_family || CompareAddress(start, end) > 0) {
+  if (start.family != end.family || CompareAddress(start, end) > 0) {
     return false;
   }
-  const size_t bits = AddressLength(start.si_family) * 8;
-  SOCKADDR_INET current = start;
+  const size_t bits = AddressLength(start.family) * 8;
+  IpAddress current = start;
   while (CompareAddress(current, end) <= 0) {
     size_t prefix_length = bits - TrailingZeroBits(current);
-    SOCKADDR_INET block_end = BlockEnd(
-        current, static_cast<unsigned char>(prefix_length));
+    IpAddress block_end =
+        BlockEnd(current, static_cast<unsigned char>(prefix_length));
     while (CompareAddress(block_end, end) > 0 && prefix_length < bits) {
       ++prefix_length;
       block_end =
           BlockEnd(current, static_cast<unsigned char>(prefix_length));
     }
     ResolvedPrefix prefix;
-    prefix.destination.Prefix = current;
-    prefix.destination.PrefixLength =
-        static_cast<unsigned char>(prefix_length);
+    prefix.address = current;
+    prefix.prefix_length = static_cast<uint8_t>(prefix_length);
     Normalize(&prefix);
     prefixes->push_back(prefix);
     if (prefixes->size() > kMaximumResolvedPrefixes ||
@@ -180,8 +159,8 @@ bool ParseIpTarget(const std::wstring& raw,
   }
   const size_t dash = value.find(L'-');
   if (dash != std::wstring::npos) {
-    SOCKADDR_INET start{};
-    SOCKADDR_INET end{};
+    IpAddress start;
+    IpAddress end;
     if (!ParseAddress(Trim(value.substr(0, dash)), &start) ||
         !ParseAddress(Trim(value.substr(dash + 1)), &end)) {
       return false;
@@ -191,15 +170,18 @@ bool ParseIpTarget(const std::wstring& raw,
 
   const size_t slash = value.find(L'/');
   const std::wstring address_text = value.substr(0, slash);
-  SOCKADDR_INET address{};
+  IpAddress address;
   if (!ParseAddress(address_text, &address)) return false;
-  const size_t maximum = AddressLength(address.si_family) * 8;
+  const size_t maximum = AddressLength(address.family) * 8;
   size_t prefix_length = maximum;
   if (slash != std::wstring::npos) {
     if (value.find(L'/', slash + 1) != std::wstring::npos) return false;
     const std::wstring prefix_text = value.substr(slash + 1);
+    const auto digit = [](wchar_t character) {
+      return iswdigit(character) != 0;
+    };
     if (prefix_text.empty() ||
-        !std::all_of(prefix_text.begin(), prefix_text.end(), iswdigit)) {
+        !std::all_of(prefix_text.begin(), prefix_text.end(), digit)) {
       return false;
     }
     try {
@@ -210,12 +192,40 @@ bool ParseIpTarget(const std::wstring& raw,
     if (prefix_length > maximum) return false;
   }
   ResolvedPrefix prefix;
-  prefix.destination.Prefix = address;
-  prefix.destination.PrefixLength =
-      static_cast<unsigned char>(prefix_length);
+  prefix.address = address;
+  prefix.prefix_length = static_cast<uint8_t>(prefix_length);
   Normalize(&prefix);
   prefixes->push_back(prefix);
   return true;
+}
+
+SOCKADDR_INET NativeAddress(const IpAddress& address) {
+  SOCKADDR_INET native{};
+  native.si_family = address.family;
+  if (address.family == AF_INET) {
+    std::memcpy(&native.Ipv4.sin_addr, address.bytes.data(), 4);
+  } else if (address.family == AF_INET6) {
+    std::memcpy(&native.Ipv6.sin6_addr, address.bytes.data(), 16);
+  }
+  return native;
+}
+
+IpAddress PortableAddress(const SOCKADDR_INET& native) {
+  IpAddress address;
+  address.family = native.si_family;
+  if (native.si_family == AF_INET) {
+    std::memcpy(address.bytes.data(), &native.Ipv4.sin_addr, 4);
+  } else if (native.si_family == AF_INET6) {
+    std::memcpy(address.bytes.data(), &native.Ipv6.sin6_addr, 16);
+  }
+  return address;
+}
+
+IP_ADDRESS_PREFIX NativePrefix(const ResolvedPrefix& prefix) {
+  IP_ADDRESS_PREFIX native{};
+  native.Prefix = NativeAddress(prefix.address);
+  native.PrefixLength = prefix.prefix_length;
+  return native;
 }
 
 class WindowsRouteApi final : public RouteApi {
@@ -233,16 +243,17 @@ class WindowsRouteApi final : public RouteApi {
          item = item->ai_next) {
       ResolvedPrefix prefix;
       if (item->ai_family == AF_INET &&
-          item->ai_addrlen >= static_cast<int>(sizeof(SOCKADDR_IN))) {
-        prefix.destination.Prefix.Ipv4 =
-            *reinterpret_cast<const SOCKADDR_IN*>(item->ai_addr);
-        prefix.destination.PrefixLength = 32;
+          item->ai_addrlen >= sizeof(SOCKADDR_IN)) {
+        SOCKADDR_INET native{};
+        native.Ipv4 = *reinterpret_cast<const SOCKADDR_IN*>(item->ai_addr);
+        prefix.address = PortableAddress(native);
+        prefix.prefix_length = 32;
       } else if (item->ai_family == AF_INET6 &&
-                 item->ai_addrlen >=
-                     static_cast<int>(sizeof(SOCKADDR_IN6))) {
-        prefix.destination.Prefix.Ipv6 =
-            *reinterpret_cast<const SOCKADDR_IN6*>(item->ai_addr);
-        prefix.destination.PrefixLength = 128;
+                 item->ai_addrlen >= sizeof(SOCKADDR_IN6)) {
+        SOCKADDR_INET native{};
+        native.Ipv6 = *reinterpret_cast<const SOCKADDR_IN6*>(item->ai_addr);
+        prefix.address = PortableAddress(native);
+        prefix.prefix_length = 128;
       } else {
         continue;
       }
@@ -262,16 +273,17 @@ class WindowsRouteApi final : public RouteApi {
                        RoutePath* path) override {
     MIB_IPFORWARD_ROW2 row{};
     SOCKADDR_INET source{};
+    const SOCKADDR_INET native_destination = NativeAddress(destination.address);
     const DWORD result = GetBestRoute2(
-        nullptr, 0, nullptr, &destination.destination.Prefix, 0, &row, &source);
+        nullptr, 0, nullptr, &native_destination, 0, &row, &source);
     if (result != NO_ERROR) return result;
-    path->interface_luid = row.InterfaceLuid;
-    path->next_hop = row.NextHop;
+    path->interface_luid = row.InterfaceLuid.Value;
+    path->next_hop = PortableAddress(row.NextHop);
     return ERROR_SUCCESS;
   }
 
   DWORD TunnelInterface(HRASCONN connection,
-                        NET_LUID* interface_luid) override {
+                        uint64_t* interface_luid) override {
     RASPPPIPW projection{};
     projection.dwSize = sizeof(projection);
     DWORD size = sizeof(projection);
@@ -290,7 +302,7 @@ class WindowsRouteApi final : public RouteApi {
       const auto& row = table->Table[index];
       if (row.Address.si_family == AF_INET &&
           row.Address.Ipv4.sin_addr.S_un.S_addr == projected.S_un.S_addr) {
-        *interface_luid = row.InterfaceLuid;
+        *interface_luid = row.InterfaceLuid.Value;
         match = ERROR_SUCCESS;
         break;
       }
@@ -301,18 +313,32 @@ class WindowsRouteApi final : public RouteApi {
 
   DWORD AddRoute(const ResolvedPrefix& destination, const RoutePath& path,
                  OwnedRoute* route) override {
-    InitializeIpForwardEntry(&route->row);
-    route->row.InterfaceLuid = path.interface_luid;
-    route->row.DestinationPrefix = destination.destination;
-    route->row.NextHop = path.next_hop;
-    route->row.Metric = kOwnedRouteMetric;
-    route->row.Protocol = MIB_IPPROTO_NETMGMT;
-    route->row.Origin = NlroManual;
-    return CreateIpForwardEntry2(&route->row);
+    MIB_IPFORWARD_ROW2 row{};
+    InitializeIpForwardEntry(&row);
+    row.InterfaceLuid.Value = path.interface_luid;
+    row.DestinationPrefix = NativePrefix(destination);
+    row.NextHop = NativeAddress(path.next_hop);
+    row.Metric = kOwnedRouteMetric;
+    row.Protocol = MIB_IPPROTO_NETMGMT;
+    row.Origin = NlroManual;
+    const DWORD result = CreateIpForwardEntry2(&row);
+    if (result == ERROR_SUCCESS) {
+      route->destination = destination;
+      route->path = path;
+      route->metric = kOwnedRouteMetric;
+    }
+    return result;
   }
 
   DWORD DeleteRoute(const OwnedRoute& route) override {
-    MIB_IPFORWARD_ROW2 row = route.row;
+    MIB_IPFORWARD_ROW2 row{};
+    InitializeIpForwardEntry(&row);
+    row.InterfaceLuid.Value = route.path.interface_luid;
+    row.DestinationPrefix = NativePrefix(route.destination);
+    row.NextHop = NativeAddress(route.path.next_hop);
+    row.Metric = route.metric;
+    row.Protocol = MIB_IPPROTO_NETMGMT;
+    row.Origin = NlroManual;
     return DeleteIpForwardEntry2(&row);
   }
 };
@@ -324,15 +350,14 @@ RouteApi* SystemRouteApi() {
 
 }  // namespace
 
+bool IpAddress::operator==(const IpAddress& other) const {
+  const size_t length = AddressLength(family);
+  return family == other.family && length != 0 &&
+         std::memcmp(bytes.data(), other.bytes.data(), length) == 0;
+}
+
 bool ResolvedPrefix::operator==(const ResolvedPrefix& other) const {
-  if (destination.Prefix.si_family != other.destination.Prefix.si_family ||
-      destination.PrefixLength != other.destination.PrefixLength) {
-    return false;
-  }
-  const size_t length = AddressLength(destination.Prefix.si_family);
-  return length != 0 &&
-         std::memcmp(AddressBytes(destination.Prefix),
-                     AddressBytes(other.destination.Prefix), length) == 0;
+  return prefix_length == other.prefix_length && address == other.address;
 }
 
 RoutePolicy::RoutePolicy() : RoutePolicy(SystemRouteApi()) {}
@@ -451,7 +476,7 @@ bool RoutePolicy::Apply(HRASCONN connection, std::wstring* error,
       prepared_.begin(), prepared_.end(), [](const PreparedRoute& route) {
         return route.choice == RouteChoice::kVpn;
       });
-  NET_LUID tunnel_luid{};
+  uint64_t tunnel_luid = 0;
   if (needs_tunnel) {
     const DWORD result = api_->TunnelInterface(connection, &tunnel_luid);
     if (result != ERROR_SUCCESS) {
@@ -467,8 +492,7 @@ bool RoutePolicy::Apply(HRASCONN connection, std::wstring* error,
     if (prepared.choice == RouteChoice::kVpn) {
       path = {};
       path.interface_luid = tunnel_luid;
-      path.next_hop.si_family =
-          prepared.destination.destination.Prefix.si_family;
+      path.next_hop.family = prepared.destination.address.family;
     }
     OwnedRoute route;
     const DWORD result = api_->AddRoute(prepared.destination, path, &route);
