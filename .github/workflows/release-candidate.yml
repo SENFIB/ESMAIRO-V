@@ -23,20 +23,59 @@ jobs:
           channel: stable
           cache: true
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      - name: Analyze, test, and build unsigned release APK
+      - name: Analyze and test release sources
         working-directory: app
         run: |
           set -euo pipefail
+          mkdir -p ../reports
           flutter pub get --enforce-lockfile
-          flutter analyze
-          flutter test --reporter expanded
-          flutter build apk --release
-          ./android/gradlew -p android testReleaseUnitTest --no-daemon
+          flutter analyze 2>&1 | tee ../reports/android-release-analyze.txt
+          flutter test --reporter expanded 2>&1 | tee ../reports/android-release-flutter-tests.txt
+          ./android/gradlew -p android testReleaseUnitTest --no-daemon 2>&1 | \
+            tee ../reports/android-release-jvm-tests.txt
+      - name: Build and package unsigned release APK
+        working-directory: app
+        run: |
+          set -euo pipefail
+          flutter build apk --release 2>&1 | tee ../reports/android-release-build.txt
+          apk="$(find build/app/outputs/flutter-apk -maxdepth 1 -type f \
+            -name 'app-release*.apk' -print -quit)"
+          if [ -z "$apk" ]; then
+            echo "No unsigned release APK was produced." | \
+              tee -a ../reports/android-release-build.txt
+            exit 1
+          fi
           mkdir -p ../release/android
-          cp build/app/outputs/flutter-apk/app-release.apk \
-            ../release/android/ESMAIRO-V-android-unsigned.apk
+          cp "$apk" ../release/android/ESMAIRO-V-android-unsigned.apk
           sha256sum ../release/android/ESMAIRO-V-android-unsigned.apk \
             > ../release/android/SHA256SUMS.txt
+      - name: Surface Android release diagnostics
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          reports = sorted(Path('reports').glob('android-release-*.txt'))
+          lines = [line for report in reports
+                   for line in report.read_text(errors='replace').splitlines()]
+          indices = [index for index, line in enumerate(lines) if any(
+              token in line.lower()
+              for token in ('error', 'fatal', 'failed', 'exception', 'missing', 'r8')
+          )]
+          selected = sorted({
+              offset
+              for index in indices[-15:]
+              for offset in range(max(0, index - 2), min(len(lines), index + 8))
+          })
+          diagnostic = [lines[index] for index in selected][-80:] or lines[-80:]
+          message = '\n'.join(diagnostic).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          print(f'::error title=Android release candidate failed::{message}')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: android-release-candidate-report
+          path: reports/android-release-*.txt
+          if-no-files-found: warn
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ESMAIRO-V-android-unsigned
