@@ -24,13 +24,14 @@ Protected assets include passwords, PSKs, WireGuard private keys, profile identi
 - Only secrets compatible with the selected protocol/authentication method are retained or sent to native code.
 - Protocol/authentication changes delete incompatible secret entries.
 - Windows password/PSK working buffers are zeroed after use.
+- Android WireGuard retains the parsed native `Config` only while a tunnel may reconnect; successful stop releases the reference, and configuration/private keys are never logged or persisted by the engine.
 - Diagnostic messages redact common credential assignments, authorization headers, and private-key blocks before persistence; legacy persisted logs are sanitized during load.
 
 ### Capability and lifecycle integrity
 
 - Unsupported protocol, routing, DNS, and kill-switch requests fail closed.
 - Effective direct split-routing exceptions cannot be silently ignored in full-tunnel mode.
-- Only an OS-confirmed RAS state or Android `TRANSPORT_VPN` network can produce `connected`.
+- Only an OS-confirmed RAS state, Android platform `TRANSPORT_VPN` network, or current-attempt WireGuard peer handshake can produce `connected`.
 - PPTP is disabled because its security is obsolete.
 - Android does not request `QUERY_ALL_PACKAGES` and disables application-data backup so secure-storage material is not copied through the app backup channel.
 - Windows recovery only enumerates/deletes ESMAIRO V-owned `ESMAIRO-V-` RAS resources.

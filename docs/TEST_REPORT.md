@@ -1,7 +1,7 @@
 # ESMAIRO V Test and Validation Report
 
 **Updated:** 2026-12-27  
-**Latest fully successful evidence run at time of this report:** [GitHub Actions 52103186010](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52103186010), commit `02e0296`.
+**Latest fully successful evidence run at time of this report:** [GitHub Actions 52104265334](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52104265334), commit `ef82964`.
 
 **Evidence vocabulary:** `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED`, `DEVICE VERIFIED`, `NOT IMPLEMENTED`, `BLOCKED`.
 
@@ -15,15 +15,15 @@ Hosted GitHub Actions provides pinned Flutter 3.24.5 workers, Android tooling, a
 
 | Scope | Evidence state | Run/job |
 |---|---|---|
-| Repository contracts and Python routing reference | `TEST VERIFIED` | run `52103186010`, job `161108699205` |
-| Flutter static analysis and shared unit tests | `TEST VERIFIED` | run `52103186010`, job `161108699573` |
-| Android debug APK/Kotlin/WireGuard compilation | `BUILD VERIFIED` | run `52103186010`, job `161108699586` |
-| Android pure JVM capability/policy suite | `TEST VERIFIED` | run `52103186010`, job `161108699586` |
-| Windows Flutter/C++/RAS/route-policy build | `BUILD VERIFIED` | run `52103186010`, job `161108699633` |
-| Windows injected RAS lifecycle and route-policy suites | `TEST VERIFIED` | run `52103186010`, job `161108699633` |
-| Android minified unsigned release APK packaging | `BUILD VERIFIED` | run `52103186010`, job `161108699626` |
-| Windows Release executable/tests/unsigned ZIP packaging | `BUILD VERIFIED`, `TEST VERIFIED` | run `52103186010`, job `161108699706` |
-| CycloneDX 1.5 SBOM from locked pub packages + Android release runtime classpath | `BUILD VERIFIED` | run `52103186010`, job `161108699626` |
+| Repository contracts and Python routing reference | `TEST VERIFIED` | run `52104265334`, job `161112185136` |
+| Flutter static analysis and shared unit tests | `TEST VERIFIED` | run `52104265334`, job `161112184893` |
+| Android debug APK/Kotlin/WireGuard compilation | `BUILD VERIFIED` | run `52104265334`, job `161112185134` |
+| Android pure JVM capability/policy suite | `TEST VERIFIED` | run `52104265334`, job `161112185134` |
+| Windows Flutter/C++/RAS/route-policy build | `BUILD VERIFIED` | run `52104265334`, job `161112185209` |
+| Windows injected RAS lifecycle and route-policy suites | `TEST VERIFIED` | run `52104265334`, job `161112185209` |
+| Android minified unsigned release APK packaging | `BUILD VERIFIED` | run `52104265334`, job `161112185355` |
+| Windows Release executable/tests/unsigned ZIP packaging | `BUILD VERIFIED`, `TEST VERIFIED` | run `52104265334`, job `161112185418` |
+| CycloneDX 1.5 SBOM from locked pub packages + Android release runtime classpath | `BUILD VERIFIED` | run `52104265334`, job `161112185355` |
 
 Local `python3 scripts/verify_repository.py`, `python3 scripts/splittunnel_engine.py`, XML parsing, and `git diff --check` also pass for the current documentation increment. The successful workflow produced SHA-256-indexed `ESMAIRO-V-android-unsigned`, `ESMAIRO-V-windows-x64-unsigned`, and `ESMAIRO-V-sbom` artifacts. These checks and packages are not signing or connectivity evidence.
 
@@ -46,9 +46,11 @@ Local `python3 scripts/verify_repository.py`, `python3 scripts/splittunnel_engin
 - unsupported protocols and unsupported routing combinations are rejected;
 - WireGuard app rules are accepted while domain/IP rules are rejected;
 - enabled IKEv2 exceptions cannot be silently ignored;
-- unsupported DNS protection/custom DNS/kill switch are rejected.
+- unsupported DNS protection/custom DNS/kill switch are rejected;
+- WireGuard reconnect attempts are bounded with 1/2/4-second backoff;
+- stale handshakes from before the current WireGuard attempt are rejected.
 
-This suite does not call `VpnManager` or `GoBackend` and is not Android lifecycle or connectivity evidence. The compiled Android implementation now enters `reconnecting` after loss of its verified IKEv2 network, accepts a replacement VPN network within 45 seconds, fails/stops on timeout, requires a WireGuard handshake from the current start attempt, and reports native stop failures for retry. Those framework paths are `BUILD VERIFIED` only, not `TEST VERIFIED` or `DEVICE VERIFIED`.
+This suite does not call `VpnManager` or `GoBackend` and is not Android lifecycle or connectivity evidence. The compiled Android implementation now enters `reconnecting` after loss of its verified IKEv2 network, accepts a replacement VPN network within 45 seconds, fails/stops on timeout, requires a WireGuard handshake from the current start/restart attempt, and reports native stop failures for retry. WireGuard also monitors non-VPN underlay availability and performs at most three backend restarts with deterministic 1/2/4-second backoff. The pure retry/handshake predicates are `TEST VERIFIED`; Android callbacks and backend operations are `BUILD VERIFIED` only, not `TEST VERIFIED` or `DEVICE VERIFIED`.
 
 ### Windows native CTest
 

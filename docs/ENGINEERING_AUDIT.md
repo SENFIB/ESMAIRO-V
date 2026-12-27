@@ -88,7 +88,7 @@ No `.github/workflows` directory existed.
 | SSTP transport | RAS full/split/bypass domain/IP routing | no backend | Windows: `IMPLEMENTED`, `BUILD VERIFIED`; Android: `NOT IMPLEMENTED` |
 | RAS profile/lifecycle coordinator | strategy, credentials, verification, reconnect, timeout, cleanup, restart recovery | not applicable | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` |
 | OpenVPN transport | profile/discovery model only | profile/discovery model only | `NOT IMPLEMENTED` |
-| WireGuard transport | profile model only | official tunnel GoBackend, handshake-gated state, counters | Windows: `NOT IMPLEMENTED`; Android: `IMPLEMENTED`, `BUILD VERIFIED`; device evidence blocked |
+| WireGuard transport | profile model only | official tunnel GoBackend, handshake-gated state, counters, bounded underlay-loss/backend restart | Windows: `NOT IMPLEMENTED`; Android: `IMPLEMENTED`, `BUILD VERIFIED`; retry predicates `TEST VERIFIED`; device evidence blocked |
 | SoftEther transport | VPN Gate format metadata only | no backend | `NOT IMPLEMENTED` |
 | PPTP transport | disabled by policy | disabled by policy | `NOT IMPLEMENTED` |
 
@@ -115,12 +115,12 @@ Executed locally during the audit:
 - `python3 scripts/splittunnel_engine.py` — `TEST VERIFIED` for the reference policy cases only.
 - `python3 scripts/verify_repository.py` — `TEST VERIFIED` for repository source contracts only.
 
-Current evidence was executed by GitHub Actions run `52103186010` for commit `02e0296`:
+Current evidence was executed by GitHub Actions run `52104265334` for commit `ef82964`:
 
 - Flutter 3.24.5 analysis and unit tests — `TEST VERIFIED`.
 - Windows 2022 Flutter/C++ RAS and route-policy executable build — `BUILD VERIFIED`.
 - Injected native RAS lifecycle and domain/IP route-policy assertions under CTest, with no real phonebook or route-table changes — `TEST VERIFIED`.
-- Android debug and minified unsigned release APK builds, including IKEv2 reconnect/cleanup and WireGuard current-attempt handshake/cleanup hardening — `BUILD VERIFIED`; pure JVM policy tests are `TEST VERIFIED`.
+- Android debug and minified unsigned release APK builds, including IKEv2 reconnect/cleanup and WireGuard underlay-loss recovery, bounded backend restart, current-attempt handshake, and cleanup hardening — `BUILD VERIFIED`; pure JVM policy tests (including retry/backoff and handshake predicates) are `TEST VERIFIED`.
 - Windows Release build, CTest, unsigned ZIP packaging, and SHA-256 manifest — `BUILD VERIFIED`, `TEST VERIFIED`; signing and installation are not verified.
 - Deterministic CycloneDX 1.5 inventory from locked pub packages and the Android release runtime classpath — `IMPLEMENTED`, `BUILD VERIFIED`; vulnerability analysis, signature, and provenance attestation remain release work.
 - Repository contracts and Python routing reference — `TEST VERIFIED`.

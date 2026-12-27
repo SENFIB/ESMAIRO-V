@@ -27,12 +27,14 @@ On Android 8/API 26 and newer, ESMAIRO V integrates `com.wireguard.android:tunne
 2. obtains Android VPN consent;
 3. builds wg-quick configuration in memory from profile metadata and the private key read from secure storage;
 4. starts the library's genuine userspace `GoBackend` packet transport;
-5. reports connected only after the backend exposes a completed peer handshake whose timestamp belongs to the current start attempt;
+5. reports connected only after the backend exposes a completed peer handshake whose timestamp belongs to the current start or restart attempt;
 6. emits WireGuard peer byte totals and derived transfer rates;
 7. applies split/bypass package lists through `IncludedApplications`/`ExcludedApplications` and `VpnService.Builder`;
-8. stops on handshake timeout, native error, explicit disconnect, or finishing activity, and reports a backend stop failure for retry rather than claiming disconnection.
+8. monitors usable non-VPN networks: complete underlay loss emits `reconnecting`, and network return restarts the backend;
+9. applies a bounded three-attempt 1/2/4-second restart policy after underlay return or unexpected backend `DOWN`, requiring a fresh handshake within 45 seconds;
+10. cancels network monitors/timeouts on explicit disconnect, releases the retained in-memory `Config` after successful stop, and reports backend stop failure for retry rather than claiming disconnection.
 
-Source integration and the lifecycle hardening are `IMPLEMENTED` and `BUILD VERIFIED` by GitHub Actions run `52103186010`. JVM policy behavior is `TEST VERIFIED`; framework reconnect, cleanup, handshake, and traffic behavior is not covered by those JVM tests. Real device evidence remains `BLOCKED` until tests run against authorized peers.
+Source integration and lifecycle hardening are `IMPLEMENTED` and `BUILD VERIFIED` by GitHub Actions run `52104265334`. The retry budget/backoff and handshake-attempt predicates are JVM `TEST VERIFIED`; Android framework callbacks, backend restart, cleanup, handshake, and traffic behavior are not covered by those JVM tests. Real device evidence remains `BLOCKED` until tests run against authorized peers.
 
 ## Supported scope
 
@@ -64,7 +66,9 @@ A bare `VpnService` only creates a TUN interface; it does not encrypt or forward
 - WireGuard app-only split rules are accepted while domain/IP rules are rejected;
 - enabled IKEv2 exceptions cannot be silently ignored;
 - disabled/redundant rules are accepted safely;
-- unavailable DNS-leak and kill-switch policies are rejected.
+- unavailable DNS-leak and kill-switch policies are rejected;
+- WireGuard restart attempts are bounded with deterministic backoff;
+- a WireGuard handshake is accepted only when it belongs to the current attempt.
 
 These tests do not invoke Android VPN framework services and are not connectivity evidence.
 
