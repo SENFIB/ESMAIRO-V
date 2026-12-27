@@ -9,7 +9,7 @@ A phase advances only when its acceptance evidence exists. Source presence alone
 | 3 | Establish real Windows VPN | transport: `IMPLEMENTED`, `BUILD VERIFIED`; lifecycle coordinator: `TEST VERIFIED`; device validation: `BLOCKED` | controlled IKEv2, SSTP, and L2TP connects; server-observed client; route/DNS evidence; clean disconnect |
 | 4 | Windows application routing | `NOT IMPLEMENTED` | signed WFP callout/redirect design and packet-capture tests by executable identity |
 | 5 | Windows domain/IP routing | `NOT IMPLEMENTED` | IPv4/IPv6 policy tests and conservative domain-classifier tests |
-| 6 | Android VPN transport | IKEv2 API 30+: `IMPLEMENTED`, `BUILD VERIFIED`; WireGuard API 26+: `IMPLEMENTED`; capability policy `TEST VERIFIED` | API 26/30/current physical-device tests and authorized peers |
+| 6 | Android VPN transport | IKEv2 API 30+ and WireGuard API 26+: `IMPLEMENTED`, `BUILD VERIFIED`; capability policy `TEST VERIFIED` | API 26/30/current physical-device tests and authorized peers |
 | 7 | Android application routing | WireGuard package allow/exclude: `IMPLEMENTED`; other protocols `NOT IMPLEMENTED` | physical-device package traffic tests and lifecycle evidence |
 | 8 | Android domain/IP routing | `NOT IMPLEMENTED` | packet-forwarder policy tests on IPv4/IPv6 and encrypted-DNS limitations |
 | 9 | VPN Gate shared profiles | `IMPLEMENTED`, `TEST VERIFIED`; compatible transport connection `BLOCKED` | real compatible server connects without automating volunteer endpoints in public CI |

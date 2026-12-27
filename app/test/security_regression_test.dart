@@ -60,6 +60,65 @@ void main() {
         contains('PRIVATE_MATERIAL_REFERENCE'),
       );
     });
+
+    test('WireGuard accepts IPv4 and IPv6 interface CIDRs', () {
+      final profile = VpnProfile.create(
+        name: 'WireGuard',
+        server: 'vpn.example.com',
+        vpnType: VpnType.wireguard,
+        wireguard: const WireGuardConfig(
+          addresses: '10.0.0.2/32, fd00::2/128',
+          publicKey: 'peer-public-key',
+          endpoint: 'vpn.example.com:51820',
+          allowedIPs: '0.0.0.0/0, ::/0',
+          dns: '1.1.1.1, 2606:4700:4700::1111',
+          persistentKeepalive: 25,
+        ),
+      );
+
+      expect(ProfileValidator.validate(profile), isEmpty);
+    });
+
+    test('WireGuard rejects invalid CIDR, DNS, and keepalive values', () {
+      final profile = VpnProfile.create(
+        name: 'WireGuard',
+        server: 'vpn.example.com',
+        vpnType: VpnType.wireguard,
+        wireguard: const WireGuardConfig(
+          addresses: '10.0.0.2/33',
+          publicKey: 'peer-public-key',
+          endpoint: 'vpn.example.com:51820',
+          allowedIPs: 'not-a-network',
+          dns: 'dns.example.com',
+          persistentKeepalive: 65536,
+        ),
+      );
+      final codes =
+          ProfileValidator.validate(profile).map((issue) => issue.code);
+
+      expect(codes, contains('INVALID_WIREGUARD_NETWORK'));
+      expect(codes, contains('INVALID_WIREGUARD_DNS'));
+      expect(codes, contains('INVALID_KEEPALIVE'));
+    });
+
+    test('WireGuard rejects line breaks in peer values', () {
+      final profile = VpnProfile.create(
+        name: 'WireGuard',
+        server: 'vpn.example.com',
+        vpnType: VpnType.wireguard,
+        wireguard: const WireGuardConfig(
+          addresses: '10.0.0.2/32',
+          publicKey: 'peer-public-key\nInjected = value',
+          endpoint: 'vpn.example.com:51820',
+          allowedIPs: '0.0.0.0/0',
+        ),
+      );
+
+      expect(
+        ProfileValidator.validate(profile).map((issue) => issue.code),
+        contains('INVALID_WIREGUARD_VALUE'),
+      );
+    });
   });
 
   group('diagnostic redaction', () {

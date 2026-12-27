@@ -23,6 +23,7 @@ void main() {
 
     final restored = VpnProfile.fromJson(profile.toJson());
     expect(restored.id, profile.id);
+    expect(restored.wireguard?.addresses, '10.0.0.2/32');
     expect(restored.wireguard?.publicKey, 'public-peer-key');
   });
 

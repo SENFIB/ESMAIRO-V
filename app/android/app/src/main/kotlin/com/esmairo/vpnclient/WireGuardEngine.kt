@@ -31,7 +31,7 @@ class WireGuardEngine(private val activity: Activity) {
     private var previousStatsAt = 0L
 
     private val tunnel = object : Tunnel {
-        override fun getName(): String = tunnelName(currentProfileId.orEmpty())
+        override fun getName(): String = TUNNEL_NAME
 
         override fun onStateChange(newState: Tunnel.State) {
             if (newState != Tunnel.State.DOWN || intentionalDisconnect || currentProfileId == null) return
@@ -131,7 +131,7 @@ class WireGuardEngine(private val activity: Activity) {
             } catch (error: Throwable) {
                 handler.post {
                     if (token == generation) {
-                        fail(
+                        failAndStop(
                             "TUNNEL_INITIALIZATION_FAILED",
                             "android_wireguard",
                             safeMessage(error),
@@ -252,7 +252,9 @@ class WireGuardEngine(private val activity: Activity) {
             (rule["enabled"] as? Boolean ?: true) &&
                 rule["type"] == "app" &&
                 rule["route"] != defaultRoute
-        }.map { rule -> safeLine((rule["target"] as? String).orEmpty().trim(), "Application ID") }
+        }.map { rule ->
+            safeApplicationId((rule["target"] as? String).orEmpty().trim())
+        }.distinct()
         val dnsMode = settings["dnsMode"] as? String ?: "automatic"
         val dns = if (dnsMode == "custom") {
             (settings["customDns"] as? List<*>)
@@ -289,6 +291,13 @@ class WireGuardEngine(private val activity: Activity) {
             appendLine("AllowedIPs = $allowedIps")
             if (keepalive > 0) appendLine("PersistentKeepalive = $keepalive")
         }
+    }
+
+    private fun safeApplicationId(value: String): String {
+        if (!Regex("^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+$").matches(value)) {
+            throw IllegalArgumentException("Application ID is not a valid Android package name.")
+        }
+        return value
     }
 
     private fun safeLine(value: String, field: String): String {
@@ -343,13 +352,9 @@ class WireGuardEngine(private val activity: Activity) {
     private fun safeMessage(error: Throwable): String =
         "WireGuard operation failed (${error.javaClass.simpleName})."
 
-    private fun tunnelName(profileId: String): String {
-        val suffix = profileId.filter { it.isLetterOrDigit() }.take(11)
-        return "esm-$suffix".take(15)
-    }
-
     companion object {
         const val REQUEST_CODE = 2002
+        private const val TUNNEL_NAME = "ESMAIRO"
         private const val HANDSHAKE_TIMEOUT_MS = 45_000L
         private const val STATS_INTERVAL_MS = 1_000L
     }

@@ -98,6 +98,13 @@ object AndroidVpnPolicy {
                 "The WireGuard backend requires Android 8 (API 26) or newer.",
             )
         }
+        if (mode !in setOf("full", "split", "bypass")) {
+            return NativePolicyFailure(
+                "UNSUPPORTED_ROUTING_MODE",
+                "android_wireguard",
+                "The requested WireGuard routing mode is invalid.",
+            )
+        }
         val effective = effectiveRules(rules, mode)
         if (mode != "full" && effective.isEmpty()) {
             return NativePolicyFailure(
@@ -113,6 +120,13 @@ object AndroidVpnPolicy {
                 "The WireGuard backend currently enforces application rules only.",
             )
         }
+        if (effective.any { !validPackageName(it["target"] as? String) }) {
+            return NativePolicyFailure(
+                "INVALID_PROFILE",
+                "android_wireguard",
+                "Application routing rules must contain a valid Android package name.",
+            )
+        }
         if ((settings["dnsMode"] as? String) == "custom") {
             val servers = settings["customDns"] as? List<*>
             if (servers.isNullOrEmpty()) {
@@ -125,6 +139,11 @@ object AndroidVpnPolicy {
         }
         return null
     }
+
+    private fun validPackageName(value: String?): Boolean =
+        value != null &&
+            Regex("^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+$")
+                .matches(value)
 
     private fun effectiveRules(rules: List<*>, mode: String): List<Map<*, *>> {
         val defaultRoute = if (mode == "split") "direct" else "vpn"

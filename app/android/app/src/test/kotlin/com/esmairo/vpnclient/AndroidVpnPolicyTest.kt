@@ -114,6 +114,7 @@ class AndroidVpnPolicyTest {
             mapOf(
                 "enabled" to true,
                 "type" to "app",
+                "target" to "com.example.browser",
                 "route" to "vpn",
             ),
         )
@@ -141,6 +142,76 @@ class AndroidVpnPolicyTest {
                 "split",
                 automaticSettings,
                 domainRule,
+            )?.code,
+        )
+    }
+
+    @Test
+    fun wireGuardAcceptsFullAndBypassApplicationExceptions() {
+        val directApp = listOf(
+            mapOf(
+                "enabled" to true,
+                "type" to "app",
+                "target" to "com.example.direct",
+                "route" to "direct",
+            ),
+        )
+        assertNull(
+            AndroidVpnPolicy.validateConnect(
+                34,
+                "wireguard",
+                "full",
+                automaticSettings,
+                directApp,
+            ),
+        )
+        assertNull(
+            AndroidVpnPolicy.validateConnect(
+                34,
+                "wireguard",
+                "bypass",
+                automaticSettings,
+                directApp,
+            ),
+        )
+    }
+
+    @Test
+    fun wireGuardRejectsInvalidModeAndPackageName() {
+        val validApp = listOf(
+            mapOf(
+                "enabled" to true,
+                "type" to "app",
+                "target" to "com.example.browser",
+                "route" to "vpn",
+            ),
+        )
+        assertEquals(
+            "UNSUPPORTED_ROUTING_MODE",
+            AndroidVpnPolicy.validateConnect(
+                34,
+                "wireguard",
+                "unknown",
+                automaticSettings,
+                validApp,
+            )?.code,
+        )
+        val injectedTarget = listOf(
+            mapOf(
+                "enabled" to true,
+                "type" to "app",
+                "target" to "com.example.app\nDNS = 127.0.0.1",
+                "route" to "vpn",
+            ),
+        )
+        assertEquals(
+            "INVALID_PROFILE",
+            AndroidVpnPolicy.validateConnect(
+                34,
+                "wireguard",
+                "split",
+                automaticSettings,
+                injectedTarget,
             )?.code,
         )
     }

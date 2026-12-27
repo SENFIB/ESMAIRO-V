@@ -1,7 +1,7 @@
 # ESMAIRO V Test and Validation Report
 
 **Updated:** 2026-12-27  
-**Latest fully successful evidence run at time of this report:** [GitHub Actions 52090708356](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52090708356), commit `9d2707b`.
+**Latest fully successful evidence run at time of this report:** [GitHub Actions 52093488449](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52093488449), commit `1c7569d`.
 
 **Evidence vocabulary:** `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED`, `DEVICE VERIFIED`, `NOT IMPLEMENTED`, `BLOCKED`.
 
@@ -15,12 +15,12 @@ Hosted GitHub Actions provides pinned Flutter 3.24.5 workers, Android tooling, a
 
 | Scope | Evidence state | Run/job |
 |---|---|---|
-| Repository contracts and Python routing reference | `TEST VERIFIED` | run `52090708356`, job `161068588346` |
-| Flutter static analysis and shared unit tests | `TEST VERIFIED` | run `52090708356`, job `161068588383` |
-| Android debug APK/Kotlin compilation | `BUILD VERIFIED` | run `52090708356`, job `161068588337` |
-| Android pure JVM capability/policy suite | `TEST VERIFIED` | run `52090708356`, job `161068588337` |
-| Windows Flutter/C++/RAS build | `BUILD VERIFIED` | run `52090708356`, job `161068588152` |
-| Windows injected RAS lifecycle suite | `TEST VERIFIED` | run `52090708356`, job `161068588152` |
+| Repository contracts and Python routing reference | `TEST VERIFIED` | run `52093488449`, job `161077521646` |
+| Flutter static analysis and shared unit tests | `TEST VERIFIED` | run `52093488449`, job `161077521699` |
+| Android debug APK/Kotlin/WireGuard compilation | `BUILD VERIFIED` | run `52093488449`, job `161077521804` |
+| Android pure JVM capability/policy suite | `TEST VERIFIED` | run `52093488449`, job `161077521804` |
+| Windows Flutter/C++/RAS build | `BUILD VERIFIED` | run `52093488449`, job `161077521363` |
+| Windows injected RAS lifecycle suite | `TEST VERIFIED` | run `52093488449`, job `161077521363` |
 
 Local `python3 scripts/verify_repository.py`, `python3 scripts/splittunnel_engine.py`, XML parsing, and `git diff --check` also pass for the current documentation increment. These checks are not native build or connectivity evidence.
 
@@ -64,7 +64,7 @@ This is lifecycle/control-flow evidence, not authentication, traffic, DNS, routi
 | SSTP successful connection | `BLOCKED` | `NOT IMPLEMENTED` | Windows endpoint + device required |
 | Android API 26–29 transport | n/a | WireGuard: `IMPLEMENTED`; IKEv2: `NOT IMPLEMENTED` | device evidence required |
 | OpenVPN | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | no transport bundled |
-| WireGuard | `NOT IMPLEMENTED` | `IMPLEMENTED` | Android build/device evidence tracked separately |
+| WireGuard | `NOT IMPLEMENTED` | `IMPLEMENTED`, `BUILD VERIFIED` | Android device evidence remains blocked |
 | SoftEther | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | no transport bundled |
 | Per-app split tunnel | `NOT IMPLEMENTED` | WireGuard: `IMPLEMENTED`; IKEv2: `NOT IMPLEMENTED` | Android device traffic proof required |
 | Domain/IP/CIDR enforcement | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | native classifier required |

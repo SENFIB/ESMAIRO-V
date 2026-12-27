@@ -88,7 +88,7 @@ No `.github/workflows` directory existed.
 | SSTP transport | RAS, full tunnel only | no backend | Windows: `IMPLEMENTED`, `BUILD VERIFIED`; Android: `NOT IMPLEMENTED` |
 | RAS profile/lifecycle coordinator | strategy, credentials, verification, reconnect, timeout, cleanup, restart recovery | not applicable | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` |
 | OpenVPN transport | profile/discovery model only | profile/discovery model only | `NOT IMPLEMENTED` |
-| WireGuard transport | profile model only | official tunnel GoBackend, handshake-gated state, counters | Windows: `NOT IMPLEMENTED`; Android: `IMPLEMENTED` (build/device evidence separate) |
+| WireGuard transport | profile model only | official tunnel GoBackend, handshake-gated state, counters | Windows: `NOT IMPLEMENTED`; Android: `IMPLEMENTED`, `BUILD VERIFIED`; device evidence blocked |
 | SoftEther transport | VPN Gate format metadata only | no backend | `NOT IMPLEMENTED` |
 | PPTP transport | disabled by policy | disabled by policy | `NOT IMPLEMENTED` |
 
