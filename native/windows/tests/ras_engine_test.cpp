@@ -282,7 +282,7 @@ void TestInvalidAndFailedDialCleanup() {
 void TestConnectionVerificationAndDisconnectFailures() {
   {
     FakeRasApi api;
-    api.status_responses.push_back({ERROR_SUCCESS, RASCS_Authenticating});
+    api.status_responses.push_back({ERROR_SUCCESS, RASCS_Authenticate});
     api.status_responses.push_back(
         {ERROR_INVALID_HANDLE, RASCS_Disconnected});
     esmairo::RasEngine engine(&api);
