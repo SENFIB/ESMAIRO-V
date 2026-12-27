@@ -3,115 +3,159 @@ package com.esmairo.vpnclient
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.net.VpnService
+import android.net.ConnectivityManager
+import android.os.Build
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
-import org.json.JSONArray
-import org.json.JSONObject
 
-/**
- * Flutter <-> native bridge. Implements the MethodChannel contract declared in
- * [NativeVpnBridge] (Dart). Real Android VPN APIs are used; unsupported calls
- * return clear errors instead of faking success.
- */
 class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCallHandler {
-
-    companion object {
-        const val VPN_REQUEST_CODE = 1001
-        var pendingConnectIntent: Intent? = null
-    }
+    private val ikev2 = PlatformIkev2Engine(activity)
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        if (call.method != "getCapabilities" && !validVersion(call, result)) return
         when (call.method) {
+            "getCapabilities" -> result.success(capabilities())
             "connect" -> handleConnect(call, result)
             "disconnect" -> {
-                activity.stopService(Intent(activity, EsmairoVpnService::class.java))
-                result.success(null)
-            }
-            "reconnectLast" -> {
-                EsmairoVpnService.reconnect(activity)
+                ikev2.disconnect()
                 result.success(null)
             }
             "listApps" -> result.success(listInstalledApps(activity))
-            "getRouteTable" -> result.success(readRouteTable())
+            "getRouteTable" -> result.success(routeTable(activity))
             "getDnsStatus" -> result.success(dnsStatus(activity))
-            "simulateNetworkChange" -> {
-                EsmairoVpnService.onNetworkChange(activity)
-                result.success(null)
-            }
             else -> result.notImplemented()
         }
     }
 
-    private fun handleConnect(call: MethodCall, result: MethodChannel.Result) {
-        val profile = call.argument<Any>("profile") ?: run {
-            result.error("BAD_ARGS", "profile missing", null); return
-        }
-        @Suppress("UNCHECKED_CAST")
-        val rules = call.argument<List<Any>>("rules") ?: emptyList<Any>()
-        val mode = call.argument<String>("mode") ?: "full"
-        val settings = call.argument<Any>("settings") ?: emptyMap<String, Any>()
-
-        val intent = Intent(activity, EsmairoVpnService::class.java).apply {
-            putExtra("profile", JSONObject(profile as Map<*, *>).toString())
-            putExtra("rules", JSONArray(rules).toString())
-            putExtra("mode", mode)
-            putExtra("settings", JSONObject(settings as Map<*, *>).toString())
-        }
-
-        // VpnService.prepare() must be granted by the user once per app.
-        val prepared = VpnService.prepare(activity)
-        if (prepared != null) {
-            pendingConnectIntent = intent
-            activity.startActivityForResult(prepared, VPN_REQUEST_CODE)
-            result.success("awaiting-consent")
-        } else {
-            MainActivity.startVpn(activity, intent)
-            result.success("connecting")
+    fun onActivityResult(requestCode: Int, resultCode: Int) {
+        if (requestCode == PlatformIkev2Engine.REQUEST_CODE) {
+            ikev2.onPermissionResult(resultCode)
         }
     }
 
+    private fun validVersion(call: MethodCall, result: MethodChannel.Result): Boolean {
+        val version = call.argument<Number>("interfaceVersion")?.toInt()
+        if (version != INTERFACE_VERSION) {
+            result.error(
+                "INTERFACE_VERSION_MISMATCH",
+                "Native interface v$INTERFACE_VERSION cannot accept Dart interface v$version.",
+                mapOf("component" to "android_method_channel", "retryable" to false),
+            )
+            return false
+        }
+        return true
+    }
+
+    private fun handleConnect(call: MethodCall, result: MethodChannel.Result) {
+        val profile = call.argument<Map<*, *>>("profile")
+        val credentials = call.argument<Map<*, *>>("credentials") ?: emptyMap<String, String>()
+        val settings = call.argument<Map<*, *>>("settings") ?: emptyMap<String, Any>()
+        val mode = call.argument<String>("mode") ?: "full"
+        if (profile == null) {
+            result.error(
+                "INVALID_PROFILE",
+                "Profile payload is missing.",
+                mapOf("component" to "android_method_channel", "retryable" to false),
+            )
+            return
+        }
+        val protocol = profile["vpnType"] as? String
+        if (protocol != "ikev2") {
+            result.error(
+                "ENGINE_NOT_AVAILABLE",
+                "$protocol has no integrated Android transport.",
+                mapOf("component" to "android_protocol_registry", "retryable" to false),
+            )
+            return
+        }
+        ikev2.connect(profile, credentials, mode, settings)
+        result.success(null)
+    }
+
+    private fun capabilities(): Map<String, Any> = mapOf(
+        "interfaceVersion" to INTERFACE_VERSION,
+        "platform" to "android",
+        "osVersion" to "API ${Build.VERSION.SDK_INT}",
+        "protocols" to if (ikev2.supported()) listOf("ikev2") else emptyList<String>(),
+        "appRouting" to false,
+        "domainRouting" to false,
+        "ipRouting" to false,
+        "killSwitch" to false,
+    )
+
     private fun listInstalledApps(context: Context): List<Map<String, String>> {
-        val pm = context.packageManager
-        val launcher = Intent(Intent.ACTION_MAIN, null).apply { addCategory(Intent.CATEGORY_LAUNCHER) }
-        return pm.queryIntentActivities(launcher, 0)
+        val packageManager = context.packageManager
+        val launcher = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+        }
+        return packageManager.queryIntentActivities(launcher, 0)
             .map { it.activityInfo.applicationInfo }
             .distinctBy { it.packageName }
+            .sortedBy { packageManager.getApplicationLabel(it).toString().lowercase() }
             .map {
                 mapOf(
-                    "name" to pm.getApplicationLabel(it).toString(),
+                    "name" to packageManager.getApplicationLabel(it).toString(),
                     "package" to it.packageName,
                     "path" to it.sourceDir,
                 )
             }
     }
 
-    private fun readRouteTable(): String = try {
-        java.io.File("/proc/net/route").readText()
-    } catch (e: Exception) {
-        "(route table not readable on this device: ${e.message})"
+    private fun routeTable(context: Context): String {
+        val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = connectivity.activeNetwork ?: return "(no active network)"
+        val properties = connectivity.getLinkProperties(network) ?: return "(no link properties)"
+        return properties.routes.joinToString(separator = "\n") { it.toString() }
     }
 
-    private fun dnsStatus(context: Context): Map<String, Any> =
-        mapOf("status" to "ok", "note" to "per-network DNS via LinkProperties")
+    private fun dnsStatus(context: Context): Map<String, Any> {
+        val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val properties = connectivity.activeNetwork?.let(connectivity::getLinkProperties)
+        return mapOf(
+            "status" to if (properties == null) "unavailable" else "ok",
+            "servers" to (properties?.dnsServers?.map { it.hostAddress ?: it.toString() } ?: emptyList<String>()),
+            "privateDnsActive" to if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                properties?.isPrivateDnsActive ?: false
+            } else false,
+            "privateDnsServerName" to if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                properties?.privateDnsServerName ?: ""
+            } else "",
+        )
+    }
+
+    companion object {
+        private const val INTERFACE_VERSION = 1
+    }
 }
 
-/** Forwards connection state to Dart via EventChannel. */
-object StateStreamHandler : io.flutter.plugin.common.EventChannel.StreamHandler {
-    private var sink: io.flutter.plugin.common.EventChannel.EventSink? = null
-    override fun onListen(args: Any?, events: io.flutter.plugin.common.EventChannel.EventSink?) {
+object StateStreamHandler : EventChannel.StreamHandler {
+    private var sink: EventChannel.EventSink? = null
+
+    override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
         sink = events
+        events?.success(mapOf("status" to "disconnected"))
     }
-    override fun onCancel(args: Any?) { sink = null }
-    fun emit(map: Map<String, Any?>) { sink?.success(map) }
+
+    override fun onCancel(arguments: Any?) {
+        sink = null
+    }
+
+    fun emit(event: Map<String, Any?>) {
+        sink?.success(event)
+    }
 }
 
-/** Forwards transfer stats to Dart via EventChannel. */
-object StatsStreamHandler : io.flutter.plugin.common.EventChannel.StreamHandler {
-    private var sink: io.flutter.plugin.common.EventChannel.EventSink? = null
-    override fun onListen(args: Any?, events: io.flutter.plugin.common.EventChannel.EventSink?) {
+object StatsStreamHandler : EventChannel.StreamHandler {
+    private var sink: EventChannel.EventSink? = null
+
+    override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
         sink = events
+        // No values are emitted until a backend can provide tunnel-specific
+        // counters. Android TrafficStats would count unrelated app traffic.
     }
-    override fun onCancel(args: Any?) { sink = null }
-    fun emit(map: Map<String, Any?>) { sink?.success(map) }
+
+    override fun onCancel(arguments: Any?) {
+        sink = null
+    }
 }

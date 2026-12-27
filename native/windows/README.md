@@ -1,41 +1,18 @@
-# ESMAIRO-V — Windows native engine
+# Windows native backend
 
-Real VPN engine for Windows 10/11 built directly on the official OS APIs:
+The active Windows backend is Windows Remote Access Service (RAS):
 
-- **Tunnel device:** [Wintun](https://www.wintun.net) (kernel adapter + userspace `wintun.dll`
-  session). Chosen over the deprecated Tap-Windows for performance and signed-driver support.
-- **Per-app / per-IP filtering + Kill Switch:** [Windows Filtering Platform (WFP)](https://learn.microsoft.com/windows/win32/fwp/wfp-start-page)
-  via `fwpmu.dll` (`FWPM_LAYER_ALE_AUTH_CONNECT_V4/V6` callouts).
+- `ras_engine.h/.cpp` — ephemeral phonebook entry, protocol-specific strategy, credentials, dial verification, statistics, hang-up, and cleanup.
+- `vpn_plugin.h/.cc` — Flutter interface v1, capability negotiation, structured states/errors, and route/DNS diagnostics.
 
-## Files
-- `wintun_engine.h` / `wintun_engine.cpp` — Wintun session + WFP filtering (real API usage).
-- `vpn_plugin.cc` — Flutter `MethodChannel` glue matching the Android contract.
-- Flutter runner integration lives under `app/windows/runner/` (modified `main.cpp` registers the plugin).
+Integrated strategies:
 
-## Build prerequisites
-1. Windows 10/11 with **administrator** privileges (WFP + adapter creation require it).
-2. Visual Studio 2022 + "Desktop development with C++" + Windows SDK.
-3. Flutter 3.22+ SDK (for the runner scaffold: `flutter create .` inside `app/`).
-4. `wintun.dll` (amd64) placed next to the final executable.
+- L2TP/IPsec (`VS_L2tpOnly`)
+- IKEv2/IPsec (`VS_Ikev2Only`, EAP username/password)
+- SSTP (`VS_SstpOnly`)
 
-## Build
-```bat
-cd app
-flutter create .            REM scaffolds/refreshes the Windows runner
-flutter build windows --release
-copy wintun.dll build\windows\x64\runner\Release\
-```
+Only full-tunnel and server-supplied DNS are currently accepted. WFP application/domain/IP routing and a kill switch are **not** implemented; the plugin rejects those settings. OpenVPN, WireGuardNT, and SoftEther are separate engines and are not substituted through RAS.
 
-## What is real vs. NOT TESTED
-- ✅ Real: Wintun adapter/session code paths, WFP filter construction (block-by-default kill
-  switch, per-app allow/deny, per-CIDR permit/block), MethodChannel contract parity.
-- ⛔ NOT TESTED (no Windows SDK / admin / device in the authoring sandbox — see
-  `TEST_REPORT.md`): actual packet transport, live kill-switch behaviour, build on CI.
-  The transport layer (`WintunAllocateSendPacket` → encrypt → `protect()` → socket) is
-  stubbed with the correct call sequence and must be completed against your chosen
-  protocol backend (WireGuard-go / OpenVPN / a commercial IKEv2 stack).
+Build prerequisites: Windows 10/11 x64, Visual Studio 2022 C++ workload, Windows SDK, Flutter 3.24.5. Build through `flutter build windows`; do not compile the native files as an unrelated standalone executable.
 
-## Kill switch guarantee
-On tunnel loss we keep a **block-by-default** WFP filter installed (lowest weight) that only
-permits the Wintun adapter + whitelisted flows, so protected traffic can never leak onto the
-direct interface. The filter is removed atomically on a clean disconnect.
+No Windows build or live RAS connection was possible in the Linux audit sandbox. See `docs/ENGINEERING_AUDIT.md` and `TEST_REPORT.md`.

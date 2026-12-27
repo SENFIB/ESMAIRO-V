@@ -1,118 +1,407 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:esmairo_v/core/engine/profile_validator.dart';
 import 'package:esmairo_v/core/models/vpn_profile.dart';
 import 'package:esmairo_v/data/storage/secure_storage.dart';
 
-/// Owns the list of saved VPN profiles and their secrets.
-///
-/// Profile metadata (no secrets) is persisted in SharedPreferences. Passwords and
-/// WireGuard private keys live in [SecureStorage], referenced by stable keys.
-class ProfileRepository extends ChangeNotifier {
-  ProfileRepository({SecureStorage? secure}) : _secure = secure ?? SecureStorage();
+class ProfileRepositoryException implements Exception {
+  final String code;
+  final String message;
+  const ProfileRepositoryException(this.code, this.message);
 
-  final SecureStorage _secure;
+  @override
+  String toString() => '$code: $message';
+}
+
+/// Owns profile metadata and serializes every mutation. The serialized mutation
+/// queue makes unnamed VPN Gate allocation deterministic even when multiple UI,
+/// import, or synchronization operations arrive concurrently in one process.
+class ProfileRepository extends ChangeNotifier {
+  ProfileRepository({SecretStore? secure}) : _secure = secure ?? SecureStorage();
+
+  static const _profilesKey = 'profiles.v2';
+  static const _legacyProfilesKey = 'profiles';
+
+  final SecretStore _secure;
   final List<VpnProfile> _profiles = [];
+  Future<void> _mutationQueue = Future<void>.value();
   String? _lastConnectedId;
   String? _defaultId;
 
   List<VpnProfile> get profiles => List.unmodifiable(_profiles);
+  List<VpnProfile> get vpnGateProfiles => List.unmodifiable(
+        _profiles.where((profile) => profile.kind == ProfileKind.vpnGate),
+      );
   String? get lastConnectedId => _lastConnectedId;
-  VpnProfile? get defaultProfile =>
-      _profiles.where((p) => p.id == _defaultId).firstOrNull ??
-      (_profiles.isEmpty ? null : _profiles.first);
+  VpnProfile? get defaultProfile {
+    for (final profile in _profiles) {
+      if (profile.id == _defaultId) return profile;
+    }
+    return _profiles.isEmpty ? null : _profiles.first;
+  }
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getStringList('profiles') ?? [];
-    for (final s in raw) {
+    final raw = prefs.getStringList(_profilesKey) ??
+        prefs.getStringList(_legacyProfilesKey) ??
+        const [];
+    var migratedSecrets = false;
+    for (final encoded in raw) {
       try {
-        _profiles.add(VpnProfile.fromJson(jsonDecode(s) as Map<String, dynamic>));
+        final json = Map<String, dynamic>.from(
+          jsonDecode(encoded) as Map<dynamic, dynamic>,
+        );
+        final id = json['id'] as String;
+        final wireguard = json['wireguard'];
+        if (wireguard is Map && wireguard['privateKey'] is String) {
+          final value = wireguard['privateKey'] as String;
+          if (value.isNotEmpty) {
+            await _secure.write(SecureStorage.privateKeyKey(id), value);
+            migratedSecrets = true;
+          }
+        }
+        final ikev2 = json['ikev2'];
+        if (ikev2 is Map && ikev2['psk'] is String) {
+          final value = ikev2['psk'] as String;
+          if (value.isNotEmpty) {
+            await _secure.write(SecureStorage.preSharedKey(id), value);
+            migratedSecrets = true;
+          }
+        }
+        _profiles.add(VpnProfile.fromJson(json));
       } catch (_) {
-        // skip corrupt
+        // A malformed item is isolated; valid profiles still load.
       }
     }
     _lastConnectedId = prefs.getString('lastConnectedId');
     _defaultId = prefs.getString('defaultProfileId');
+    if (migratedSecrets || prefs.containsKey(_legacyProfilesKey)) {
+      await _persist();
+      await prefs.remove(_legacyProfilesKey);
+    }
     notifyListeners();
+  }
+
+  Future<T> _serialized<T>(Future<T> Function() operation) {
+    final result = Completer<T>();
+    _mutationQueue = _mutationQueue.catchError((_) {}).then((_) async {
+      RandomAccessFile? lock;
+      try {
+        final lockFile = File(
+          '${Directory.systemTemp.path}${Platform.pathSeparator}esmairo-v-profiles.lock',
+        );
+        lock = await lockFile.open(mode: FileMode.append);
+        await lock.lock(FileLock.exclusive);
+        await _reloadMetadataFromDisk();
+        result.complete(await operation());
+      } catch (error, stackTrace) {
+        result.completeError(error, stackTrace);
+      } finally {
+        if (lock != null) {
+          await lock.unlock();
+          await lock.close();
+        }
+      }
+    });
+    return result.future;
+  }
+
+  Future<void> _reloadMetadataFromDisk() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final raw = prefs.getStringList(_profilesKey);
+    if (raw == null) return;
+    final latest = <VpnProfile>[];
+    for (final encoded in raw) {
+      try {
+        latest.add(VpnProfile.fromJson(
+          Map<String, dynamic>.from(jsonDecode(encoded) as Map),
+        ));
+      } catch (_) {
+        // Preserve other valid profiles if one external write is malformed.
+      }
+    }
+    _profiles
+      ..clear()
+      ..addAll(latest);
+    _lastConnectedId = prefs.getString('lastConnectedId');
+    _defaultId = prefs.getString('defaultProfileId');
   }
 
   Future<void> _persist() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(
-      'profiles',
-      _profiles.map((p) => jsonEncode(p.toJson())).toList(),
+      _profilesKey,
+      _profiles.map((profile) => jsonEncode(profile.toJson())).toList(),
     );
-    if (_lastConnectedId != null) {
+    if (_lastConnectedId == null) {
+      await prefs.remove('lastConnectedId');
+    } else {
       await prefs.setString('lastConnectedId', _lastConnectedId!);
     }
-    if (_defaultId != null) await prefs.setString('defaultProfileId', _defaultId!);
-  }
-
-  Future<void> addOrUpdate(VpnProfile profile, {String? password, String? wgPrivateKey}) async {
-    final idx = _profiles.indexWhere((p) => p.id == profile.id);
-    if (idx >= 0) {
-      _profiles[idx] = profile;
+    if (_defaultId == null) {
+      await prefs.remove('defaultProfileId');
     } else {
-      _profiles.add(profile);
+      await prefs.setString('defaultProfileId', _defaultId!);
     }
-    if (password != null) {
-      await _secure.write(SecureStorage.passwordKey(profile.id), password);
-    }
-    if (wgPrivateKey != null) {
-      await _secure.write(SecureStorage.wgKeyKey(profile.id), wgPrivateKey);
-    }
-    await _persist();
-    notifyListeners();
   }
 
-  Future<void> remove(String id) async {
-    _profiles.removeWhere((p) => p.id == id);
-    await _secure.delete(SecureStorage.passwordKey(id));
-    await _secure.delete(SecureStorage.wgKeyKey(id));
-    if (_defaultId == id) _defaultId = null;
-    if (_lastConnectedId == id) _lastConnectedId = null;
-    await _persist();
-    notifyListeners();
-  }
-
-  Future<void> setDefault(String id) async {
-    _defaultId = id;
-    final idx = _profiles.indexWhere((p) => p.id == id);
-    if (idx >= 0) {
-      for (int i = 0; i < _profiles.length; i++) {
-        _profiles[i] = _profiles[i].copyWith(isDefault: i == idx);
-      }
-    }
-    await _persist();
-    notifyListeners();
-  }
-
-  Future<void> markConnected(String id) async {
-    _lastConnectedId = id;
-    await _persist();
-  }
-
-  /// Reads the stored password for a profile (nullable).
-  Future<String?> readPassword(String id) => _secure.read(SecureStorage.passwordKey(id));
-
-  /// Reads the stored WireGuard private key for a profile (nullable).
-  Future<String?> readWgKey(String id) => _secure.read(SecureStorage.wgKeyKey(id));
-
-  /// Export all profiles as an encrypted-ish JSON string (secrets excluded;
-  /// recipients must import on the same device to recover secrets, or re-enter them).
-  String exportJson() => jsonEncode({
-        'version': 1,
-        'profiles': _profiles.map((p) => p.toJson()).toList(),
+  Future<void> addOrUpdate(
+    VpnProfile profile, {
+    String? password,
+    String? wgPrivateKey,
+    String? preSharedKey,
+  }) =>
+      _serialized(() async {
+        _validate(profile);
+        _ensureUniqueName(profile.name, exceptId: profile.id);
+        final index = _profiles.indexWhere((item) => item.id == profile.id);
+        if (index >= 0) {
+          _profiles[index] = profile;
+        } else {
+          _profiles.add(profile);
+        }
+        await _writeSecret(
+          SecureStorage.passwordKey(profile.id),
+          password,
+        );
+        await _writeSecret(
+          SecureStorage.privateKeyKey(profile.id),
+          wgPrivateKey,
+        );
+        await _writeSecret(
+          SecureStorage.preSharedKey(profile.id),
+          preSharedKey,
+        );
+        await _persist();
+        notifyListeners();
       });
 
-  Future<void> importJson(String json, {bool keepSecrets = false}) async {
-    final data = jsonDecode(json) as Map<String, dynamic>;
-    final list = (data['profiles'] as List<dynamic>?) ?? [];
-    for (final item in list) {
-      final p = VpnProfile.fromJson(item as Map<String, dynamic>);
-      if (!_profiles.any((e) => e.id == p.id)) _profiles.add(p);
+  /// Creates a dedicated VPN Gate profile. Empty names are allocated as the
+  /// lowest unused positive "VPN n" while this repository's mutation lock is
+  /// held. Custom names are preserved byte-for-byte after validation.
+  Future<VpnProfile> createVpnGateProfile({
+    required String requestedName,
+    required String server,
+    required VpnType protocol,
+    required VpnGateMetadata metadata,
+    OpenVpnConfig? openvpn,
+    bool useDocumentedVpnGateCredentials = false,
+    bool useDocumentedL2tpDefaults = false,
+  }) =>
+      _serialized(() async {
+        final name = requestedName.trim().isEmpty
+            ? _nextVpnGateDefaultName()
+            : requestedName;
+        final profile = VpnProfile.create(
+          kind: ProfileKind.vpnGate,
+          name: name,
+          server: server,
+          vpnType: protocol,
+          username: useDocumentedVpnGateCredentials || useDocumentedL2tpDefaults
+              ? 'vpn'
+              : null,
+          l2tp: protocol == VpnType.l2tpIpsec
+              ? L2tpConfig(vpnGateDefaults: useDocumentedL2tpDefaults)
+              : null,
+          openvpn: openvpn,
+          vpnGate: metadata,
+        );
+        _validate(profile);
+        _ensureUniqueName(profile.name);
+        _profiles.add(profile);
+        if (useDocumentedVpnGateCredentials || useDocumentedL2tpDefaults) {
+          await _secure.write(SecureStorage.passwordKey(profile.id), 'vpn');
+        }
+        if (useDocumentedL2tpDefaults) {
+          await _secure.write(SecureStorage.preSharedKey(profile.id), 'vpn');
+        }
+        await _persist();
+        notifyListeners();
+        return profile;
+      });
+
+  String _nextVpnGateDefaultName() {
+    final used = _profiles.map((profile) => _canonicalName(profile.name)).toSet();
+    var number = 1;
+    while (used.contains(_canonicalName('VPN $number'))) {
+      number++;
     }
-    await _persist();
-    notifyListeners();
+    return 'VPN $number';
+  }
+
+  Future<VpnProfile> duplicate(String id) => _serialized(() async {
+        final source = _require(id);
+        var suffix = 2;
+        var name = '${source.name} copy';
+        while (_hasName(name)) {
+          name = '${source.name} copy $suffix';
+          suffix++;
+        }
+        final copy = VpnProfile.create(
+          kind: source.kind,
+          name: name,
+          server: source.server,
+          port: source.port,
+          vpnType: source.vpnType,
+          username: source.username,
+          wireguard: source.wireguard,
+          openvpn: source.openvpn,
+          ikev2: source.ikev2,
+          l2tp: source.l2tp,
+          vpnGate: source.vpnGate,
+        );
+        _profiles.add(copy);
+        final secrets = await connectionSecrets(source);
+        await _copySecret(secrets, 'password', SecureStorage.passwordKey(copy.id));
+        await _copySecret(secrets, 'wireguardPrivateKey', SecureStorage.privateKeyKey(copy.id));
+        await _copySecret(secrets, 'preSharedKey', SecureStorage.preSharedKey(copy.id));
+        await _persist();
+        notifyListeners();
+        return copy;
+      });
+
+  Future<void> _copySecret(
+    Map<String, String> source,
+    String name,
+    String destination,
+  ) async {
+    final value = source[name];
+    if (value != null) await _secure.write(destination, value);
+  }
+
+  Future<void> _writeSecret(String key, String? value) async {
+    if (value != null && value.isNotEmpty) await _secure.write(key, value);
+  }
+
+  Future<void> remove(String id) => _serialized(() async {
+        _profiles.removeWhere((profile) => profile.id == id);
+        await Future.wait([
+          _secure.delete(SecureStorage.passwordKey(id)),
+          _secure.delete(SecureStorage.privateKeyKey(id)),
+          _secure.delete(SecureStorage.preSharedKey(id)),
+        ]);
+        if (_defaultId == id) _defaultId = null;
+        if (_lastConnectedId == id) _lastConnectedId = null;
+        await _persist();
+        notifyListeners();
+      });
+
+  Future<void> setDefault(String id) => _serialized(() async {
+        _require(id);
+        _defaultId = id;
+        for (var index = 0; index < _profiles.length; index++) {
+          _profiles[index] = _profiles[index].copyWith(
+            isDefault: _profiles[index].id == id,
+          );
+        }
+        await _persist();
+        notifyListeners();
+      });
+
+  Future<void> markConnected(String id) => _serialized(() async {
+        final index = _profiles.indexWhere((profile) => profile.id == id);
+        if (index < 0) return;
+        _lastConnectedId = id;
+        final profile = _profiles[index];
+        if (profile.vpnGate != null) {
+          _profiles[index] = profile.copyWith(
+            vpnGate: profile.vpnGate!.copyWith(
+              lastSuccessfulConnection: DateTime.now().toUtc(),
+            ),
+          );
+        }
+        await _persist();
+        notifyListeners();
+      });
+
+  Future<Map<String, String>> connectionSecrets(VpnProfile profile) async {
+    final values = await Future.wait([
+      _secure.read(SecureStorage.passwordKey(profile.id)),
+      _secure.read(SecureStorage.privateKeyKey(profile.id)),
+      _secure.read(SecureStorage.preSharedKey(profile.id)),
+    ]);
+    return {
+      if (values[0] != null) 'password': values[0]!,
+      if (values[1] != null) 'wireguardPrivateKey': values[1]!,
+      if (values[2] != null) 'preSharedKey': values[2]!,
+    };
+  }
+
+  String exportJson() => jsonEncode({
+        'schemaVersion': 2,
+        'profiles': _profiles.map((profile) => profile.toJson()).toList(),
+      });
+
+  Future<void> importJson(String encoded) => _serialized(() async {
+        final data = Map<String, dynamic>.from(
+          jsonDecode(encoded) as Map<dynamic, dynamic>,
+        );
+        final version = (data['schemaVersion'] as num? ?? data['version'] as num? ?? 1).toInt();
+        if (version > 2) {
+          throw const ProfileRepositoryException(
+            'UNSUPPORTED_SCHEMA',
+            'This profile export was created by a newer ESMAIRO V version.',
+          );
+        }
+        final incoming = (data['profiles'] as List<dynamic>? ?? const [])
+            .map((item) => VpnProfile.fromJson(
+                  Map<String, dynamic>.from(item as Map),
+                ))
+            .where((profile) => !_profiles.any((item) => item.id == profile.id))
+            .toList();
+        final reservedNames = _profiles
+            .map((profile) => _canonicalName(profile.name))
+            .toSet();
+        for (final profile in incoming) {
+          _validate(profile);
+          if (!reservedNames.add(_canonicalName(profile.name))) {
+            throw ProfileRepositoryException(
+              'DUPLICATE_NAME',
+              'A profile named "${profile.name}" already exists.',
+            );
+          }
+        }
+        _profiles.addAll(incoming);
+        await _persist();
+        notifyListeners();
+      });
+
+  void _validate(VpnProfile profile) {
+    final issues = ProfileValidator.validate(profile);
+    if (issues.isNotEmpty) {
+      throw ProfileRepositoryException(
+        issues.first.code,
+        issues.first.message,
+      );
+    }
+  }
+
+  void _ensureUniqueName(String name, {String? exceptId}) {
+    if (_profiles.any((profile) =>
+        profile.id != exceptId &&
+        _canonicalName(profile.name) == _canonicalName(name))) {
+      throw ProfileRepositoryException(
+        'DUPLICATE_NAME',
+        'A profile named "$name" already exists.',
+      );
+    }
+  }
+
+  bool _hasName(String name) => _profiles.any(
+        (profile) => _canonicalName(profile.name) == _canonicalName(name),
+      );
+
+  String _canonicalName(String name) => name.trim().toLowerCase();
+
+  VpnProfile _require(String id) {
+    for (final profile in _profiles) {
+      if (profile.id == id) return profile;
+    }
+    throw const ProfileRepositoryException('NOT_FOUND', 'Profile not found.');
   }
 }

@@ -1,80 +1,190 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/services.dart';
+import 'package:esmairo_v/core/engine/profile_validator.dart';
+import 'package:esmairo_v/core/engine/vpn_error.dart';
 import 'package:esmairo_v/core/models/connection_state.dart';
 import 'package:esmairo_v/core/models/network_settings.dart';
 import 'package:esmairo_v/core/models/split_rule.dart';
 import 'package:esmairo_v/core/models/vpn_profile.dart';
 
-/// Bridge to the native VPN engine (Android Kotlin / Windows C++).
-///
-/// Uses a [MethodChannel] for commands and an [EventChannel] for live state/stats.
-/// On platforms where the native plugin is absent (e.g. `flutter test` on Linux or
-/// the desktop dev host without the engine), calls surface a clear, non-faking error
-/// instead of pretending to connect.
-class NativeVpnBridge {
-  static const MethodChannel _channel = MethodChannel('esmairo_v/vpn');
-  static const EventChannel _stateChannel = EventChannel('esmairo_v/vpn/state');
-  static const EventChannel _statsChannel = EventChannel('esmairo_v/vpn/stats');
+class NativeCapabilities {
+  final int interfaceVersion;
+  final String platform;
+  final String osVersion;
+  final Set<VpnType> protocols;
+  final bool appRouting;
+  final bool domainRouting;
+  final bool ipRouting;
+  final bool killSwitch;
 
-  NativeVpnBridge();
+  const NativeCapabilities({
+    required this.interfaceVersion,
+    required this.platform,
+    required this.osVersion,
+    required this.protocols,
+    required this.appRouting,
+    required this.domainRouting,
+    required this.ipRouting,
+    required this.killSwitch,
+  });
+
+  factory NativeCapabilities.fromMap(Map<String, dynamic> map) {
+    final protocolNames = (map['protocols'] as List<dynamic>? ?? const [])
+        .whereType<String>()
+        .toSet();
+    return NativeCapabilities(
+      interfaceVersion: (map['interfaceVersion'] as num? ?? 0).toInt(),
+      platform: map['platform'] as String? ?? 'unknown',
+      osVersion: map['osVersion'] as String? ?? 'unknown',
+      protocols: VpnType.values
+          .where((type) => protocolNames.contains(type.name))
+          .toSet(),
+      appRouting: map['appRouting'] as bool? ?? false,
+      domainRouting: map['domainRouting'] as bool? ?? false,
+      ipRouting: map['ipRouting'] as bool? ?? false,
+      killSwitch: map['killSwitch'] as bool? ?? false,
+    );
+  }
+}
+
+/// Versioned Flutter/native boundary. A command being accepted is not treated
+/// as a successful VPN connection; only a native `connected` state event can do
+/// that.
+class NativeVpnBridge {
+  static const interfaceVersion = 1;
+  static const MethodChannel _channel = MethodChannel('esmairo_v/vpn');
+  static const EventChannel _stateChannel =
+      EventChannel('esmairo_v/vpn/state');
+  static const EventChannel _statsChannel =
+      EventChannel('esmairo_v/vpn/stats');
+
+  NativeCapabilities? _cachedCapabilities;
+
+  Future<NativeCapabilities> capabilities({bool refresh = false}) async {
+    if (!refresh && _cachedCapabilities != null) return _cachedCapabilities!;
+    try {
+      final value = await _channel.invokeMethod<dynamic>('getCapabilities', {
+        'interfaceVersion': interfaceVersion,
+      });
+      if (value is! Map) {
+        throw const VpnFailure(
+          code: VpnErrorCode.nativeBuildFailed,
+          component: 'platform_channel',
+          message: 'Native capability response is malformed.',
+        );
+      }
+      final result = NativeCapabilities.fromMap(
+        Map<String, dynamic>.from(value),
+      );
+      if (result.interfaceVersion != interfaceVersion) {
+        throw VpnFailure(
+          code: VpnErrorCode.interfaceVersionMismatch,
+          component: 'platform_channel',
+          message:
+              'Dart interface v$interfaceVersion cannot use native interface v${result.interfaceVersion}.',
+        );
+      }
+      _cachedCapabilities = result;
+      return result;
+    } on MissingPluginException {
+      throw const VpnFailure(
+        code: VpnErrorCode.engineNotAvailable,
+        component: 'platform_channel',
+        message: 'No ESMAIRO V native VPN plugin is registered on this platform.',
+      );
+    } on PlatformException catch (error) {
+      throw VpnFailure.fromPlatform(
+        code: error.code,
+        message: error.message,
+        details: error.details,
+      );
+    }
+  }
 
   Future<void> connect({
     required VpnProfile profile,
+    required Map<String, String> credentials,
     required List<SplitRule> rules,
     required TunnelMode mode,
     required NetworkSettings settings,
   }) async {
+    final issues = ProfileValidator.validate(profile);
+    if (issues.isNotEmpty) {
+      throw VpnFailure(
+        code: VpnErrorCode.invalidProfile,
+        component: 'profile_validator',
+        message: issues.first.message,
+      );
+    }
+    final native = await capabilities();
+    if (!native.protocols.contains(profile.vpnType)) {
+      throw VpnFailure(
+        code: VpnErrorCode.engineNotAvailable,
+        component: 'protocol_registry',
+        message:
+            '${profile.vpnType.label} is not available on ${native.platform} ${native.osVersion}.',
+      );
+    }
     try {
       await _channel.invokeMethod<void>('connect', {
+        'interfaceVersion': interfaceVersion,
         'profile': profile.toJson(),
-        'rules': rules.map((r) => r.toJson()).toList(),
+        // Credentials are never persisted or logged by the bridge.
+        'credentials': credentials,
+        'rules': rules.map((rule) => rule.toJson()).toList(),
         'mode': mode.name,
         'settings': settings.toJson(),
       });
-    } on PlatformException catch (e) {
-      throw VpnEngineException(
-        'Native VPN engine error: ${e.message ?? e.code}. '
-        'Build the Android or Windows target with the native engine to connect.',
-      );
     } on MissingPluginException {
-      throw const VpnEngineException(
-        'Native VPN engine is not available on this platform. '
-        'Run on Android or Windows with the native backend compiled in.',
+      throw const VpnFailure(
+        code: VpnErrorCode.engineNotAvailable,
+        component: 'platform_channel',
+        message: 'Native VPN engine is unavailable.',
+      );
+    } on PlatformException catch (error) {
+      throw VpnFailure.fromPlatform(
+        code: error.code,
+        message: error.message,
+        details: error.details,
       );
     }
   }
 
   Future<void> disconnect() async {
     try {
-      await _channel.invokeMethod<void>('disconnect');
+      await _channel.invokeMethod<void>('disconnect', {
+        'interfaceVersion': interfaceVersion,
+      });
     } on MissingPluginException {
-      // No-op on unsupported platforms.
-    } on PlatformException {
-      rethrow;
+      throw const VpnFailure(
+        code: VpnErrorCode.engineNotAvailable,
+        component: 'platform_channel',
+        message: 'Native VPN engine is unavailable.',
+      );
+    } on PlatformException catch (error) {
+      throw VpnFailure.fromPlatform(
+        code: error.code,
+        message: error.message,
+        details: error.details,
+      );
     }
   }
 
-  Future<void> reconnectLast() async {
-    try {
-      await _channel.invokeMethod<void>('reconnectLast');
-    } on MissingPluginException {
-      // No-op on unsupported platforms.
-    }
-  }
-
-  /// Enumerate installed apps for per-app tunneling. Returns an empty list on
-  /// platforms without the native backend (so the UI can show a clear hint).
   Future<List<InstalledApp>> listApps() async {
     try {
-      final result = await _channel.invokeMethod<List<dynamic>>('listApps');
-      return (result ?? [])
+      final result = await _channel.invokeMethod<List<dynamic>>('listApps', {
+        'interfaceVersion': interfaceVersion,
+      });
+      return (result ?? const [])
           .whereType<Map<dynamic, dynamic>>()
-          .map((e) => InstalledApp(
-                name: (e['name'] as String?) ?? 'Unknown',
-                package: (e['package'] as String?) ?? '',
-                path: (e['path'] as String?) ?? '',
+          .map((item) => InstalledApp(
+                name: item['name'] as String? ?? 'Unknown',
+                package: item['package'] as String? ?? '',
+                path: item['path'] as String? ?? '',
               ))
+          .where((item) => item.package.isNotEmpty)
           .toList();
     } on MissingPluginException {
       return const [];
@@ -83,94 +193,94 @@ class NativeVpnBridge {
     }
   }
 
-  Stream<ConnectionStateData> get stateStream {
-    return _stateChannel.receiveBroadcastStream().map((e) {
-      final map = jsonDecode(jsonEncode(e)) as Map<String, dynamic>;
-      return _parseState(map);
-    });
-  }
+  Stream<ConnectionStateData> get stateStream =>
+      _stateChannel.receiveBroadcastStream().map((event) {
+        final map = Map<String, dynamic>.from(
+          jsonDecode(jsonEncode(event)) as Map,
+        );
+        return _parseState(map);
+      });
 
-  Stream<TransferStats> get statsStream {
-    return _statsChannel.receiveBroadcastStream().map((e) {
-      final map = jsonDecode(jsonEncode(e)) as Map<String, dynamic>;
-      return TransferStats(
-        rxTotalBytes: (map['rxTotalBytes'] as num? ?? 0).toInt(),
-        txTotalBytes: (map['txTotalBytes'] as num? ?? 0).toInt(),
-        rxSpeedBps: (map['rxSpeedBps'] as num? ?? 0).toDouble(),
-        txSpeedBps: (map['txSpeedBps'] as num? ?? 0).toDouble(),
-      );
-    });
-  }
+  Stream<TransferStats> get statsStream =>
+      _statsChannel.receiveBroadcastStream().map((event) {
+        final map = Map<String, dynamic>.from(
+          jsonDecode(jsonEncode(event)) as Map,
+        );
+        return TransferStats(
+          rxTotalBytes: (map['rxTotalBytes'] as num? ?? 0).toInt(),
+          txTotalBytes: (map['txTotalBytes'] as num? ?? 0).toInt(),
+          rxSpeedBps: (map['rxSpeedBps'] as num? ?? 0).toDouble(),
+          txSpeedBps: (map['txSpeedBps'] as num? ?? 0).toDouble(),
+        );
+      });
 
-  static ConnectionStateData _parseState(Map<String, dynamic> m) {
+  static ConnectionStateData _parseState(Map<String, dynamic> map) {
+    var rawStatus = map['status'] as String? ?? 'disconnected';
+    if (rawStatus == 'error') rawStatus = 'failed';
     final status = ConnectionStatus.values.firstWhere(
-      (e) => e.name == (m['status'] as String? ?? 'disconnected'),
-      orElse: () => ConnectionStatus.disconnected,
+      (value) => value.name == rawStatus,
+      orElse: () => ConnectionStatus.failed,
     );
-    final mode = m['tunnelMode'] == null
+    final rawMode = map['tunnelMode'] as String?;
+    final mode = rawMode == null
         ? null
         : TunnelMode.values.firstWhere(
-            (e) => e.name == m['tunnelMode'],
+            (value) => value.name == rawMode,
             orElse: () => TunnelMode.full,
           );
     return ConnectionStateData(
       status: status,
-      serverName: m['serverName'] as String?,
-      publicIp: m['publicIp'] as String?,
-      activeProtocol: m['activeProtocol'] as String?,
-      connectedAt: m['connectedAt'] == null
-          ? null
-          : DateTime.tryParse(m['connectedAt'] as String),
+      profileId: map['profileId'] as String?,
+      serverName: map['serverName'] as String?,
+      publicIp: map['publicIp'] as String?,
+      activeProtocol: map['activeProtocol'] as String?,
+      connectedAt: DateTime.tryParse(map['connectedAt'] as String? ?? ''),
       tunnelMode: mode,
-      errorMessage: m['errorMessage'] as String?,
+      errorCode: map['errorCode'] == null
+          ? null
+          : VpnErrorCode.parse(map['errorCode'] as String?),
+      errorComponent: map['errorComponent'] as String?,
+      errorMessage: map['errorMessage'] as String?,
     );
   }
 
-  /// Snapshot of the OS route table (text). Requires the native engine.
   Future<String> fetchRouteTable() async {
     try {
-      final r = await _channel.invokeMethod<String>('getRouteTable');
-      return r ?? '(empty)';
+      return await _channel.invokeMethod<String>('getRouteTable', {
+            'interfaceVersion': interfaceVersion,
+          }) ??
+          '(empty)';
     } on MissingPluginException {
-      return '(route table requires the native engine on Android / Windows)';
-    } on PlatformException {
-      return '(unavailable)';
+      return '(native route diagnostics unavailable)';
+    } on PlatformException catch (error) {
+      return '(${error.code}: ${error.message ?? 'unavailable'})';
     }
   }
 
-  /// Current DNS configuration/status. Requires the native engine.
   Future<Map<String, dynamic>> fetchDnsStatus() async {
     try {
-      final r = await _channel.invokeMethod<Map<dynamic, dynamic>>('getDnsStatus');
-      return Map<String, dynamic>.from(r ?? {});
+      final value = await _channel.invokeMethod<dynamic>('getDnsStatus', {
+        'interfaceVersion': interfaceVersion,
+      });
+      return value is Map
+          ? Map<String, dynamic>.from(value)
+          : const {'status': 'unavailable'};
     } on MissingPluginException {
       return const {'status': 'unavailable'};
-    } on PlatformException {
-      return const {'status': 'unavailable'};
-    }
-  }
-
-  /// Trigger a network-change handling cycle (used to test reconnect logic).
-  Future<void> simulateNetworkChange() async {
-    try {
-      await _channel.invokeMethod<void>('simulateNetworkChange');
-    } on MissingPluginException {
-      // No-op on unsupported platforms.
+    } on PlatformException catch (error) {
+      return {'status': 'error', 'errorCode': error.code};
     }
   }
 }
 
-class VpnEngineException implements Exception {
-  final String message;
-  const VpnEngineException(this.message);
-  @override
-  String toString() => 'VpnEngineException: $message';
-}
-
-/// An installed application discovered by the native layer.
 class InstalledApp {
   final String name;
-  final String package; // Android package name or Windows exe name
-  final String path; // executable path (Windows) or package (Android)
-  const InstalledApp({required this.name, required this.package, required this.path});
+  final String package;
+  final String path;
+
+  const InstalledApp({
+    required this.name,
+    required this.package,
+    required this.path,
+  });
 }

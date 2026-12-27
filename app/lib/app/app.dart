@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:esmairo_v/app/theme.dart';
 import 'package:esmairo_v/data/storage/settings_store.dart';
-import 'package:esmairo_v/features/dashboard/dashboard_page.dart';
-import 'package:esmairo_v/features/connections/connections_page.dart';
-import 'package:esmairo_v/features/split_tunneling/split_tunneling_page.dart';
-import 'package:esmairo_v/features/rules/rule_manager_page.dart';
-import 'package:esmairo_v/features/network_settings/network_settings_page.dart';
-import 'package:esmairo_v/features/logs/logs_page.dart';
 import 'package:esmairo_v/features/about/about_page.dart';
+import 'package:esmairo_v/features/connections/connections_page.dart';
+import 'package:esmairo_v/features/dashboard/dashboard_page.dart';
+import 'package:esmairo_v/features/logs/logs_page.dart';
+import 'package:esmairo_v/features/network_settings/network_settings_page.dart';
+import 'package:esmairo_v/features/split_tunneling/split_tunneling_page.dart';
+import 'package:esmairo_v/features/vpn_gate/vpn_gate_page.dart';
 
 class EsmairoVApp extends StatelessWidget {
   const EsmairoVApp({super.key});
@@ -16,19 +17,26 @@ class EsmairoVApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsStore>();
-
     return MaterialApp(
-      title: 'ESMAIRO-V',
+      title: 'ESMAIRO V',
       debugShowCheckedModeBanner: false,
       themeMode: settings.themeMode,
       theme: AppThemes.light(),
       darkTheme: AppThemes.dark(),
+      locale: settings.locale,
+      supportedLocales: const [Locale('fa'), Locale('en')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      builder: (context, child) => Directionality(
+        textDirection: settings.locale.languageCode == 'fa'
+            ? TextDirection.rtl
+            : TextDirection.ltr,
+        child: child ?? const SizedBox.shrink(),
+      ),
       home: const AppShell(),
     );
   }
 }
 
-/// Responsive shell: side panel on desktop (Windows), bottom nav on mobile (Android).
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
 
@@ -39,55 +47,116 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _index = 0;
 
-  final List<_NavItem> _items = const [
-    _NavItem(icon: Icons.dashboard_rounded, label: 'Dashboard', page: DashboardPage()),
-    _NavItem(icon: Icons.vpn_key_rounded, label: 'Connections', page: ConnectionsPage()),
-    _NavItem(icon: Icons.call_split_rounded, label: 'Split Tunnel', page: SplitTunnelingPage()),
-    _NavItem(icon: Icons.rule_folder_rounded, label: 'Rules', page: RuleManagerPage()),
-    _NavItem(icon: Icons.settings_ethernet_rounded, label: 'Network', page: NetworkSettingsPage()),
-    _NavItem(icon: Icons.article_rounded, label: 'Logs', page: LogsPage()),
-    _NavItem(icon: Icons.info_rounded, label: 'About', page: AboutPage()),
+  static const _items = <_NavItem>[
+    _NavItem(Icons.home_rounded, 'خانه', 'Home', DashboardPage()),
+    _NavItem(Icons.vpn_key_rounded, 'پروفایل‌ها', 'Profiles', ConnectionsPage()),
+    _NavItem(Icons.public_rounded, 'VPN Gate', 'VPN Gate', VpnGatePage()),
+    _NavItem(
+      Icons.apps_rounded,
+      'برنامه‌ها',
+      'Applications',
+      SplitTunnelingPage(initialIndex: 0, title: 'Application Routing'),
+    ),
+    _NavItem(
+      Icons.language_rounded,
+      'وب‌سایت‌ها',
+      'Websites',
+      SplitTunnelingPage(initialIndex: 1, title: 'Website Routing'),
+    ),
+    _NavItem(
+      Icons.dns_rounded,
+      'قوانین IP',
+      'IP Rules',
+      SplitTunnelingPage(initialIndex: 2, title: 'IP & CIDR Routing'),
+    ),
+    _NavItem(Icons.tune_rounded, 'DNS و پیشرفته', 'DNS & Advanced', NetworkSettingsPage()),
+    _NavItem(Icons.article_rounded, 'گزارش اتصال', 'Logs', LogsPage()),
+    _NavItem(Icons.info_rounded, 'درباره', 'About', AboutPage()),
   ];
 
   @override
   Widget build(BuildContext context) {
-    final isWide = MediaQuery.of(context).size.width >= 720;
-
-    if (isWide) {
+    final persian = Localizations.localeOf(context).languageCode == 'fa';
+    final wide = MediaQuery.sizeOf(context).width >= 800;
+    if (wide) {
       return Scaffold(
         body: Row(
           children: [
             NavigationRail(
               selectedIndex: _index,
-              onDestinationSelected: (i) => setState(() => _index = i),
+              onDestinationSelected: (value) => setState(() => _index = value),
               labelType: NavigationRailLabelType.all,
+              scrollable: true,
+              leading: const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Icon(Icons.shield_rounded, size: 32),
+              ),
               destinations: _items
-                  .map((e) => NavigationRailDestination(icon: Icon(e.icon), label: Text(e.label)))
+                  .map((item) => NavigationRailDestination(
+                        icon: Icon(item.icon),
+                        label: Text(persian ? item.fa : item.en),
+                      ))
                   .toList(),
             ),
-            const VerticalDivider(width: 1, thickness: 1),
+            const VerticalDivider(width: 1),
             Expanded(child: _items[_index].page),
           ],
         ),
       );
     }
-
     return Scaffold(
       body: _items[_index].page,
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: _items
-            .map((e) => NavigationDestination(icon: Icon(e.icon), label: e.label))
-            .toList(),
+        selectedIndex: _index < 4 ? _index : 4,
+        onDestinationSelected: (value) {
+          if (value < 4) {
+            setState(() => _index = value);
+          } else {
+            _showMore(context, persian);
+          }
+        },
+        destinations: [
+          ..._items.take(4).map((item) => NavigationDestination(
+                icon: Icon(item.icon),
+                label: persian ? item.fa : item.en,
+              )),
+          NavigationDestination(
+            icon: const Icon(Icons.menu_rounded),
+            label: persian ? 'بیشتر' : 'More',
+          ),
+        ],
       ),
     );
+  }
+
+  Future<void> _showMore(BuildContext context, bool persian) async {
+    final selected = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (var index = 4; index < _items.length; index++)
+              ListTile(
+                leading: Icon(_items[index].icon),
+                title: Text(persian ? _items[index].fa : _items[index].en),
+                selected: _index == index,
+                onTap: () => Navigator.pop(context, index),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (selected != null) setState(() => _index = selected);
   }
 }
 
 class _NavItem {
   final IconData icon;
-  final String label;
+  final String fa;
+  final String en;
   final Widget page;
-  const _NavItem({required this.icon, required this.label, required this.page});
+
+  const _NavItem(this.icon, this.fa, this.en, this.page);
 }

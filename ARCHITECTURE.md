@@ -1,125 +1,93 @@
-# ESMAIRO-V — Technical Architecture
+# ESMAIRO V Architecture
 
-This document is the **technical design** referenced by the project brief. It is the source
-of truth for the folder layout, the engine contract, and how Split Tunneling actually works
-at the code level.
+## Trust boundary
 
----
-
-## 1. Layering (Clean Architecture)
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│  Presentation (Flutter widgets / pages / state)             │  app/lib/features
-├─────────────────────────────────────────────────────────────┤
-│  Application / Use-cases (controllers, providers)           │  app/lib/app, data/repositories
-├─────────────────────────────────────────────────────────────┤
-│  Domain (pure models + engine contract + rule engine)       │  app/lib/core
-├─────────────────────────────────────────────────────────────┤
-│  Platform bridge (MethodChannel)                            │  app/lib/data/platform
-└─────────────────────────────────────────────────────────────┘
-        │  invokes (native)
-        ▼
-┌───────────────────────────┐   ┌──────────────────────────────┐
-│  Android engine (Kotlin)  │   │  Windows engine (C++/WinRT)   │
-│  VpnService + WFP-equivalent│  │  Wintun tunnel + WFP filtering │
-└───────────────────────────┘   └──────────────────────────────┘
+```text
+Flutter UI/controllers
+       |
+       | esmairo_v/vpn interface v1
+       | profile metadata + ephemeral credentials
+       v
+Platform capability/validation boundary
+       +-- Windows: protocol-specific RAS backend
+       +-- Android: VpnManager/Ikev2VpnProfile (API 30+)
 ```
 
-Dependency rule: outer layers depend on inner layers, never the reverse. The UI never touches
-`socket`/`VpnService`/`WFP` directly.
+A method-channel command is only command acceptance. The application becomes connected only after a native state event confirms the operating-system tunnel.
 
----
+## Shared domain
 
-## 2. Core domain model
+- `VpnProfile` has stable identity, explicit `ProfileKind`, and concrete `VpnType`.
+- Profile JSON excludes passwords, PSKs, and WireGuard private keys.
+- `ProfileRepository` serializes mutations, uses an OS file lock plus persisted-metadata reload for cross-process name allocation, enforces unique names, migrates legacy secrets, and owns VPN Gate default-name allocation.
+- `ProtocolRegistry` records per-platform backend/build truth. Runtime `getCapabilities` narrows it by OS version.
+- `ConnectionStateMachine` validates lifecycle transitions.
+- `VpnFailure` carries a stable code, component, message, details, and retryability.
+- `SplitTunnelEngine` resolves priority policy only; it is not represented as native packet enforcement.
 
-### 2.1 Connection profile (`VpnProfile`)
-Fields: `id`, `provider`, `name`, `server`, `vpnType` (wireguard/openvpn/ikev2/builtIn),
-`username`, `passwordRef` (secure store key, not the value), and a `protocolConfig` union:
-- `WireGuardConfig`: privateKey, publicKey, endpoint, allowedIPs, dns, persistentKeepalive.
-- `OpenVpnConfig`: configText, caCert, clientCert, tlsKey, authUserPass.
-- `Ikev2Config`: server, authType, eapIdentity, psk.
+## Native interface v1
 
-### 2.2 Split tunneling mode
-```dart
-enum TunnelMode { full, split, bypass }
-```
-- **full**: all traffic → tunnel (allowedIPs = 0.0.0.0/0, ::/0).
-- **split**: only selected apps/domains/IPs → tunnel; rest direct.
-- **bypass**: all traffic → tunnel, except selected apps/domains/IPs → direct.
+### Methods
 
-### 2.3 Rule (`SplitRule`)
-```dart
-class SplitRule {
-  final RuleType type;      // app | domain | ipRange
-  final String target;      // package name / domain / cidr
-  final RouteChoice route;  // vpn | direct
-  final int priority;       // higher = evaluated first
-  final bool enabled;
-}
-```
+- `getCapabilities`
+- `connect`
+- `disconnect`
+- `listApps`
+- `getRouteTable`
+- `getDnsStatus`
 
----
+### Event streams
 
-## 3. SplitTunnelEngine (pure Dart, the heart of the project)
+- `esmairo_v/vpn/state` — lifecycle and structured failure data.
+- `esmairo_v/vpn/stats` — only tunnel-specific counters; no synthetic values.
 
-`SplitTunnelEngine.resolve(mode, rules, context)` returns the final routing decision for a
-given flow (`appId` / `domain` / `ip`). Algorithm:
+Every command except the initial capability query carries `interfaceVersion: 1`.
 
-1. Sort enabled rules by `priority` descending.
-2. Walk rules; the **first matching rule wins** (predictable, documented).
-3. If no rule matches:
-   - `full` → vpn
-   - `split` → direct
-   - `bypass` → vpn
-4. Domain matching supports subdomains (`video.google.com` matches `google.com`) and exact host.
-5. IP/CIDR matching uses proper CIDR containment (IPv4 + IPv6, range expansion).
-6. App matching uses the platform-reported `appId` (package name on Android, exe path on Windows).
+## Windows
 
-This logic is **real and deterministic**, with no reliance on a live tunnel, so it is fully
-unit-testable. A runnable Python mirror lives in `scripts/splittunnel_engine.py`.
+`native/windows/ras_engine.*` creates an ephemeral, stable-name RAS phonebook entry and selects exactly one RAS strategy:
 
-> **Reality limits (documented, not hidden):**
-> - Domain-based routing without MITM/transparent-proxy cannot be 100% accurate when a domain
->   resolves to a shared CDN / anycast IP, uses QUIC/DoH, or is fronted. The engine therefore
->   treats domain rules as **DNS-assisted hints** and always falls back to IP rules; the
->   transport layer warns when a domain cannot be uniquely resolved.
-> - Per-app traffic attribution on Windows requires WFP callout drivers (administrator); on
->   Android it relies on `VpnService` allowed/disallowed application lists.
+- L2TP/IPsec: `VS_L2tpOnly`
+- IKEv2/IPsec: `VS_Ikev2Only`
+- SSTP: `VS_SstpOnly`
 
----
+The engine sets credentials, calls synchronous `RasDialW` on a worker, verifies `RASCS_Connected`, obtains `RasGetConnectionStatistics`, hangs up, and deletes the entry. Password/PSK buffers are zeroed after use.
 
-## 4. Native engine contracts
+Only full tunnel and server-provided DNS are accepted. WFP policy routing and kill switch are not integrated; requests are rejected.
 
-### 4.1 Android (`VpnService`)
-`EsmairoVpnService : VpnService` builds the tunnel with `VpnService.Builder`:
-- `addAddress`, `addRoute`, `addDnsServer`, `setMtu`.
-- `addAllowedApplication(pkg)` for Split mode; `addDisallowedApplication(pkg)` for Bypass.
-- SplitTunnel mode = allowlist; Bypass mode = disallowlist.
-- `natSession`/packet forwarding handled by a Tun2Socks-style forwarder or the chosen backend.
-- Kill switch = do **not** call `addRoute` for 0.0.0.0/0 in non-tunnel mode and keep the
-  interface up with `protect()` until explicitly torn down.
+## Android
 
-### 4.2 Windows (Wintun + WFP)
-- Tunnel device: **Wintun** (kernel adapter + userspace `wintun.dll` session).
-- Per-app / per-IP filtering & kill switch: **Windows Filtering Platform (WFP)** callouts
-  (FWPM_LAYER_ALE_AUTH_CONNECT_V4/V6) to permit/block by app-id and remote IP.
-- Kill switch implemented as a **block-by-default WFP filter** that only allows the tunnel
-  adapter + whitelisted flows, dropped atomically on tunnel loss.
-- Leftover route cleanup on disconnect via `DeleteIpForwardEntry` / `netsh` fallback.
+On API 30+, `PlatformIkev2Engine` builds an `Ikev2VpnProfile`, provisions it through `VpnManager`, handles user consent, starts it, and waits for a `ConnectivityManager` network with `TRANSPORT_VPN`. A timeout or network loss becomes a structured failure.
 
----
+The platform profile backend does not support `VpnService.Builder` app lists or arbitrary route/DNS policy, so it accepts only full tunnel and automatic gateway DNS. API 26–29 currently has no transport.
 
-## 5. Security model
-- Secrets stored via `flutter_secure_storage` → Android Keystore / Windows DPAPI.
-- `passwordRef` in the profile; the cleartext password never serialised to disk/logs.
-- `WireGuardConfig.privateKey` is masked in logs (logged as `••••`).
-- Server config validated (endpoint parse, allowedIPs CIDR check) before connect.
-- On disconnect, engine guarantees no leaked routes/packet paths remain.
+The former `VpnService` packet sink was removed because creating a TUN and dropping packets is not a VPN engine.
 
----
+## VPN Gate
 
-## 6. Extensibility
-Add a new protocol by implementing `ProtocolEngine` (connect/disconnect/status) and registering
-it in `VpnEngineRegistry`. UI auto-discovers available protocols, so an unimplemented protocol
-is simply not shown — exactly as the brief requires.
+`VpnGateService` fetches the official public CSV endpoint with timeout and size limits. The parser validates server IPs, parses quoted CSV, decodes published OpenVPN configuration, and never synthesizes server details. Profiles retain VPN Gate identity and published metadata when renamed/exported.
+
+Standard `vpn` credentials and PSK are written only for a manually confirmed VPN Gate L2TP-compatible profile.
+
+## Routing policy
+
+`SplitTunnelEngine` applies enabled rules by descending priority; first match wins. Mode fallback is full→VPN, split→direct, bypass→VPN. Input validation rejects malformed and system-critical routes.
+
+Native backends currently advertise no policy routing. Future implementation requires:
+
+- Windows WFP classification plus an actual redirect/compartment/tunnel path, not route-table-only app rules.
+- Android `VpnService` with a genuine protocol packet transport for package allow/exclude.
+- DNS proxy/flow correlation for conservative hostname routing.
+
+## Security
+
+- Secrets live behind `SecretStore` (`flutter_secure_storage` in production).
+- Export/import excludes secrets and preserves profile identity.
+- Native calls receive credentials only for connection establishment.
+- Unsupported protocol or security capability is an explicit error.
+- PPTP is disabled by policy.
+- Kill switch defaults off until a tested native firewall implementation exists.
+
+## Build/test separation
+
+CI reports Flutter, Android, and Windows builds separately. Unit/static reports are not connectivity evidence. Real connection and leak tests require isolated self-hosted device labs and controlled VPN servers.

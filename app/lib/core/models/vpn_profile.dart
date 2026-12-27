@@ -1,30 +1,45 @@
 import 'package:uuid/uuid.dart';
 
-/// The VPN provider/backend offered to the user (Windows Settings-like field).
-enum VpnProvider {
-  windowsBuiltIn('Windows (built-in)'),
-  wireguard('WireGuard'),
-  openvpn('OpenVPN'),
-  ikev2('IKEv2');
+/// The origin of a profile. VPN Gate profiles retain this identity when renamed,
+/// duplicated, exported, or synchronized.
+enum ProfileKind { manual, vpnGate }
 
-  const VpnProvider(this.label);
-  final String label;
+/// Concrete protocols. There is intentionally no generic "built-in" protocol:
+/// native backends are selected per protocol and per platform.
+enum VpnType {
+  l2tpIpsec,
+  ikev2,
+  sstp,
+  openvpn,
+  wireguard,
+  softEther,
+  pptp,
+  legacyUnknown,
 }
 
-/// The actual tunnel protocol. A protocol is only shown in the UI when its
-/// native engine is implemented (see VpnEngineRegistry).
-enum VpnType { wireguard, openvpn, ikev2, builtIn }
+extension VpnTypeX on VpnType {
+  String get label => switch (this) {
+        VpnType.l2tpIpsec => 'L2TP/IPsec',
+        VpnType.ikev2 => 'IKEv2/IPsec',
+        VpnType.sstp => 'SSTP',
+        VpnType.openvpn => 'OpenVPN',
+        VpnType.wireguard => 'WireGuard',
+        VpnType.softEther => 'SoftEther VPN',
+        VpnType.pptp => 'PPTP (insecure)',
+        VpnType.legacyUnknown => 'Legacy profile — select a protocol',
+      };
+}
 
+/// Non-secret WireGuard settings. The private key is stored only in the OS
+/// secure store and is supplied to a native backend for the duration of connect.
 class WireGuardConfig {
-  final String privateKey;
   final String publicKey;
-  final String endpoint; // host:port
-  final String allowedIPs; // comma separated CIDRs
+  final String endpoint;
+  final String allowedIPs;
   final String dns;
   final int persistentKeepalive;
 
   const WireGuardConfig({
-    required this.privateKey,
     required this.publicKey,
     required this.endpoint,
     required this.allowedIPs,
@@ -33,7 +48,6 @@ class WireGuardConfig {
   });
 
   Map<String, dynamic> toJson() => {
-        'privateKey': privateKey,
         'publicKey': publicKey,
         'endpoint': endpoint,
         'allowedIPs': allowedIPs,
@@ -41,183 +55,285 @@ class WireGuardConfig {
         'persistentKeepalive': persistentKeepalive,
       };
 
-  factory WireGuardConfig.fromJson(Map<String, dynamic> j) => WireGuardConfig(
-        privateKey: j['privateKey'] as String,
-        publicKey: j['publicKey'] as String,
-        endpoint: j['endpoint'] as String,
-        allowedIPs: j['allowedIPs'] as String,
-        dns: j['dns'] as String,
-        persistentKeepalive: (j['persistentKeepalive'] as num? ?? 25).toInt(),
+  factory WireGuardConfig.fromJson(Map<String, dynamic> json) => WireGuardConfig(
+        publicKey: json['publicKey'] as String? ?? '',
+        endpoint: json['endpoint'] as String? ?? '',
+        allowedIPs: json['allowedIPs'] as String? ?? '',
+        dns: json['dns'] as String? ?? '',
+        persistentKeepalive:
+            (json['persistentKeepalive'] as num? ?? 25).toInt(),
       );
 }
 
+/// OpenVPN configuration. Inline private keys are rejected by validation; VPN
+/// Gate profiles contain only public server configuration and public CA data.
 class OpenVpnConfig {
-  final String configText; // .ovpn body (without inline secrets if possible)
-  final String caCert;
-  final String clientCert;
-  final String tlsKey;
+  final String configText;
   final bool authUserPass;
 
-  const OpenVpnConfig({
-    required this.configText,
-    this.caCert = '',
-    this.clientCert = '',
-    this.tlsKey = '',
-    this.authUserPass = true,
-  });
+  const OpenVpnConfig({required this.configText, this.authUserPass = true});
 
   Map<String, dynamic> toJson() => {
         'configText': configText,
-        'caCert': caCert,
-        'clientCert': clientCert,
-        'tlsKey': tlsKey,
         'authUserPass': authUserPass,
       };
 
-  factory OpenVpnConfig.fromJson(Map<String, dynamic> j) => OpenVpnConfig(
-        configText: j['configText'] as String,
-        caCert: j['caCert'] as String? ?? '',
-        clientCert: j['clientCert'] as String? ?? '',
-        tlsKey: j['tlsKey'] as String? ?? '',
-        authUserPass: j['authUserPass'] as bool? ?? true,
+  factory OpenVpnConfig.fromJson(Map<String, dynamic> json) => OpenVpnConfig(
+        configText: json['configText'] as String? ?? '',
+        authUserPass: json['authUserPass'] as bool? ?? true,
       );
 }
 
+/// Non-secret IKEv2 settings. Passwords and PSKs are secure-store values.
 class Ikev2Config {
-  final String server;
-  final String authType; // 'certificate' | 'eap-mschapv2' | 'psk'
-  final String eapIdentity;
-  final String psk;
+  final String identity;
+  final String authType; // eap-mschapv2 | psk | certificate
 
   const Ikev2Config({
-    required this.server,
+    this.identity = '',
     this.authType = 'eap-mschapv2',
-    this.eapIdentity = '',
-    this.psk = '',
   });
 
   Map<String, dynamic> toJson() => {
-        'server': server,
+        'identity': identity,
         'authType': authType,
-        'eapIdentity': eapIdentity,
-        'psk': psk,
       };
 
-  factory Ikev2Config.fromJson(Map<String, dynamic> j) => Ikev2Config(
-        server: j['server'] as String,
-        authType: j['authType'] as String? ?? 'eap-mschapv2',
-        eapIdentity: j['eapIdentity'] as String? ?? '',
-        psk: j['psk'] as String? ?? '',
+  factory Ikev2Config.fromJson(Map<String, dynamic> json) => Ikev2Config(
+        identity:
+            json['identity'] as String? ?? json['eapIdentity'] as String? ?? '',
+        authType: json['authType'] as String? ?? 'eap-mschapv2',
       );
 }
 
-/// A saved VPN connection profile (Windows Settings-like fields).
+class L2tpConfig {
+  /// Whether this is the documented VPN Gate L2TP profile (PSK/username/password
+  /// defaults of "vpn" apply only when this is true).
+  final bool vpnGateDefaults;
+
+  const L2tpConfig({this.vpnGateDefaults = false});
+
+  Map<String, dynamic> toJson() => {'vpnGateDefaults': vpnGateDefaults};
+
+  factory L2tpConfig.fromJson(Map<String, dynamic> json) => L2tpConfig(
+        vpnGateDefaults: json['vpnGateDefaults'] as bool? ?? false,
+      );
+}
+
+class VpnGateMetadata {
+  final String? countryCode;
+  final String? countryName;
+  final String? publishedIp;
+  final List<VpnType> publishedFormats;
+  final bool favorite;
+  final DateTime? lastSuccessfulConnection;
+
+  const VpnGateMetadata({
+    this.countryCode,
+    this.countryName,
+    this.publishedIp,
+    this.publishedFormats = const [],
+    this.favorite = false,
+    this.lastSuccessfulConnection,
+  });
+
+  VpnGateMetadata copyWith({
+    bool? favorite,
+    DateTime? lastSuccessfulConnection,
+  }) =>
+      VpnGateMetadata(
+        countryCode: countryCode,
+        countryName: countryName,
+        publishedIp: publishedIp,
+        publishedFormats: publishedFormats,
+        favorite: favorite ?? this.favorite,
+        lastSuccessfulConnection:
+            lastSuccessfulConnection ?? this.lastSuccessfulConnection,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'countryCode': countryCode,
+        'countryName': countryName,
+        'publishedIp': publishedIp,
+        'publishedFormats': publishedFormats.map((e) => e.name).toList(),
+        'favorite': favorite,
+        'lastSuccessfulConnection': lastSuccessfulConnection?.toIso8601String(),
+      };
+
+  factory VpnGateMetadata.fromJson(Map<String, dynamic> json) =>
+      VpnGateMetadata(
+        countryCode: json['countryCode'] as String?,
+        countryName: json['countryName'] as String?,
+        publishedIp: json['publishedIp'] as String?,
+        publishedFormats: (json['publishedFormats'] as List<dynamic>? ?? const [])
+            .map((value) => VpnType.values.where(
+                  (type) => type.name == value,
+                ))
+            .where((matches) => matches.isNotEmpty)
+            .map((matches) => matches.first)
+            .toList(),
+        favorite: json['favorite'] as bool? ?? false,
+        lastSuccessfulConnection:
+            DateTime.tryParse(json['lastSuccessfulConnection'] as String? ?? ''),
+      );
+}
+
+/// Persisted profile metadata. No password, PSK, private key, or private client
+/// certificate is serialized by this model.
 class VpnProfile {
   final String id;
-  final VpnProvider provider;
+  final ProfileKind kind;
   final String name;
-  final String server; // server name or address
+  final String server;
+  final int? port;
   final VpnType vpnType;
   final String? username;
-  final String? passwordRef; // key into OS secure store; never the raw value
   final WireGuardConfig? wireguard;
   final OpenVpnConfig? openvpn;
   final Ikev2Config? ikev2;
+  final L2tpConfig? l2tp;
+  final VpnGateMetadata? vpnGate;
   final bool isDefault;
 
   const VpnProfile({
     required this.id,
-    required this.provider,
+    required this.kind,
     required this.name,
     required this.server,
     required this.vpnType,
+    this.port,
     this.username,
-    this.passwordRef,
     this.wireguard,
     this.openvpn,
     this.ikev2,
+    this.l2tp,
+    this.vpnGate,
     this.isDefault = false,
   });
 
   VpnProfile copyWith({
+    ProfileKind? kind,
     String? name,
     String? server,
-    VpnProvider? provider,
+    int? port,
+    bool clearPort = false,
     VpnType? vpnType,
     String? username,
-    String? passwordRef,
+    bool clearUsername = false,
     WireGuardConfig? wireguard,
     OpenVpnConfig? openvpn,
     Ikev2Config? ikev2,
+    L2tpConfig? l2tp,
+    VpnGateMetadata? vpnGate,
     bool? isDefault,
   }) =>
       VpnProfile(
         id: id,
-        provider: provider ?? this.provider,
+        kind: kind ?? this.kind,
         name: name ?? this.name,
         server: server ?? this.server,
+        port: clearPort ? null : port ?? this.port,
         vpnType: vpnType ?? this.vpnType,
-        username: username ?? this.username,
-        passwordRef: passwordRef ?? this.passwordRef,
+        username: clearUsername ? null : username ?? this.username,
         wireguard: wireguard ?? this.wireguard,
         openvpn: openvpn ?? this.openvpn,
         ikev2: ikev2 ?? this.ikev2,
+        l2tp: l2tp ?? this.l2tp,
+        vpnGate: vpnGate ?? this.vpnGate,
         isDefault: isDefault ?? this.isDefault,
       );
 
   Map<String, dynamic> toJson() => {
         'id': id,
-        'provider': provider.name,
+        'kind': kind.name,
         'name': name,
         'server': server,
+        'port': port,
         'vpnType': vpnType.name,
         'username': username,
-        'passwordRef': passwordRef,
         'wireguard': wireguard?.toJson(),
         'openvpn': openvpn?.toJson(),
         'ikev2': ikev2?.toJson(),
+        'l2tp': l2tp?.toJson(),
+        'vpnGate': vpnGate?.toJson(),
         'isDefault': isDefault,
       };
 
-  factory VpnProfile.fromJson(Map<String, dynamic> j) => VpnProfile(
-        id: j['id'] as String,
-        provider: VpnProvider.values.firstWhere(
-          (e) => e.name == j['provider'],
-          orElse: () => VpnProvider.windowsBuiltIn,
-        ),
-        name: j['name'] as String,
-        server: j['server'] as String,
-        vpnType: VpnType.values.firstWhere(
-          (e) => e.name == j['vpnType'],
-          orElse: () => VpnType.builtIn,
-        ),
-        username: j['username'] as String?,
-        passwordRef: j['passwordRef'] as String?,
-        wireguard: (j['wireguard'] as Map<String, dynamic>?) != null
-            ? WireGuardConfig.fromJson(j['wireguard'] as Map<String, dynamic>)
-            : null,
-        openvpn: (j['openvpn'] as Map<String, dynamic>?) != null
-            ? OpenVpnConfig.fromJson(j['openvpn'] as Map<String, dynamic>)
-            : null,
-        ikev2: (j['ikev2'] as Map<String, dynamic>?) != null
-            ? Ikev2Config.fromJson(j['ikev2'] as Map<String, dynamic>)
-            : null,
-        isDefault: j['isDefault'] as bool? ?? false,
-      );
+  factory VpnProfile.fromJson(Map<String, dynamic> json) {
+    // v0.1 used "builtIn" without identifying the actual protocol. Preserve it
+    // as an explicit unavailable migration state; never silently substitute a
+    // different protocol.
+    final rawType = json['vpnType'] as String? ?? 'legacyUnknown';
+    final type = VpnType.values.firstWhere(
+      (candidate) => candidate.name == rawType,
+      orElse: () => VpnType.legacyUnknown,
+    );
+    final rawKind = json['kind'] as String?;
+    return VpnProfile(
+      id: json['id'] as String,
+      kind: ProfileKind.values.firstWhere(
+        (candidate) => candidate.name == rawKind,
+        orElse: () => ProfileKind.manual,
+      ),
+      name: json['name'] as String,
+      server: json['server'] as String,
+      port: (json['port'] as num?)?.toInt(),
+      vpnType: type,
+      username: json['username'] as String?,
+      wireguard: json['wireguard'] is Map
+          ? WireGuardConfig.fromJson(
+              Map<String, dynamic>.from(json['wireguard'] as Map),
+            )
+          : null,
+      openvpn: json['openvpn'] is Map
+          ? OpenVpnConfig.fromJson(
+              Map<String, dynamic>.from(json['openvpn'] as Map),
+            )
+          : null,
+      ikev2: json['ikev2'] is Map
+          ? Ikev2Config.fromJson(
+              Map<String, dynamic>.from(json['ikev2'] as Map),
+            )
+          : null,
+      l2tp: json['l2tp'] is Map
+          ? L2tpConfig.fromJson(
+              Map<String, dynamic>.from(json['l2tp'] as Map),
+            )
+          : null,
+      vpnGate: json['vpnGate'] is Map
+          ? VpnGateMetadata.fromJson(
+              Map<String, dynamic>.from(json['vpnGate'] as Map),
+            )
+          : null,
+      isDefault: json['isDefault'] as bool? ?? false,
+    );
+  }
 
   static VpnProfile create({
-    required VpnProvider provider,
     required String name,
     required String server,
     required VpnType vpnType,
+    ProfileKind kind = ProfileKind.manual,
+    int? port,
     String? username,
+    WireGuardConfig? wireguard,
+    OpenVpnConfig? openvpn,
+    Ikev2Config? ikev2,
+    L2tpConfig? l2tp,
+    VpnGateMetadata? vpnGate,
   }) =>
       VpnProfile(
         id: const Uuid().v4(),
-        provider: provider,
+        kind: kind,
         name: name,
         server: server,
+        port: port,
         vpnType: vpnType,
         username: username,
+        wireguard: wireguard,
+        openvpn: openvpn,
+        ikev2: ikev2,
+        l2tp: l2tp,
+        vpnGate: vpnGate,
       );
 }

@@ -138,7 +138,7 @@ class _ResolverTesterState extends State<_ResolverTester> {
     return SectionCard(
       title: 'Rule resolver (live test)',
       children: [
-        const Text('Enter a flow context and see the real engine decision.', style: TextStyle(fontSize: 13)),
+        const Text('Preview the shared policy decision. This is not proof of native packet enforcement.', style: TextStyle(fontSize: 13)),
         const SizedBox(height: 8),
         TextField(
           controller: _app,

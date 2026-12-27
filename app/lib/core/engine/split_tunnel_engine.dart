@@ -111,23 +111,27 @@ class SplitTunnelEngine {
 
   static List<int>? _parseV6(String s) {
     String str = s;
-    List<int>? tailBytes;
     if (str.contains('.')) {
       final lastColon = str.lastIndexOf(':');
+      if (lastColon < 0) return null;
       final v4 = _parseV4(str.substring(lastColon + 1));
       if (v4 == null) return null;
-      tailBytes = v4;
-      str = str.substring(0, lastColon);
+      final first = (v4[0] << 8) | v4[1];
+      final second = (v4[2] << 8) | v4[3];
+      str = '${str.substring(0, lastColon)}:'
+          '${first.toRadixString(16)}:${second.toRadixString(16)}';
     }
 
     final hasDouble = str.contains('::');
     late List<String> parts;
     if (hasDouble) {
       final sides = str.split('::');
+      if (sides.length != 2) return null;
       final left = sides[0].isEmpty ? <String>[] : sides[0].split(':');
       final right = sides[1].isEmpty ? <String>[] : sides[1].split(':');
       final missing = 8 - (left.length + right.length);
-      if (missing < 0) return null;
+      // A compressed address must replace at least one 16-bit group.
+      if (missing < 1) return null;
       parts = [...left, for (int i = 0; i < missing; i++) '0', ...right];
     } else {
       parts = str.split(':');
@@ -143,10 +147,6 @@ class SplitTunnelEngine {
       groups.add(v >> 8);
       groups.add(v & 0xFF);
     }
-    if (tailBytes != null) {
-      for (int i = 0; i < 4; i++) groups.removeLast();
-      groups.addAll(tailBytes);
-    }
     if (groups.length != 16) return null;
     return groups;
   }
@@ -160,7 +160,13 @@ class SplitTunnelEngine {
     final netStr = cidr.substring(0, slash);
     final prefix = int.tryParse(cidr.substring(slash + 1));
     final net = _parseIp(netStr);
-    if (net == null || prefix == null || net.length != ip.length) return false;
+    if (net == null ||
+        prefix == null ||
+        net.length != ip.length ||
+        prefix < 0 ||
+        prefix > net.length * 8) {
+      return false;
+    }
     return _prefixEqual(net, ip, prefix);
   }
 
@@ -169,7 +175,13 @@ class SplitTunnelEngine {
     if (dash == -1) return false;
     final start = _parseIp(range.substring(0, dash));
     final end = _parseIp(range.substring(dash + 1));
-    if (start == null || end == null || start.length != ip.length) return false;
+    if (start == null ||
+        end == null ||
+        start.length != ip.length ||
+        end.length != ip.length ||
+        _cmpBytes(start, end) > 0) {
+      return false;
+    }
     return _cmpBytes(start, ip) <= 0 && _cmpBytes(ip, end) <= 0;
   }
 

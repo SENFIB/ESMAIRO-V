@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:esmairo_v/app/app.dart';
@@ -39,4 +41,11 @@ void main() async {
       child: const EsmairoVApp(),
     ),
   );
+
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final profile = profileRepo.defaultProfile;
+    if (settingsStore.network.autoConnectOnLaunch && profile != null) {
+      unawaited(connection.connect(profile));
+    }
+  });
 }

@@ -12,7 +12,6 @@ class AppThemes {
       useMaterial3: true,
       brightness: Brightness.light,
       colorSchemeSeed: _brand,
-      fontFamily: 'Inter',
     );
     return base.copyWith(
       scaffoldBackgroundColor: const Color(0xFFF5F7FA),
@@ -42,7 +41,6 @@ class AppThemes {
       useMaterial3: true,
       brightness: Brightness.dark,
       colorSchemeSeed: _brandDark,
-      fontFamily: 'Inter',
     );
     return base.copyWith(
       scaffoldBackgroundColor: const Color(0xFF0B0F17),

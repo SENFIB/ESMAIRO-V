@@ -1,0 +1,156 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:esmairo_v/core/models/vpn_profile.dart';
+import 'package:esmairo_v/data/repositories/profile_repository.dart';
+import 'package:esmairo_v/data/storage/secure_storage.dart';
+
+class MemorySecretStore implements SecretStore {
+  final values = <String, String>{};
+
+  @override
+  Future<void> delete(String key) async => values.remove(key);
+
+  @override
+  Future<void> deleteAll() async => values.clear();
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async => values[key] = value;
+}
+
+const metadata = VpnGateMetadata(
+  countryCode: 'JP',
+  countryName: 'Japan',
+  publishedIp: '203.0.113.7',
+  publishedFormats: [VpnType.l2tpIpsec],
+);
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
+  test('concurrent unnamed VPN Gate profiles get unique sequential names', () async {
+    final secrets = MemorySecretStore();
+    final repository = ProfileRepository(secure: secrets);
+    await repository.init();
+    final created = await Future.wait([
+      repository.createVpnGateProfile(
+        requestedName: '',
+        server: '203.0.113.1',
+        protocol: VpnType.l2tpIpsec,
+        metadata: metadata,
+        useDocumentedL2tpDefaults: true,
+      ),
+      repository.createVpnGateProfile(
+        requestedName: '  ',
+        server: '203.0.113.2',
+        protocol: VpnType.l2tpIpsec,
+        metadata: metadata,
+      ),
+      repository.createVpnGateProfile(
+        requestedName: '',
+        server: '203.0.113.3',
+        protocol: VpnType.l2tpIpsec,
+        metadata: metadata,
+      ),
+    ]);
+    expect(created.map((profile) => profile.name), ['VPN 1', 'VPN 2', 'VPN 3']);
+    expect(
+      await secrets.read(SecureStorage.passwordKey(created.first.id)),
+      'vpn',
+    );
+    expect(
+      await secrets.read(SecureStorage.preSharedKey(created.first.id)),
+      'vpn',
+    );
+  });
+
+  test('OpenVPN defaults are applied only when format documents auth-user-pass', () async {
+    final secrets = MemorySecretStore();
+    final repository = ProfileRepository(secure: secrets);
+    await repository.init();
+    final profile = await repository.createVpnGateProfile(
+      requestedName: '',
+      server: '203.0.113.31',
+      protocol: VpnType.openvpn,
+      metadata: const VpnGateMetadata(
+        publishedFormats: [VpnType.openvpn],
+      ),
+      openvpn: const OpenVpnConfig(configText: 'client\nauth-user-pass'),
+      useDocumentedVpnGateCredentials: true,
+    );
+    expect(profile.username, 'vpn');
+    expect(await secrets.read(SecureStorage.passwordKey(profile.id)), 'vpn');
+    expect(await secrets.read(SecureStorage.preSharedKey(profile.id)), isNull);
+  });
+
+  test('separate repository instances coordinate through persisted lock state', () async {
+    final secrets = MemorySecretStore();
+    final firstRepository = ProfileRepository(secure: secrets);
+    final secondRepository = ProfileRepository(secure: secrets);
+    await Future.wait([firstRepository.init(), secondRepository.init()]);
+    final created = await Future.wait([
+      _create(firstRepository, '203.0.113.21'),
+      _create(secondRepository, '203.0.113.22'),
+    ]);
+    expect(created.map((profile) => profile.name).toSet(), {'VPN 1', 'VPN 2'});
+  });
+
+  test('lowest deleted VPN number is reused without renaming existing profiles', () async {
+    final repository = ProfileRepository(secure: MemorySecretStore());
+    await repository.init();
+    final first = await _create(repository, '203.0.113.1');
+    final second = await _create(repository, '203.0.113.2');
+    final third = await _create(repository, '203.0.113.3');
+    await repository.remove(second.id);
+    final replacement = await _create(repository, '203.0.113.4');
+
+    expect(first.name, 'VPN 1');
+    expect(third.name, 'VPN 3');
+    expect(replacement.name, 'VPN 2');
+  });
+
+  test('custom name is preserved exactly and duplicate is rejected', () async {
+    final repository = ProfileRepository(secure: MemorySecretStore());
+    await repository.init();
+    final profile = await repository.createVpnGateProfile(
+      requestedName: '  Tokyo Relay  ',
+      server: '203.0.113.8',
+      protocol: VpnType.l2tpIpsec,
+      metadata: metadata,
+    );
+    expect(profile.name, '  Tokyo Relay  ');
+    await expectLater(
+      repository.createVpnGateProfile(
+        requestedName: 'tokyo relay',
+        server: '203.0.113.9',
+        protocol: VpnType.l2tpIpsec,
+        metadata: metadata,
+      ),
+      throwsA(isA<ProfileRepositoryException>()),
+    );
+  });
+
+  test('names and stable IDs survive repository restart', () async {
+    final secrets = MemorySecretStore();
+    final repository = ProfileRepository(secure: secrets);
+    await repository.init();
+    final original = await _create(repository, '203.0.113.10');
+
+    final restored = ProfileRepository(secure: secrets);
+    await restored.init();
+    expect(restored.vpnGateProfiles.single.name, 'VPN 1');
+    expect(restored.vpnGateProfiles.single.id, original.id);
+  });
+}
+
+Future<VpnProfile> _create(ProfileRepository repository, String server) =>
+    repository.createVpnGateProfile(
+      requestedName: '',
+      server: server,
+      protocol: VpnType.l2tpIpsec,
+      metadata: metadata,
+    );

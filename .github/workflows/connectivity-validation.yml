@@ -1,0 +1,20 @@
+name: Real-device connectivity validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  instructions:
+    name: Connectivity test gate
+    # A repository-hosted runner cannot safely or reliably validate VPN routing.
+    # Enable this job only on an isolated self-hosted Windows/Android device lab.
+    if: ${{ false }}
+    runs-on: [self-hosted, esmairo-vpn-lab]
+    steps:
+      - uses: actions/checkout@v4
+      - run: >-
+          echo "Intentionally disabled until the device-lab harness and test server
+          credentials are provisioned. No synthetic PASS result is emitted."

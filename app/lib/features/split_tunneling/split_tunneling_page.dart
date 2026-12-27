@@ -6,14 +6,21 @@ import 'package:esmairo_v/data/repositories/split_tunnel_store.dart';
 import 'package:esmairo_v/shared/widgets/common.dart';
 
 class SplitTunnelingPage extends StatelessWidget {
-  const SplitTunnelingPage({super.key});
+  final int initialIndex;
+  final String title;
+
+  const SplitTunnelingPage({
+    super.key,
+    this.initialIndex = 0,
+    this.title = 'Split Tunneling',
+  });
 
   @override
   Widget build(BuildContext context) {
     final split = context.watch<SplitTunnelStore>();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Split Tunneling')),
+      appBar: AppBar(title: Text(title)),
       body: Column(
         children: [
           Padding(
@@ -38,6 +45,14 @@ class SplitTunnelingPage extends StatelessWidget {
                   _modeHint(split.mode),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
+                if (split.mode != TunnelMode.full)
+                  Text(
+                    'The selected native backend must advertise policy-routing support. Current RAS and platform-IKEv2 builds reject this mode rather than leaking traffic.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -45,6 +60,7 @@ class SplitTunnelingPage extends StatelessWidget {
           Expanded(
             child: DefaultTabController(
               length: 3,
+              initialIndex: initialIndex,
               child: Column(
                 children: [
                   const TabBar(
@@ -75,11 +91,11 @@ class SplitTunnelingPage extends StatelessWidget {
   String _modeHint(TunnelMode mode) {
     switch (mode) {
       case TunnelMode.full:
-        return 'All traffic goes through the VPN tunnel.';
+        return 'Policy: all supported traffic goes through the VPN tunnel.';
       case TunnelMode.split:
-        return 'Only selected apps/domains/IPs use the VPN; everything else goes direct.';
+        return 'Policy: only selected apps/domains/IPs use VPN; unmatched traffic is direct.';
       case TunnelMode.bypass:
-        return 'All traffic uses the VPN except the selected apps/domains/IPs (direct).';
+        return 'Policy: traffic uses VPN except selected direct applications/domains/IPs.';
     }
   }
 }
@@ -98,6 +114,7 @@ class _AppRulesTabState extends State<_AppRulesTab> {
     setState(() => _loading = true);
     final bridge = context.read<NativeVpnBridge>();
     final apps = await bridge.listApps();
+    if (!mounted) return;
     setState(() {
       _apps = apps;
       _loading = false;
@@ -113,8 +130,8 @@ class _AppRulesTabState extends State<_AppRulesTab> {
       padding: const EdgeInsets.all(16),
       children: [
         if (_apps.isEmpty)
-          const EmptyHint('App list requires the native engine (Android VpnService / Windows WFP). '
-              'You can still add apps manually by package or exe name.')
+          const EmptyHint('Application discovery is unavailable from this native build. '
+              'Rules may be prepared, but connect is rejected unless the selected backend can enforce them.')
         else
           ..._apps.map((a) => CheckboxListTile(
                 title: Text(a.name),

@@ -81,6 +81,24 @@ void main() {
       );
     });
 
+    test('IPv4-mapped IPv6 containment', () {
+      final rules = [
+        SplitRule.create(
+          type: RuleType.ipRange,
+          target: '::ffff:192.0.2.0/120',
+          route: RouteChoice.vpn,
+        ),
+      ];
+      expect(
+        SplitTunnelEngine.resolve(
+          TunnelMode.split,
+          rules,
+          ip: '::ffff:192.0.2.9',
+        ),
+        RouteChoice.vpn,
+      );
+    });
+
     test('IP range containment', () {
       final rules = [
         SplitRule.create(
@@ -113,6 +131,20 @@ void main() {
       expect(
         SplitTunnelEngine.resolve(TunnelMode.split, rules, domain: 'example.com'),
         RouteChoice.vpn,
+      );
+    });
+
+    test('invalid CIDR prefixes fail closed without throwing', () {
+      final rules = [
+        SplitRule.create(
+          type: RuleType.ipRange,
+          target: '10.0.0.0/99',
+          route: RouteChoice.vpn,
+        ),
+      ];
+      expect(
+        SplitTunnelEngine.resolve(TunnelMode.split, rules, ip: '10.0.0.1'),
+        RouteChoice.direct,
       );
     });
 

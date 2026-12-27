@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:esmairo_v/core/models/log_entry.dart';
@@ -9,15 +11,21 @@ import 'package:esmairo_v/core/models/network_settings.dart';
 /// insertion (no passwords / private keys).
 class SettingsStore extends ChangeNotifier {
   ThemeMode _themeMode = ThemeMode.system;
+  Locale _locale = const Locale('fa');
   NetworkSettings _network = const NetworkSettings();
   final List<LogEntry> _logs = [];
 
   ThemeMode get themeMode => _themeMode;
+  Locale get locale => _locale;
   NetworkSettings get network => _network;
   List<LogEntry> get logs => List.unmodifiable(_logs);
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
+    final language = prefs.getString('languageCode');
+    if (language == 'en' || language == 'fa') {
+      _locale = Locale(language!);
+    }
     final theme = prefs.getString('themeMode');
     if (theme != null) {
       _themeMode = ThemeMode.values.firstWhere(
@@ -52,6 +60,13 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setLocale(Locale locale) {
+    if (locale.languageCode != 'fa' && locale.languageCode != 'en') return;
+    _locale = Locale(locale.languageCode);
+    _persist();
+    notifyListeners();
+  }
+
   void updateNetwork(NetworkSettings next) {
     _network = next;
     _persist();
@@ -74,6 +89,7 @@ class SettingsStore extends ChangeNotifier {
   Future<void> _persist() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('themeMode', _themeMode.name);
+    await prefs.setString('languageCode', _locale.languageCode);
     await prefs.setString('networkSettings', _encode(_network.toJson()));
   }
 
@@ -82,16 +98,8 @@ class SettingsStore extends ChangeNotifier {
     await prefs.setStringList('logs', _logs.map((e) => _encode(e.toJson())).toList());
   }
 
-  Map<String, dynamic> _decode(String s) {
-    // Minimal JSON parse without dart:convert import clutter.
-    // (Uses dart:convert under the hood via a top-level helper.)
-    return _jsonDecode(s);
-  }
+  Map<String, dynamic> _decode(String value) =>
+      Map<String, dynamic>.from(jsonDecode(value) as Map);
 
-  String _encode(Map<String, dynamic> m) => _jsonEncode(m);
+  String _encode(Map<String, dynamic> value) => jsonEncode(value);
 }
-
-// dart:convert is imported once here to keep model files free of it where possible.
-import 'dart:convert' as _c;
-Map<String, dynamic> _jsonDecode(String s) => Map<String, dynamic>.from(_c.jsonDecode(s));
-String _jsonEncode(Map<String, dynamic> m) => _c.jsonEncode(m);

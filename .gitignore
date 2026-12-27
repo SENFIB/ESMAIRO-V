@@ -1,0 +1,32 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+build/
+coverage/
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+app/pubspec.lock
+
+# Android
+app/android/local.properties
+app/android/.gradle/
+app/android/gradle/wrapper/gradle-wrapper.jar
+*.jks
+*.keystore
+key.properties
+
+# Windows
+app/windows/flutter/ephemeral/
+*.user
+*.suo
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.py[cod]

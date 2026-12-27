@@ -1,0 +1,111 @@
+name: ESMAIRO V CI
+
+on:
+  push:
+    branches: [main, 'arena/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  repository-contracts:
+    name: Repository contract checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run repository contract checks
+        run: |
+          mkdir -p reports
+          python3 scripts/verify_repository.py | tee reports/repository-contracts.txt
+          python3 scripts/splittunnel_engine.py | tee reports/split-routing-reference.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: repository-contract-reports
+          path: reports/
+
+  flutter:
+    name: Flutter analysis and tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: stable
+          cache: true
+      - name: Resolve dependencies
+        working-directory: app
+        run: flutter pub get
+      - name: Analyze
+        working-directory: app
+        run: |
+          mkdir -p ../reports
+          flutter analyze 2>&1 | tee ../reports/flutter-analyze.txt
+      - name: Unit tests
+        working-directory: app
+        run: flutter test --reporter expanded 2>&1 | tee ../reports/flutter-tests.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flutter-report
+          path: reports/
+
+  android:
+    name: Android native build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: stable
+          cache: true
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.3'
+      - name: Generate pinned Gradle wrapper binary
+        working-directory: app/android
+        run: gradle wrapper --gradle-version 8.3
+      - name: Build debug APK (Kotlin and manifest included)
+        working-directory: app
+        run: |
+          mkdir -p ../reports
+          set -o pipefail
+          flutter build apk --debug 2>&1 | tee ../reports/android-build.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-build-report
+          path: reports/android-build.txt
+
+  windows:
+    name: Windows native build
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: stable
+          cache: true
+      - name: Build Windows runner and RAS plugin
+        shell: pwsh
+        working-directory: app
+        run: |
+          New-Item -ItemType Directory -Force ../reports | Out-Null
+          flutter config --enable-windows-desktop
+          flutter pub get
+          flutter build windows --debug *>&1 | Tee-Object ../reports/windows-build.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-native-build-report
+          path: reports/windows-build.txt

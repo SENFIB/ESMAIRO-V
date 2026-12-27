@@ -13,25 +13,38 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-
     kotlinOptions {
         jvmTarget = "17"
     }
 
     defaultConfig {
         applicationId = "com.esmairo.vpnclient"
-        minSdk = 26 // Android 8.0
+        minSdk = 26
         targetSdk = flutter.targetSdkVersion
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
+    }
+
+    def releaseStore = System.getenv("ESMAIRO_ANDROID_KEYSTORE")
+    signingConfigs {
+        if (releaseStore != null) {
+            release {
+                storeFile file(releaseStore)
+                storePassword System.getenv("ESMAIRO_ANDROID_STORE_PASSWORD")
+                keyAlias System.getenv("ESMAIRO_ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ESMAIRO_ANDROID_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
-            // TODO: configure signing for production releases.
-            signingConfig = signingConfigs.debug
-            minifyEnabled = false
-            shrinkResources = false
+            if (releaseStore != null) {
+                signingConfig signingConfigs.release
+            }
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
     }
 }

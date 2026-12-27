@@ -43,22 +43,24 @@ class DashboardPage extends StatelessWidget {
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
-                      icon: Icon(state.status.isActive ? Icons.stop_rounded : Icons.power_settings_new_rounded),
-                      label: Text(state.status.isActive ? 'Disconnect' : 'Connect'),
+                      icon: Icon(state.status.isConnected
+                          ? Icons.stop_rounded
+                          : Icons.power_settings_new_rounded),
+                      label: Text(state.status.isConnected ? 'Disconnect' : 'Connect'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: state.status.isActive ? Colors.redAccent : null,
+                        backgroundColor: state.status.isConnected ? Colors.redAccent : null,
                         padding: const EdgeInsets.symmetric(vertical: 16),
                       ),
-                      onPressed: connectable
-                          ? () {
-                              if (state.status.isActive) {
+                      onPressed: !connectable || state.status.isBusy
+                          ? null
+                          : () {
+                              if (state.status.isConnected) {
                                 conn.disconnect();
                               } else {
                                 final p = profiles.defaultProfile;
                                 if (p != null) conn.connect(p);
                               }
-                            }
-                          : null,
+                            },
                     ),
                   ),
                 ],
@@ -101,10 +103,15 @@ class DashboardPage extends StatelessWidget {
     switch (s) {
       case ConnectionStatus.connected:
         return Colors.green;
+      case ConnectionStatus.initializing:
+      case ConnectionStatus.waitingForPermission:
       case ConnectionStatus.connecting:
+      case ConnectionStatus.authenticating:
+      case ConnectionStatus.establishingTunnel:
       case ConnectionStatus.reconnecting:
+      case ConnectionStatus.disconnecting:
         return Colors.orange;
-      case ConnectionStatus.error:
+      case ConnectionStatus.failed:
         return Colors.red;
       case ConnectionStatus.disconnected:
         return Colors.grey;
@@ -139,13 +146,13 @@ class _StatusRing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = {
-      ConnectionStatus.connected: Colors.green,
-      ConnectionStatus.connecting: Colors.orange,
-      ConnectionStatus.reconnecting: Colors.orange,
-      ConnectionStatus.error: Colors.red,
-      ConnectionStatus.disconnected: Colors.grey,
-    }[status]!;
+    final color = status == ConnectionStatus.connected
+        ? Colors.green
+        : status == ConnectionStatus.failed
+            ? Colors.red
+            : status == ConnectionStatus.disconnected
+                ? Colors.grey
+                : Colors.orange;
     return SizedBox(
       width: 96,
       height: 96,
@@ -153,7 +160,12 @@ class _StatusRing extends StatelessWidget {
         alignment: Alignment.center,
         children: [
           CircularProgressIndicator(
-            value: status == ConnectionStatus.connected ? 1 : null,
+            value: status == ConnectionStatus.connected
+                ? 1
+                : status == ConnectionStatus.disconnected ||
+                        status == ConnectionStatus.failed
+                    ? 0
+                    : null,
             strokeWidth: 8,
             color: color,
             backgroundColor: color.withOpacity(0.2),
@@ -161,7 +173,7 @@ class _StatusRing extends StatelessWidget {
           Icon(
             status == ConnectionStatus.connected
                 ? Icons.shield_rounded
-                : status == ConnectionStatus.error
+                : status == ConnectionStatus.failed
                     ? Icons.error_outline_rounded
                     : Icons.shield_outlined,
             size: 40,

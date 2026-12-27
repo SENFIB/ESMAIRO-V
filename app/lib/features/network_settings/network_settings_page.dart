@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:esmairo_v/core/models/network_settings.dart';
@@ -26,124 +28,194 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
   Future<void> _refresh() async {
     setState(() => _loading = true);
     final bridge = context.read<NativeVpnBridge>();
-    final routes = await bridge.fetchRouteTable();
-    final dns = await bridge.fetchDnsStatus();
+    final values = await Future.wait<dynamic>([
+      bridge.fetchRouteTable(),
+      bridge.fetchDnsStatus(),
+    ]);
+    if (!mounted) return;
     setState(() {
-      _routeTable = routes;
-      _dnsStatus = dns;
+      _routeTable = values[0] as String;
+      _dnsStatus = values[1] as Map<String, dynamic>;
       _loading = false;
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final settings = context.watch<SettingsStore>();
-    final n = settings.network;
-
+    final store = context.watch<SettingsStore>();
+    final settings = store.network;
     return Scaffold(
-      appBar: AppBar(title: const Text('Network & Security')),
+      appBar: AppBar(title: const Text('DNS & Advanced Settings')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           SectionCard(
-            title: 'Security',
+            title: 'Connection protection',
             children: [
+              DropdownButtonFormField<KillSwitchMode>(
+                value: settings.killSwitchMode,
+                decoration: const InputDecoration(
+                  labelText: 'Kill switch policy',
+                  border: OutlineInputBorder(),
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: KillSwitchMode.disabled,
+                    child: Text('Disabled'),
+                  ),
+                  DropdownMenuItem(
+                    value: KillSwitchMode.onUnexpectedDisconnect,
+                    child: Text('Block on unexpected disconnect'),
+                  ),
+                  DropdownMenuItem(
+                    value: KillSwitchMode.strict,
+                    child: Text('Strict'),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value != null) {
+                    store.updateNetwork(settings.copyWith(killSwitchMode: value));
+                  }
+                },
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'A backend rejects connection when the selected policy cannot be enforced. ESMAIRO V never labels an unavailable firewall policy as active.',
+                style: TextStyle(fontSize: 12),
+              ),
+              const Divider(height: 24),
               SettingsSwitch(
-                label: 'Kill Switch',
-                subtitle: 'Block all traffic if the tunnel drops (OS-level).',
-                value: n.killSwitch,
-                onChanged: (v) => settings.updateNetwork(n.copyWith(killSwitch: v)),
+                label: 'DNS leak protection',
+                subtitle: 'Requires support from the selected native backend.',
+                value: settings.dnsLeakProtection,
+                onChanged: (value) => store.updateNetwork(
+                  settings.copyWith(dnsLeakProtection: value),
+                ),
               ),
               SettingsSwitch(
-                label: 'DNS Leak Protection',
-                subtitle: 'Force all DNS through the tunnel DNS.',
-                value: n.dnsLeakProtection,
-                onChanged: (v) => settings.updateNetwork(n.copyWith(dnsLeakProtection: v)),
-              ),
-              SettingsSwitch(
-                label: 'Automatic Reconnect',
-                value: n.autoReconnect,
-                onChanged: (v) => settings.updateNetwork(n.copyWith(autoReconnect: v)),
+                label: 'Automatic reconnect',
+                value: settings.autoReconnect,
+                onChanged: (value) => store.updateNetwork(
+                  settings.copyWith(autoReconnect: value),
+                ),
               ),
               SettingsSwitch(
                 label: 'Connect on launch',
-                value: n.autoConnectOnLaunch,
-                onChanged: (v) => settings.updateNetwork(n.copyWith(autoConnectOnLaunch: v)),
-              ),
-              SettingsSwitch(
-                label: 'Block on network change',
-                subtitle: 'Re-evaluate kill switch when the network changes.',
-                value: n.blockOnNetworkChange,
-                onChanged: (v) => settings.updateNetwork(n.copyWith(blockOnNetworkChange: v)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          SectionCard(
-            title: 'Protocol & addressing',
-            children: [
-              SettingsSwitch(
-                label: 'IPv4',
-                value: n.ipv4,
-                onChanged: (v) => settings.updateNetwork(n.copyWith(ipv4: v)),
-              ),
-              SettingsSwitch(
-                label: 'IPv6',
-                value: n.ipv6,
-                onChanged: (v) => settings.updateNetwork(n.copyWith(ipv6: v)),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  const Text('MTU', style: TextStyle(fontWeight: FontWeight.w500)),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Slider(
-                      value: n.mtu.toDouble(),
-                      min: 576,
-                      max: 1500,
-                      divisions: 92,
-                      label: '${n.mtu}',
-                      onChanged: (v) => settings.updateNetwork(n.copyWith(mtu: v.toInt())),
-                    ),
-                  ),
-                  SizedBox(width: 48, child: Text('${n.mtu}', textAlign: TextAlign.end)),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          SectionCard(
-            title: 'Custom DNS',
-            children: [
-              ...n.customDns.map((d) => ListTile(
-                    dense: true,
-                    title: Text(d),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.remove_circle_outline_rounded),
-                      onPressed: () => settings.updateNetwork(
-                        n.copyWith(customDns: n.customDns.where((e) => e != d).toList()),
-                      ),
-                    ),
-                  )),
-              _DnsAddRow(
-                onAdd: (v) => settings.updateNetwork(
-                  n.copyWith(customDns: [...n.customDns, v]),
+                value: settings.autoConnectOnLaunch,
+                onChanged: (value) => store.updateNetwork(
+                  settings.copyWith(autoConnectOnLaunch: value),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 16),
           SectionCard(
-            title: 'Live status',
-            trailing: _loading
-                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                : IconButton(icon: const Icon(Icons.refresh_rounded), onPressed: _refresh),
+            title: 'DNS',
             children: [
-              Text('DNS status: ${_dnsStatus['status'] ?? 'unknown'}'
-                  '${_dnsStatus['servers'] != null ? ' (${_dnsStatus['servers']})' : ''}'),
-              const SizedBox(height: 8),
-              const Text('Route table', style: TextStyle(fontWeight: FontWeight.w600)),
+              SegmentedButton<DnsMode>(
+                selected: {settings.dnsMode},
+                onSelectionChanged: (selection) => store.updateNetwork(
+                  settings.copyWith(dnsMode: selection.first),
+                ),
+                segments: const [
+                  ButtonSegment(
+                    value: DnsMode.automatic,
+                    label: Text('Automatic'),
+                  ),
+                  ButtonSegment(
+                    value: DnsMode.custom,
+                    label: Text('Custom'),
+                  ),
+                  ButtonSegment(
+                    value: DnsMode.throughVpn,
+                    label: Text('VPN'),
+                  ),
+                ],
+              ),
+              if (settings.dnsMode == DnsMode.custom) ...[
+                const SizedBox(height: 12),
+                ...settings.customDns.map(
+                  (server) => ListTile(
+                    dense: true,
+                    title: Text(server),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.remove_circle_outline_rounded),
+                      onPressed: () => store.updateNetwork(
+                        settings.copyWith(
+                          customDns: settings.customDns
+                              .where((value) => value != server)
+                              .toList(),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                _DnsAddRow(
+                  onAdd: (server) => store.updateNetwork(
+                    settings.copyWith(
+                      customDns: [...settings.customDns, server],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 16),
+          SectionCard(
+            title: 'Addressing',
+            children: [
+              SettingsSwitch(
+                label: 'IPv4',
+                value: settings.ipv4,
+                onChanged: (value) =>
+                    store.updateNetwork(settings.copyWith(ipv4: value)),
+              ),
+              SettingsSwitch(
+                label: 'IPv6',
+                value: settings.ipv6,
+                onChanged: (value) =>
+                    store.updateNetwork(settings.copyWith(ipv6: value)),
+              ),
+              Row(
+                children: [
+                  const Text('MTU'),
+                  Expanded(
+                    child: Slider(
+                      value: settings.mtu.toDouble(),
+                      min: 1280,
+                      max: 1500,
+                      divisions: 22,
+                      label: settings.mtu.toString(),
+                      onChanged: (value) => store.updateNetwork(
+                        settings.copyWith(mtu: value.toInt()),
+                      ),
+                    ),
+                  ),
+                  Text(settings.mtu.toString()),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          SectionCard(
+            title: 'Native diagnostics',
+            trailing: _loading
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : IconButton(
+                    icon: const Icon(Icons.refresh_rounded),
+                    onPressed: _refresh,
+                  ),
+            children: [
+              SelectableText('DNS: ${_dnsStatus.toString()}'),
+              const SizedBox(height: 10),
+              const Text(
+                'Route table',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
               const SizedBox(height: 6),
               Container(
                 width: double.infinity,
@@ -151,14 +223,11 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
                 decoration: BoxDecoration(
                   color: Theme.of(context).canvasColor,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Theme.of(context).dividerColor),
                 ),
-                child: SelectableText(_routeTable ?? '(loading…)', style: const TextStyle(fontSize: 12)),
-              ),
-              const SizedBox(height: 10),
-              FilledButton.tonal(
-                onPressed: () => context.read<NativeVpnBridge>().simulateNetworkChange(),
-                child: const Text('Simulate network change'),
+                child: SelectableText(
+                  _routeTable ?? '(loading)',
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                ),
               ),
             ],
           ),
@@ -170,42 +239,54 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
 
 class _DnsAddRow extends StatefulWidget {
   final ValueChanged<String> onAdd;
+
   const _DnsAddRow({required this.onAdd});
+
   @override
   State<_DnsAddRow> createState() => _DnsAddRowState();
 }
 
 class _DnsAddRowState extends State<_DnsAddRow> {
-  final _c = TextEditingController();
+  final TextEditingController _controller = TextEditingController();
+  String? _error;
+
   @override
   void dispose() {
-    _c.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
             child: TextField(
-              controller: _c,
-              decoration: const InputDecoration(hintText: '1.1.1.1', border: OutlineInputBorder()),
+              controller: _controller,
+              decoration: InputDecoration(
+                hintText: '1.1.1.1 or 2606:4700:4700::1111',
+                errorText: _error,
+                border: const OutlineInputBorder(),
+              ),
               onSubmitted: _submit,
             ),
           ),
           const SizedBox(width: 8),
-          ElevatedButton(
-            onPressed: () => _submit(_c.text),
+          FilledButton(
+            onPressed: () => _submit(_controller.text),
             child: const Text('Add'),
           ),
         ],
       );
 
-  void _submit(String v) {
-    final val = v.trim();
-    if (val.isNotEmpty) {
-      widget.onAdd(val);
-      _c.clear();
+  void _submit(String input) {
+    final server = input.trim();
+    if (InternetAddress.tryParse(server) == null) {
+      setState(() => _error = 'Enter a valid IPv4 or IPv6 address.');
+      return;
     }
+    setState(() => _error = null);
+    widget.onAdd(server);
+    _controller.clear();
   }
 }

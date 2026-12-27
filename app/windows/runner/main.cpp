@@ -5,42 +5,29 @@
 #include "flutter_window.h"
 #include "utils.h"
 
-// ESMAIRO-V: include the native VPN plugin registration.
-#include <flutter/plugin_registrar_windows.h>
-
-// Declared in vpn_plugin.cc (native/windows integration build).
-void RegisterVpnPlugin(flutter::PluginRegistrarWindows* registrar);
-
-int APIENTRY wWinMain(_In_ int argc, _In_ wchar_t* argv[], _In_ wchar_t* envp,
-                      _In_ int cmd_show) {
-  (void)envp;
-  (void)cmd_show;
-
-  // Attach to console when present (for headless logging) or create a window.
-  ::AttachConsole(ATTACH_PARENT_PROCESS);
-  ::freopen("CONOUT$", "w", stdout);
-  ::freopen("CONOUT$", "w", stderr);
-
+int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE previous,
+                      _In_ wchar_t* command_line, _In_ int show_command) {
+  if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {
+    CreateAndAttachConsole();
+  }
+  ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
   flutter::DartProject project(L"data");
-  project.set_dart_entrypoint_arguments(argv + 1, argc);
+  project.set_dart_entrypoint_arguments(GetCommandLineArguments());
 
   FlutterWindow window(project);
-  Win32Window::Point origin(10, 10);
-  Win32Window::Size size(900, 720);
-  if (!window.CreateAndShow(L"ESMAIRO-V", origin, size)) {
+  const Win32Window::Point origin(10, 10);
+  const Win32Window::Size size(1180, 760);
+  if (!window.Create(L"ESMAIRO V", origin, size)) {
+    ::CoUninitialize();
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);
 
-  // ESMAIRO-V: register the native VPN engine (Wintun + WFP) with the Flutter engine.
-  RegisterVpnPlugin(flutter::PluginRegistrarManager::GetInstance()
-                        ->GetRegistrar<flutter::PluginRegistrarWindows>(window.GetFlutterViewId()));
-
-  ::MSG msg;
-  while (::GetMessage(&msg, nullptr, 0, 0)) {
-    ::TranslateMessage(&msg);
-    ::DispatchMessage(&msg);
+  MSG message;
+  while (::GetMessage(&message, nullptr, 0, 0)) {
+    ::TranslateMessage(&message);
+    ::DispatchMessage(&message);
   }
-  ::FreeConsole();
+  ::CoUninitialize();
   return EXIT_SUCCESS;
 }

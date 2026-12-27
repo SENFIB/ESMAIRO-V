@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Fast, dependency-free repository contract checks.
+
+These checks do not claim native connectivity. They catch regressions in the
+versioned channel, secret serialization boundary, manifest, and mandatory docs.
+"""
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+failures: list[str] = []
+
+
+def require(path: str, needle: str | None = None) -> None:
+    file = ROOT / path
+    if not file.is_file():
+        failures.append(f"missing: {path}")
+        return
+    if needle is not None and needle not in file.read_text(encoding="utf-8"):
+        failures.append(f"{path}: missing {needle!r}")
+
+
+for document in (
+    "docs/ENGINEERING_AUDIT.md",
+    "docs/IMPLEMENTATION_ROADMAP.md",
+    "docs/PLATFORM_COMPATIBILITY.md",
+):
+    require(document)
+
+require("app/lib/data/platform/native_vpn_bridge.dart", "interfaceVersion = 1")
+require("native/windows/vpn_plugin.cc", '"interfaceVersion"')
+require("app/android/app/src/main/kotlin/com/esmairo/vpnclient/VpnEngineChannel.kt", "INTERFACE_VERSION = 1")
+require("native/windows/ras_engine.cpp", "RasDialW")
+require("app/android/app/src/main/kotlin/com/esmairo/vpnclient/PlatformIkev2Engine.kt", "Ikev2VpnProfile.Builder")
+require("app/lib/features/vpn_gate/vpn_gate_page.dart", "createVpnGateProfile")
+
+profile = (ROOT / "app/lib/core/models/vpn_profile.dart").read_text(encoding="utf-8")
+serialized_block = profile[profile.index("Map<String, dynamic> toJson() =>", profile.index("class VpnProfile")) :]
+for forbidden in ("'password'", "'preSharedKey'", "'privateKey'"):
+    if forbidden in serialized_block:
+        failures.append(f"VpnProfile serialization contains forbidden key {forbidden}")
+
+manifest = (ROOT / "app/android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+if "QUERY_ALL_PACKAGES" in manifest:
+    failures.append("Android manifest uses overbroad QUERY_ALL_PACKAGES")
+if "EsmairoVpnService" in manifest:
+    failures.append("Android manifest still advertises the removed packet-dropping VpnService")
+
+registry = (ROOT / "app/lib/core/engine/protocol_registry.dart").read_text(encoding="utf-8")
+if "PPTP is cryptographically obsolete" not in registry:
+    failures.append("protocol registry does not document disabled PPTP")
+
+if failures:
+    print("REPOSITORY CONTRACT CHECKS FAILED")
+    for failure in failures:
+        print(f"[FAIL] {failure}")
+    sys.exit(1)
+
+print("[PASS] mandatory audit documents exist")
+print("[PASS] native channel interface is versioned on Dart/Kotlin/C++")
+print("[PASS] real Windows RAS and Android platform-IKEv2 API calls are present")
+print("[PASS] profile metadata serializer excludes credential fields")
+print("[PASS] Android manifest does not overclaim the removed VpnService")
+print("[PASS] PPTP remains disabled in the registry")
+print("NOTE: static contracts are not native build or connectivity evidence")

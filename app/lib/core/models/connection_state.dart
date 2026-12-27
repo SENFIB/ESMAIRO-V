@@ -1,78 +1,166 @@
-/// Connection lifecycle states (matches the brief exactly).
+import 'package:esmairo_v/core/engine/vpn_error.dart';
+import 'package:esmairo_v/core/models/split_rule.dart';
+
+/// Versioned connection lifecycle shared by Dart, Kotlin, and C++.
 enum ConnectionStatus {
   disconnected,
+  initializing,
+  waitingForPermission,
   connecting,
+  authenticating,
+  establishingTunnel,
   connected,
   reconnecting,
-  error,
+  disconnecting,
+  failed,
 }
 
 extension ConnectionStatusX on ConnectionStatus {
-  String get label {
-    switch (this) {
-      case ConnectionStatus.disconnected:
-        return 'Disconnected';
-      case ConnectionStatus.connecting:
-        return 'Connecting';
-      case ConnectionStatus.connected:
-        return 'Connected';
-      case ConnectionStatus.reconnecting:
-        return 'Reconnecting';
-      case ConnectionStatus.error:
-        return 'Error';
-    }
-  }
+  String get label => switch (this) {
+        ConnectionStatus.disconnected => 'Disconnected',
+        ConnectionStatus.initializing => 'Initializing',
+        ConnectionStatus.waitingForPermission => 'Waiting for permission',
+        ConnectionStatus.connecting => 'Connecting',
+        ConnectionStatus.authenticating => 'Authenticating',
+        ConnectionStatus.establishingTunnel => 'Establishing tunnel',
+        ConnectionStatus.connected => 'Connected',
+        ConnectionStatus.reconnecting => 'Reconnecting',
+        ConnectionStatus.disconnecting => 'Disconnecting',
+        ConnectionStatus.failed => 'Failed',
+      };
 
-  bool get isActive =>
-      this == ConnectionStatus.connected || this == ConnectionStatus.reconnecting;
+  bool get isConnected => this == ConnectionStatus.connected;
+  bool get isBusy => switch (this) {
+        ConnectionStatus.initializing ||
+        ConnectionStatus.waitingForPermission ||
+        ConnectionStatus.connecting ||
+        ConnectionStatus.authenticating ||
+        ConnectionStatus.establishingTunnel ||
+        ConnectionStatus.reconnecting ||
+        ConnectionStatus.disconnecting => true,
+        _ => false,
+      };
 }
 
-/// Snapshot of the live connection, fed to the dashboard.
+class ConnectionStateMachine {
+  static const _allowed = <ConnectionStatus, Set<ConnectionStatus>>{
+    ConnectionStatus.disconnected: {
+      ConnectionStatus.initializing,
+      ConnectionStatus.connecting,
+    },
+    ConnectionStatus.initializing: {
+      ConnectionStatus.waitingForPermission,
+      ConnectionStatus.connecting,
+      ConnectionStatus.failed,
+      ConnectionStatus.disconnected,
+    },
+    ConnectionStatus.waitingForPermission: {
+      ConnectionStatus.connecting,
+      ConnectionStatus.failed,
+      ConnectionStatus.disconnected,
+    },
+    ConnectionStatus.connecting: {
+      ConnectionStatus.authenticating,
+      ConnectionStatus.establishingTunnel,
+      ConnectionStatus.connected,
+      ConnectionStatus.failed,
+      ConnectionStatus.disconnecting,
+    },
+    ConnectionStatus.authenticating: {
+      ConnectionStatus.establishingTunnel,
+      ConnectionStatus.connected,
+      ConnectionStatus.failed,
+      ConnectionStatus.disconnecting,
+    },
+    ConnectionStatus.establishingTunnel: {
+      ConnectionStatus.connected,
+      ConnectionStatus.failed,
+      ConnectionStatus.disconnecting,
+    },
+    ConnectionStatus.connected: {
+      ConnectionStatus.reconnecting,
+      ConnectionStatus.disconnecting,
+      ConnectionStatus.failed,
+    },
+    ConnectionStatus.reconnecting: {
+      ConnectionStatus.connecting,
+      ConnectionStatus.connected,
+      ConnectionStatus.failed,
+      ConnectionStatus.disconnecting,
+    },
+    ConnectionStatus.disconnecting: {
+      ConnectionStatus.disconnected,
+      ConnectionStatus.failed,
+    },
+    ConnectionStatus.failed: {
+      ConnectionStatus.initializing,
+      ConnectionStatus.reconnecting,
+      ConnectionStatus.disconnecting,
+      ConnectionStatus.disconnected,
+    },
+  };
+
+  static bool canTransition(ConnectionStatus from, ConnectionStatus to) =>
+      from == to || (_allowed[from]?.contains(to) ?? false);
+}
+
 class ConnectionStateData {
   final ConnectionStatus status;
+  final String? profileId;
   final String? serverName;
   final String? publicIp;
   final String? activeProtocol;
   final DateTime? connectedAt;
   final TunnelMode? tunnelMode;
+  final VpnErrorCode? errorCode;
+  final String? errorComponent;
   final String? errorMessage;
 
   const ConnectionStateData({
     this.status = ConnectionStatus.disconnected,
+    this.profileId,
     this.serverName,
     this.publicIp,
     this.activeProtocol,
     this.connectedAt,
     this.tunnelMode,
+    this.errorCode,
+    this.errorComponent,
     this.errorMessage,
   });
 
   ConnectionStateData copyWith({
     ConnectionStatus? status,
+    String? profileId,
     String? serverName,
     String? publicIp,
     String? activeProtocol,
     DateTime? connectedAt,
     TunnelMode? tunnelMode,
+    VpnErrorCode? errorCode,
+    String? errorComponent,
     String? errorMessage,
+    bool clearError = false,
   }) =>
       ConnectionStateData(
         status: status ?? this.status,
+        profileId: profileId ?? this.profileId,
         serverName: serverName ?? this.serverName,
         publicIp: publicIp ?? this.publicIp,
         activeProtocol: activeProtocol ?? this.activeProtocol,
         connectedAt: connectedAt ?? this.connectedAt,
         tunnelMode: tunnelMode ?? this.tunnelMode,
-        errorMessage: errorMessage ?? this.errorMessage,
+        errorCode: clearError ? null : errorCode ?? this.errorCode,
+        errorComponent:
+            clearError ? null : errorComponent ?? this.errorComponent,
+        errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
       );
 
-  Duration? get uptime {
-    if (connectedAt == null) return null;
-    return DateTime.now().difference(connectedAt!);
-  }
+  Duration? get uptime => connectedAt == null
+      ? null
+      : DateTime.now().difference(connectedAt!);
 }
 
-/// Live throughput + cumulative counters for the dashboard.
 class TransferStats {
   final int rxTotalBytes;
   final int txTotalBytes;

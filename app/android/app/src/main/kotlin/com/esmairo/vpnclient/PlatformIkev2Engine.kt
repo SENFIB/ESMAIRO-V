@@ -1,0 +1,283 @@
+package com.esmairo.vpnclient
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Ikev2VpnProfile
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.net.VpnManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import java.time.Instant
+
+/** Genuine Android platform IKEv2 backend (API 30+).
+ *
+ * It deliberately supports only full-tunnel IKEv2. Android's PlatformVpnProfile
+ * does not expose VpnService per-app allow/disallow lists or arbitrary route/DNS
+ * controls. Requests for those features are rejected before provisioning.
+ */
+class PlatformIkev2Engine(private val activity: Activity) {
+    private val vpnManager: VpnManager?
+        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            activity.getSystemService(VpnManager::class.java)
+        } else null
+    private val connectivityManager =
+        activity.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    private val handler = Handler(Looper.getMainLooper())
+    private var callback: ConnectivityManager.NetworkCallback? = null
+    private var timeout: Runnable? = null
+    private var pendingStart: (() -> Unit)? = null
+    private var currentProfileId: String? = null
+    private var currentProfileName: String? = null
+    private var currentMode: String = "full"
+
+    fun supported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+
+    fun connect(
+        profile: Map<*, *>,
+        credentials: Map<*, *>,
+        mode: String,
+        settings: Map<*, *>,
+    ) {
+        if (!supported()) {
+            fail(
+                "ENGINE_NOT_AVAILABLE",
+                "android_vpn_manager",
+                "Android platform IKEv2 requires Android 11 (API 30) or newer.",
+            )
+            return
+        }
+        if (mode != "full") {
+            fail(
+                "UNSUPPORTED_ROUTING_MODE",
+                "android_vpn_manager",
+                "Platform IKEv2 supports full tunnel only; per-app routing requires a VpnService transport.",
+            )
+            return
+        }
+        if ((settings["killSwitchMode"] as? String ?: "disabled") != "disabled") {
+            fail(
+                "CAPABILITY_UNAVAILABLE",
+                "android_vpn_manager",
+                "This app cannot enforce Android Always-on VPN lockdown for a platform IKEv2 profile.",
+            )
+            return
+        }
+        if ((settings["dnsLeakProtection"] as? Boolean) == true) {
+            fail(
+                "CAPABILITY_UNAVAILABLE",
+                "android_vpn_manager",
+                "DNS leak protection cannot be audited through Android PlatformVpnProfile; disable it or use a future VpnService backend.",
+            )
+            return
+        }
+        if ((settings["dnsMode"] as? String ?: "automatic") != "automatic") {
+            fail(
+                "CAPABILITY_UNAVAILABLE",
+                "android_vpn_manager",
+                "Android platform IKEv2 accepts DNS from the authenticated VPN gateway; custom DNS needs a VpnService transport.",
+            )
+            return
+        }
+
+        val server = (profile["server"] as? String)?.trim().orEmpty()
+        val profileId = (profile["id"] as? String).orEmpty()
+        val name = (profile["name"] as? String).orEmpty()
+        val username = (profile["username"] as? String).orEmpty()
+        val password = (credentials["password"] as? String).orEmpty()
+        val psk = (credentials["preSharedKey"] as? String).orEmpty()
+        val ike = profile["ikev2"] as? Map<*, *>
+        val identity = (ike?.get("identity") as? String).orEmpty().ifBlank {
+            username.ifBlank { server }
+        }
+        val authType = (ike?.get("authType") as? String) ?: "eap-mschapv2"
+
+        if (server.isBlank() || profileId.isBlank()) {
+            fail("INVALID_PROFILE", "android_vpn_manager", "Server and stable profile ID are required.")
+            return
+        }
+
+        emit("initializing", profileId, name, protocol = "ikev2", mode = mode)
+        try {
+            val builder = Ikev2VpnProfile.Builder(server, identity)
+                .setBypassable(false)
+                .setMetered(false)
+                .setMaxMtu((settings["mtu"] as? Number)?.toInt()?.coerceIn(1280, 1500) ?: 1400)
+            when (authType) {
+                "psk" -> {
+                    if (psk.isBlank()) {
+                        fail("INVALID_PROFILE", "android_vpn_manager", "IKEv2 PSK is missing from secure storage.")
+                        return
+                    }
+                    builder.setAuthPsk(psk.toByteArray(Charsets.UTF_8))
+                }
+                "eap-mschapv2" -> {
+                    if (username.isBlank() || password.isBlank()) {
+                        fail("INVALID_PROFILE", "android_vpn_manager", "IKEv2 username/password is missing from secure storage.")
+                        return
+                    }
+                    // A null CA means the platform validates against the system trust store.
+                    builder.setAuthUsernamePassword(username, password, null)
+                }
+                else -> {
+                    fail(
+                        "ENGINE_NOT_AVAILABLE",
+                        "android_vpn_manager",
+                        "Certificate authentication is not integrated with Android KeyChain yet.",
+                    )
+                    return
+                }
+            }
+            val platformProfile = builder.build()
+            currentProfileId = profileId
+            currentProfileName = name
+            currentMode = mode
+            val consent = vpnManager!!.provisionVpnProfile(platformProfile)
+            pendingStart = { startAndVerify() }
+            if (consent != null) {
+                emit("waitingForPermission", profileId, name, protocol = "ikev2", mode = mode)
+                activity.startActivityForResult(consent, REQUEST_CODE)
+            } else {
+                startAndVerify()
+            }
+        } catch (error: SecurityException) {
+            fail("PERMISSION_DENIED", "android_vpn_manager", error.message ?: "VPN permission denied.")
+        } catch (error: IllegalArgumentException) {
+            fail("INVALID_PROFILE", "android_ikev2_profile", error.message ?: "Invalid IKEv2 profile.")
+        } catch (error: Exception) {
+            fail("TUNNEL_INITIALIZATION_FAILED", "android_vpn_manager", error.message ?: error.javaClass.simpleName)
+        }
+    }
+
+    fun onPermissionResult(resultCode: Int) {
+        val start = pendingStart
+        pendingStart = null
+        if (resultCode == Activity.RESULT_OK && start != null) {
+            start()
+        } else {
+            fail("PERMISSION_DENIED", "android_vpn_manager", "The VPN provisioning request was denied.")
+        }
+    }
+
+    private fun startAndVerify() {
+        val id = currentProfileId ?: return
+        val name = currentProfileName ?: ""
+        emit("connecting", id, name, protocol = "ikev2", mode = currentMode)
+        emit("establishingTunnel", id, name, protocol = "ikev2", mode = currentMode)
+        clearNetworkWatch()
+        callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                val caps = connectivityManager.getNetworkCapabilities(network)
+                if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) {
+                    timeout?.let(handler::removeCallbacks)
+                    timeout = null
+                    emit(
+                        "connected",
+                        id,
+                        name,
+                        protocol = "ikev2",
+                        mode = currentMode,
+                        connectedAt = Instant.now().toString(),
+                    )
+                }
+            }
+
+            override fun onLost(network: Network) {
+                emit(
+                    "failed",
+                    id,
+                    name,
+                    protocol = "ikev2",
+                    mode = currentMode,
+                    errorCode = "SERVER_UNAVAILABLE",
+                    errorComponent = "android_connectivity",
+                    errorMessage = "The verified VPN network was lost.",
+                )
+            }
+        }
+        connectivityManager.registerNetworkCallback(
+            NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
+                .build(),
+            callback!!,
+        )
+        timeout = Runnable {
+            fail(
+                "CONNECTION_TIMEOUT",
+                "android_connectivity",
+                "No VPN network became available within 45 seconds.",
+            )
+            runCatching { vpnManager?.stopProvisionedVpnProfile() }
+        }.also { handler.postDelayed(it, 45_000) }
+        vpnManager!!.startProvisionedVpnProfile()
+    }
+
+    fun disconnect() {
+        emit(
+            "disconnecting",
+            currentProfileId,
+            currentProfileName,
+            protocol = "ikev2",
+            mode = currentMode,
+        )
+        clearNetworkWatch()
+        if (supported()) runCatching { vpnManager?.stopProvisionedVpnProfile() }
+        emit("disconnected")
+        currentProfileId = null
+        currentProfileName = null
+    }
+
+    private fun clearNetworkWatch() {
+        timeout?.let(handler::removeCallbacks)
+        timeout = null
+        callback?.let { runCatching { connectivityManager.unregisterNetworkCallback(it) } }
+        callback = null
+    }
+
+    private fun fail(code: String, component: String, message: String) {
+        emit(
+            "failed",
+            currentProfileId,
+            currentProfileName,
+            protocol = "ikev2",
+            mode = currentMode,
+            errorCode = code,
+            errorComponent = component,
+            errorMessage = message,
+        )
+    }
+
+    private fun emit(
+        status: String,
+        profileId: String? = null,
+        serverName: String? = null,
+        protocol: String? = null,
+        mode: String? = null,
+        connectedAt: String? = null,
+        errorCode: String? = null,
+        errorComponent: String? = null,
+        errorMessage: String? = null,
+    ) {
+        StateStreamHandler.emit(
+            mapOf(
+                "status" to status,
+                "profileId" to profileId,
+                "serverName" to serverName,
+                "activeProtocol" to protocol,
+                "tunnelMode" to mode,
+                "connectedAt" to connectedAt,
+                "errorCode" to errorCode,
+                "errorComponent" to errorComponent,
+                "errorMessage" to errorMessage,
+            ),
+        )
+    }
+
+    companion object {
+        const val REQUEST_CODE = 2001
+    }
+}

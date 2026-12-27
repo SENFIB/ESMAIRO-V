@@ -1,0 +1,125 @@
+# ESMAIRO V Engineering Audit
+
+**Audit date:** 2026-12-27  
+**Audited baseline:** `484fbe03a59cdd8a6153bb9be4b429633437177b`  
+**Scope:** all 56 tracked files at the baseline, including Flutter/Dart, Android/Kotlin, Windows/C++, build files, documentation, tests, and scripts.
+
+## Executive finding
+
+The baseline was a UI-heavy prototype and did **not** contain a functional VPN transport. Its README claimed a “complete, real, and buildable source tree,” but the repository could not build and both native packet paths discarded packets or reported success without a protocol transport. The project was therefore not safe to release or describe as a working VPN client.
+
+This branch removes the false success paths, establishes a versioned native contract, adds a genuine Windows RAS backend for full-tunnel L2TP/IPsec, IKEv2, and SSTP, and adds Android's genuine platform IKEv2 backend for API 30+. Those backends still require native CI and real-device validation. OpenVPN, WireGuard, SoftEther, advanced routing, and kill-switch work remain incomplete and are now reported as unavailable rather than silently simulated.
+
+## Baseline inventory
+
+| Area | Files found | Baseline condition |
+|---|---:|---|
+| Flutter application/domain/data | 28 Dart files | UI and a pure rule resolver; multiple compile/security defects |
+| Flutter tests | 2 | One test was internally contradictory and could not pass |
+| Android | manifest, Gradle files, 3 Kotlin files | `VpnService` created a TUN then read and discarded every packet |
+| Windows | runner plus 3 native files | incomplete runner/CMake and a non-functional Wintun/WFP sketch |
+| CI/CD | 0 workflow files | README claim that GitHub Actions existed was false |
+| Documentation | README, architecture, test report | materially overstated implementation and test status |
+
+## Critical findings at the baseline
+
+### C-01 — False connected state on Android
+
+`EsmairoVpnService` assigned a hard-coded `10.10.10.2/24` TUN address, consumed packets from the TUN, and discarded them. It then emitted `connected`. No WireGuard, OpenVPN, IKEv2, L2TP, SSTP, or SoftEther transport existed. This could black-hole traffic while presenting a successful connection.
+
+**Remediation:** the packet-dropping service and manifest declaration were removed. Android now exposes only `VpnManager` + `Ikev2VpnProfile` on API 30+, verifies that Android reports an actual VPN network, and reports all other protocols unavailable.
+
+### C-02 — False connected state on Windows
+
+The Windows plugin ignored all requested profile data, attempted to start a Wintun ring with a hard-coded address, ignored all return values, and emitted `connected`. No encryption/transport backend existed. The Wintun receive loop had no forwarder.
+
+**Remediation:** the non-functional Wintun sketch was removed from the source tree. A protocol-specific Windows RAS backend now creates an ephemeral phonebook entry, stores credentials through RAS for the dial operation, calls `RasDialW`, verifies `RASCS_Connected`, exposes genuine RAS byte counters, hangs up, and deletes the ephemeral entry. It supports only full-tunnel L2TP/IPsec, IKEv2 EAP, and SSTP.
+
+### C-03 — Dangerous and incomplete WFP “kill switch”
+
+The baseline installed a broad IPv4 block filter without a valid permit for the VPN server/adapter, ignored the user setting, omitted IPv6, used an invalid raw executable-path blob instead of `FwpmGetAppIdFromFileName`, and never removed filters. `AddIpRule` created an all-zero mask because parsing was omitted.
+
+**Remediation:** this code was removed. Kill switch defaults to disabled. Native backends reject a non-disabled kill-switch policy until an audited implementation exists.
+
+### C-04 — Credentials serialized in profile metadata
+
+`WireGuardConfig.toJson()` serialized the private key and `Ikev2Config.toJson()` serialized the PSK. The accompanying test simultaneously expected the private key to be absent and to round-trip from the same JSON, so it was impossible to pass.
+
+**Remediation:** persisted profile models contain only non-secret data. Passwords, WireGuard private keys, and PSKs use `SecretStore`/`flutter_secure_storage`; legacy JSON is migrated into secure storage and rewritten. Credentials are sent to native code only in the connect call.
+
+### C-05 — Windows project was not buildable
+
+The root `app/windows/CMakeLists.txt`, Flutter-managed CMake file, generated registrant, manifest, and resources were absent. Runner code called methods that did not exist (`CreateAndShow`, `GetFlutterViewId`), the VPN plugin source was not part of the target, and `RegisterVpnPlugin` was therefore unresolved.
+
+**Remediation:** the runner was replaced with the standard Flutter Windows scaffold and explicit RAS/plugin build wiring. This still needs execution on a Windows SDK runner.
+
+### C-06 — Android project had build errors
+
+The manifest referenced `tools:ignore` without declaring the `tools` namespace. The only style recursively inherited from itself and required a Material library that was not declared. Kotlin used `FileInputStream` without importing it. Root Gradle/wrapper scaffolding was incomplete.
+
+**Remediation:** manifest and platform themes were repaired, fake service permissions were removed, root Gradle/wrapper launchers were added, and Kotlin was replaced by platform-IKEv2 integration. The wrapper JAR is intentionally not checked in and must be generated by the pinned Gradle wrapper step.
+
+### C-07 — No CI despite documentation claims
+
+No `.github/workflows` directory existed.
+
+**Remediation:** separate repository-contract, Flutter, Android, and Windows jobs now exist. Real connectivity remains a disabled device-lab gate and cannot report a synthetic pass.
+
+## High findings
+
+| ID | Finding | Current disposition |
+|---|---|---|
+| H-01 | Static registry advertised WireGuard, OpenVPN, IKEv2, and generic built-in as implemented on every platform | Replaced with protocol/platform descriptors and runtime capability negotiation |
+| H-02 | Connection lifecycle omitted most required states and marked “last connected” when a command was merely accepted | Formal state machine added; history updates only on native `connected` event |
+| H-03 | Native interface was unversioned and errors were flattened into strings | Interface v1 and stable structured error codes added |
+| H-04 | No VPN Gate feature, discovery, defaults, favorites, or naming allocator | Dedicated section, official CSV parser, contextual defaults, favorites/history, and serialized lowest-unused naming added |
+| H-05 | Profile names were not unique; writes were not serialized | Case-insensitive naming, in-process mutation queue, OS file lock, and metadata reload added |
+| H-06 | Split rules accepted malformed CIDRs and an out-of-range prefix could throw | Validation and fail-closed prefix/range handling added |
+| H-07 | `ChangeNotifier` was used without importing Flutter foundation in three repositories | Imports and repository implementations repaired |
+| H-08 | Android requested `QUERY_ALL_PACKAGES`, creating Play policy risk | Replaced with a launcher-intent `<queries>` declaration |
+| H-09 | Persian was not default and no locale state existed | Persian locale/RTL default and English selector added; many feature-body strings still need translation |
+
+## Native backend truth table after remediation
+
+| Protocol | Windows | Android | Evidence status |
+|---|---|---|---|
+| L2TP/IPsec | RAS source integrated, full tunnel only | unavailable | not compiled or connected in this sandbox |
+| IKEv2/IPsec | RAS EAP source integrated, full tunnel only | `VpnManager` API 30+, EAP/PSK, full tunnel only | not compiled or connected in this sandbox |
+| SSTP | RAS source integrated, full tunnel only | unavailable | not compiled or connected in this sandbox |
+| OpenVPN | profile/discovery model only | profile/discovery model only | no transport; correctly rejected |
+| WireGuard | profile model only | profile model only | no transport; correctly rejected |
+| SoftEther | VPN Gate format metadata only | unavailable | no transport; correctly rejected |
+| PPTP | disabled | disabled | disabled by policy |
+
+## Routing audit
+
+The pure Dart priority resolver is deterministic and its Python mirror executes successfully. That resolver is **policy logic, not packet enforcement**.
+
+- Android platform IKEv2 cannot apply `VpnService.Builder` app lists, domain rules, or custom routes. Non-full mode is rejected.
+- Windows RAS integration does not yet contain a WFP redirect/callout layer. Non-full mode is rejected.
+- Domain routing has no DNS proxy/flow classifier. No native backend advertises it.
+- IP/CIDR validation exists, but no current transport advertises policy routing.
+- There is no genuine kill switch in the branch; non-disabled policy is rejected.
+
+## Test environment and evidence
+
+Available locally: Linux and Python 3.11.  
+Unavailable locally: Flutter/Dart, Java/Android SDK, CMake/MSVC/Windows SDK, Android device, Windows administrator access, and a controlled VPN server.
+
+Executed locally during the audit:
+
+- `python3 scripts/splittunnel_engine.py` — passed its reference policy cases.
+- `python3 scripts/verify_repository.py` — run after the mandatory audit documents were created; see `TEST_REPORT.md`.
+
+Native compile and connectivity are **not** marked passed. CI configuration is not evidence until GitHub runners execute it.
+
+## Remaining release blockers
+
+1. Execute and fix Windows and Android native CI builds.
+2. Validate RAS and Android IKEv2 against controlled servers, including disconnect and DNS restoration.
+3. Integrate maintained OpenVPN and WireGuard transports before exposing them as connectable.
+4. Build WFP and VpnService policy-routing implementations; the pure resolver is insufficient.
+5. Implement and test kill-switch firewall/lockdown behavior, including crash recovery and IPv6.
+6. Add DNS proxy/leak tests and document DoH/DoT/QUIC limitations.
+7. Complete Persian translations and accessibility/device UI tests.
+8. Add release signing, Windows installer/uninstaller, SBOM, third-party notices, and a committed generated lockfile.

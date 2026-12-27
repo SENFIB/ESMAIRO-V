@@ -1,3 +1,9 @@
+include: package:flutter_lints/flutter.yaml
+
 analyzer:
   exclude:
     - "**/generated_plugin_registrant.dart"
+
+linter:
+  rules:
+    avoid_print: true

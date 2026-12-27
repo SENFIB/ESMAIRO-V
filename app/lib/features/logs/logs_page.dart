@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:esmairo_v/core/models/log_entry.dart';
@@ -58,7 +60,7 @@ class LogsPage extends StatelessWidget {
       builder: (_) => AlertDialog(
         title: const Text('Exported logs (JSON)'),
         content: SingleChildScrollView(
-          child: SelectableText(json.toString(), style: const TextStyle(fontSize: 12)),
+          child: SelectableText(jsonEncode(json), style: const TextStyle(fontSize: 12)),
         ),
         actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
       ),
