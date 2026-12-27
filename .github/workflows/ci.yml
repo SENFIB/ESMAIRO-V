@@ -5,6 +5,12 @@ on:
     branches: [main, 'arena/**']
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_candidate:
+        description: Build unsigned Android and Windows release-candidate artifacts
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -170,3 +176,10 @@ jobs:
           path: |
             reports/windows-build.txt
             reports/windows-native-tests.txt
+
+  release-candidate:
+    name: Optional unsigned release candidate
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_candidate }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-candidate.yml
