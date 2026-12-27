@@ -1,7 +1,7 @@
 # ESMAIRO V Test and Validation Report
 
 **Updated:** 2026-12-27  
-**Latest fully successful evidence run at time of this report:** [GitHub Actions 52098693204](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52098693204), commit `f67a8a0`.
+**Latest fully successful evidence run at time of this report:** [GitHub Actions 52100120184](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52100120184), commit `1ca32ce`.
 
 **Evidence vocabulary:** `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED`, `DEVICE VERIFIED`, `NOT IMPLEMENTED`, `BLOCKED`.
 
@@ -15,12 +15,12 @@ Hosted GitHub Actions provides pinned Flutter 3.24.5 workers, Android tooling, a
 
 | Scope | Evidence state | Run/job |
 |---|---|---|
-| Repository contracts and Python routing reference | `TEST VERIFIED` | run `52098693204`, job `161094275515` |
-| Flutter static analysis and shared unit tests | `TEST VERIFIED` | run `52098693204`, job `161094275734` |
-| Android debug APK/Kotlin/WireGuard compilation | `BUILD VERIFIED` | run `52098693204`, job `161094275780` |
-| Android pure JVM capability/policy suite | `TEST VERIFIED` | run `52098693204`, job `161094275780` |
-| Windows Flutter/C++/RAS/route-policy build | `BUILD VERIFIED` | run `52098693204`, job `161094275873` |
-| Windows injected RAS lifecycle and route-policy suites | `TEST VERIFIED` | run `52098693204`, job `161094275873` |
+| Repository contracts and Python routing reference | `TEST VERIFIED` | run `52100120184`, job `161098851527` |
+| Flutter static analysis and shared unit tests | `TEST VERIFIED` | run `52100120184`, job `161098851775` |
+| Android debug APK/Kotlin/WireGuard compilation | `BUILD VERIFIED` | run `52100120184`, job `161098852026` |
+| Android pure JVM capability/policy suite | `TEST VERIFIED` | run `52100120184`, job `161098852026` |
+| Windows Flutter/C++/RAS/route-policy build | `BUILD VERIFIED` | run `52100120184`, job `161098851930` |
+| Windows injected RAS lifecycle and route-policy suites | `TEST VERIFIED` | run `52100120184`, job `161098851930` |
 
 Local `python3 scripts/verify_repository.py`, `python3 scripts/splittunnel_engine.py`, XML parsing, and `git diff --check` also pass for the current documentation increment. These checks are not native build or connectivity evidence.
 
@@ -45,13 +45,13 @@ Local `python3 scripts/verify_repository.py`, `python3 scripts/splittunnel_engin
 - enabled IKEv2 exceptions cannot be silently ignored;
 - unsupported DNS protection/custom DNS/kill switch are rejected.
 
-This suite does not call `VpnManager` and is not Android connectivity evidence.
+This suite does not call `VpnManager` or `GoBackend` and is not Android lifecycle or connectivity evidence. The compiled Android implementation now enters `reconnecting` after loss of its verified IKEv2 network, accepts a replacement VPN network within 45 seconds, fails/stops on timeout, requires a WireGuard handshake from the current start attempt, and reports native stop failures for retry. Those framework paths are `BUILD VERIFIED` only, not `TEST VERIFIED` or `DEVICE VERIFIED`.
 
 ### Windows native CTest
 
 The RAS suite uses injected fake RAS and route APIs and does not alter the runner phonebook or route table. It covers IKEv2, L2TP/IPsec and SSTP strategy; credentials; full/split IPv4/IPv6 gateway flags; state verification; genuine statistics plumbing; dial/disconnect errors and timeouts; cleanup retry; reconnect; startup failure; owned-state cleanup; route-before-hang-up ordering; and fail-closed route cleanup.
 
-The route-policy suite covers IPv4/IPv6 hosts and CIDRs, range-to-prefix expansion, connect-time dual-stack domain snapshots, direct-path snapshots, overlap rejection, transactional rollback, and cleanup retry.
+The route-policy suite covers IPv4/IPv6 hosts and CIDRs, range-to-prefix expansion, connect-time dual-stack domain snapshots, direct-path snapshots, overlap rejection, transactional rollback, durable exact-row ownership journaling, restart recovery, journal-write failure, and cleanup retry.
 
 This is deterministic lifecycle/control-flow evidence, not authentication, actual traffic steering, live DNS behavior, leak testing, or device route-table evidence.
 

@@ -99,7 +99,7 @@ No `.github/workflows` directory existed.
 The pure Dart priority resolver is deterministic and its Python mirror executes successfully. That resolver is **policy logic, not packet enforcement**.
 
 - Android platform IKEv2 cannot apply app lists, domain rules, or custom routes. Non-full mode is rejected. Android WireGuard applies app allow/exclude lists through the official library, while shared domain/IP rules remain rejected.
-- Windows RAS has native route-table enforcement for domain and IP/CIDR/range rules in full, split, and bypass modes. It snapshots direct routes before dialing, installs VPN routes only after identifying the connected RAS interface, rolls back partial installation, and removes owned routes before hang-up.
+- Windows RAS has native route-table enforcement for domain and IP/CIDR/range rules in full, split, and bypass modes. It snapshots direct routes before dialing, journals exact route ownership before mutation, installs VPN routes only after identifying the connected RAS interface, rolls back partial installation, removes owned routes before hang-up, and retries journaled stale-route cleanup before stale RAS teardown on restart.
 - Windows domain routing resolves A/AAAA addresses once during connection preparation. It has no dynamic DNS proxy or per-flow hostname classifier; shared-CDN/private-resolver and post-connect DNS changes are not attributed.
 - Opposite VPN/direct rules with overlapping prefixes fail closed because route-table longest-prefix behavior cannot reproduce arbitrary per-flow priority.
 - Windows application rules still fail closed because no signed WFP redirect/callout layer exists.
@@ -115,12 +115,12 @@ Executed locally during the audit:
 - `python3 scripts/splittunnel_engine.py` — `TEST VERIFIED` for the reference policy cases only.
 - `python3 scripts/verify_repository.py` — `TEST VERIFIED` for repository source contracts only.
 
-Current evidence was executed by GitHub Actions run `52098693204` for commit `f67a8a0`:
+Current evidence was executed by GitHub Actions run `52100120184` for commit `1ca32ce`:
 
 - Flutter 3.24.5 analysis and unit tests — `TEST VERIFIED`.
 - Windows 2022 Flutter/C++ RAS and route-policy executable build — `BUILD VERIFIED`.
 - Injected native RAS lifecycle and domain/IP route-policy assertions under CTest, with no real phonebook or route-table changes — `TEST VERIFIED`.
-- Android debug APK/Kotlin build and JVM policy tests — `BUILD VERIFIED`, `TEST VERIFIED`.
+- Android debug APK/Kotlin build, including IKEv2 reconnect/cleanup and WireGuard current-attempt handshake/cleanup hardening — `BUILD VERIFIED`; pure JVM policy tests are `TEST VERIFIED`.
 - Repository contracts and Python routing reference — `TEST VERIFIED`.
 
 Native connectivity remains `BLOCKED` because no controlled Windows/Android device lab and VPN endpoints are available. Hosted compilation and fake-API lifecycle tests are not authentication, route, DNS, leak, or traffic evidence.

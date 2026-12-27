@@ -14,8 +14,8 @@ ESMAIRO V integrates Android's system IKEv2 client on Android 11/API 30 and newe
 4. `VpnManager.provisionVpnProfile` obtains system consent when needed.
 5. `VpnManager.startProvisionedVpnProfile` starts the system tunnel.
 6. The engine emits `connected` only after `ConnectivityManager` observes a network with `TRANSPORT_VPN`.
-7. A 45-second timeout, consent denial, loss of the verified VPN network, or framework exception emits a structured failure.
-8. Disconnect cancels callbacks/timeouts and stops only a profile that this engine instance actually started.
+7. Loss of the verified network emits `reconnecting` and waits up to 45 seconds for Android to expose a replacement VPN network; recovery emits `connected`, while timeout emits a structured failure and stops the profile.
+8. Disconnect cancels callbacks/timeouts and stops only a profile that this engine instance actually started. A native stop failure is reported and ownership is retained for cleanup retry instead of falsely emitting `disconnected`.
 
 This path is `IMPLEMENTED` and has `BUILD VERIFIED` evidence. JVM policy tests are `TEST VERIFIED`. Authentication and traffic on a physical/suitable Android device are `BLOCKED`, not `DEVICE VERIFIED`.
 
@@ -27,12 +27,12 @@ On Android 8/API 26 and newer, ESMAIRO V integrates `com.wireguard.android:tunne
 2. obtains Android VPN consent;
 3. builds wg-quick configuration in memory from profile metadata and the private key read from secure storage;
 4. starts the library's genuine userspace `GoBackend` packet transport;
-5. reports connected only after the backend exposes a completed peer handshake;
+5. reports connected only after the backend exposes a completed peer handshake whose timestamp belongs to the current start attempt;
 6. emits WireGuard peer byte totals and derived transfer rates;
 7. applies split/bypass package lists through `IncludedApplications`/`ExcludedApplications` and `VpnService.Builder`;
-8. stops on handshake timeout, native error, explicit disconnect, or finishing activity.
+8. stops on handshake timeout, native error, explicit disconnect, or finishing activity, and reports a backend stop failure for retry rather than claiming disconnection.
 
-Source integration is `IMPLEMENTED` and `BUILD VERIFIED` by GitHub Actions run `52093488449`. JVM policy behavior is `TEST VERIFIED`. Real handshake/traffic evidence remains `BLOCKED` until device tests run against an authorized peer.
+Source integration and the lifecycle hardening are `IMPLEMENTED` and `BUILD VERIFIED` by GitHub Actions run `52100120184`. JVM policy behavior is `TEST VERIFIED`; framework reconnect, cleanup, handshake, and traffic behavior is not covered by those JVM tests. Real device evidence remains `BLOCKED` until tests run against authorized peers.
 
 ## Supported scope
 
