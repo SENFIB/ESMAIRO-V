@@ -26,6 +26,7 @@ class WireGuardEngine(private val activity: Activity) {
     private var connected = false
     private var intentionalDisconnect = false
     private var monitorStartedAt = 0L
+    private var attemptStartedEpochMillis = 0L
     private var previousRx = 0L
     private var previousTx = 0L
     private var previousStatsAt = 0L
@@ -115,6 +116,9 @@ class WireGuardEngine(private val activity: Activity) {
 
     private fun start(profileId: String, configText: String) {
         val token = generation
+        // WireGuard handshake counters can have second-level source precision;
+        // round down so a handshake from this start attempt is not rejected.
+        attemptStartedEpochMillis = System.currentTimeMillis() / 1_000L * 1_000L
         emit("connecting", protocol = "wireguard")
         executor.execute {
             try {
@@ -156,7 +160,8 @@ class WireGuardEngine(private val activity: Activity) {
                 previousTx = tx
                 previousStatsAt = now
                 val handshake = statistics.peers().any { key ->
-                    (statistics.peer(key)?.latestHandshakeEpochMillis() ?: 0L) > 0L
+                    (statistics.peer(key)?.latestHandshakeEpochMillis() ?: 0L) >=
+                        attemptStartedEpochMillis
                 }
                 handler.post {
                     if (token != generation || currentProfileId != profileId) return@post
@@ -218,13 +223,28 @@ class WireGuardEngine(private val activity: Activity) {
 
     private fun stopBackend(token: Int, emitDisconnected: Boolean = false) {
         executor.execute {
-            runCatching { backend.setState(tunnel, Tunnel.State.DOWN, null) }
+            val stopped = runCatching {
+                backend.setState(tunnel, Tunnel.State.DOWN, null)
+            }.isSuccess
             handler.post {
                 if (token != generation) return@post
+                if (!stopped) {
+                    connected = false
+                    intentionalDisconnect = false
+                    emit(
+                        "failed",
+                        protocol = "wireguard",
+                        errorCode = "TUNNEL_INITIALIZATION_FAILED",
+                        errorComponent = "android_wireguard_cleanup",
+                        errorMessage = "The WireGuard backend could not be stopped; cleanup can be retried.",
+                    )
+                    return@post
+                }
                 connected = false
                 intentionalDisconnect = false
                 currentProfileId = null
                 currentProfileName = null
+                attemptStartedEpochMillis = 0
                 StatsStreamHandler.emit(0, 0, 0.0, 0.0)
                 if (emitDisconnected) emit("disconnected")
             }

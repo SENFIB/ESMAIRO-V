@@ -185,6 +185,7 @@ class PlatformIkev2Engine(private val activity: Activity) {
             override fun onAvailable(network: Network) {
                 val caps = connectivityManager.getNetworkCapabilities(network)
                 if (startedProvisionedProfile &&
+                    network != verifiedNetwork &&
                     network !in preexistingVpnNetworks &&
                     caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
                 ) {
@@ -203,17 +204,17 @@ class PlatformIkev2Engine(private val activity: Activity) {
             }
 
             override fun onLost(network: Network) {
-                if (network != verifiedNetwork) return
+                if (network != verifiedNetwork || !startedProvisionedProfile) return
                 verifiedNetwork = null
                 emit(
-                    "failed",
+                    "reconnecting",
                     id,
                     name,
                     protocol = "ikev2",
                     mode = currentMode,
-                    errorCode = "SERVER_UNAVAILABLE",
-                    errorComponent = "android_connectivity",
-                    errorMessage = "The verified VPN network was lost.",
+                )
+                scheduleVerificationTimeout(
+                    "The platform IKEv2 VPN did not recover within 45 seconds.",
                 )
             }
         }
@@ -223,17 +224,9 @@ class PlatformIkev2Engine(private val activity: Activity) {
                 .build(),
             callback!!,
         )
-        timeout = Runnable {
-            fail(
-                "CONNECTION_TIMEOUT",
-                "android_connectivity",
-                "No VPN network became available within 45 seconds.",
-            )
-            if (startedProvisionedProfile) {
-                runCatching { vpnManager?.stopProvisionedVpnProfile() }
-            }
-            startedProvisionedProfile = false
-        }.also { handler.postDelayed(it, 45_000) }
+        scheduleVerificationTimeout(
+            "No VPN network became available within 45 seconds.",
+        )
         try {
             startedProvisionedProfile = true
             vpnManager!!.startProvisionedVpnProfile()
@@ -254,6 +247,37 @@ class PlatformIkev2Engine(private val activity: Activity) {
         }
     }
 
+    private fun scheduleVerificationTimeout(message: String) {
+        timeout?.let(handler::removeCallbacks)
+        timeout = Runnable {
+            timeout = null
+            fail(
+                "CONNECTION_TIMEOUT",
+                "android_connectivity",
+                message,
+            )
+            if (startedProvisionedProfile) {
+                val stopped = runCatching {
+                    vpnManager?.stopProvisionedVpnProfile()
+                }.isSuccess
+                if (!stopped) {
+                    emit(
+                        "failed",
+                        currentProfileId,
+                        currentProfileName,
+                        protocol = "ikev2",
+                        mode = currentMode,
+                        errorCode = "TUNNEL_INITIALIZATION_FAILED",
+                        errorComponent = "android_vpn_manager_cleanup",
+                        errorMessage = "The timed-out platform VPN could not be stopped.",
+                    )
+                    return@Runnable
+                }
+            }
+            startedProvisionedProfile = false
+        }.also { handler.postDelayed(it, VERIFY_TIMEOUT_MS) }
+    }
+
     fun disconnect() {
         if (currentProfileId == null && pendingStart == null && !startedProvisionedProfile) {
             clearNetworkWatch()
@@ -270,7 +294,22 @@ class PlatformIkev2Engine(private val activity: Activity) {
         clearNetworkWatch()
         pendingStart = null
         if (supported() && startedProvisionedProfile) {
-            runCatching { vpnManager?.stopProvisionedVpnProfile() }
+            val stopped = runCatching {
+                vpnManager?.stopProvisionedVpnProfile()
+            }.isSuccess
+            if (!stopped) {
+                emit(
+                    "failed",
+                    currentProfileId,
+                    currentProfileName,
+                    protocol = "ikev2",
+                    mode = currentMode,
+                    errorCode = "TUNNEL_INITIALIZATION_FAILED",
+                    errorComponent = "android_vpn_manager_cleanup",
+                    errorMessage = "The platform IKEv2 profile could not be stopped; cleanup can be retried.",
+                )
+                return
+            }
         }
         startedProvisionedProfile = false
         emit("disconnected")
@@ -330,5 +369,6 @@ class PlatformIkev2Engine(private val activity: Activity) {
 
     companion object {
         const val REQUEST_CODE = 2001
+        private const val VERIFY_TIMEOUT_MS = 45_000L
     }
 }
