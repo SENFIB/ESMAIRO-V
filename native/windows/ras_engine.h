@@ -66,6 +66,10 @@ class RasEngine {
   bool Connect(const RasConnectConfig& config, std::wstring* error,
                DWORD* error_code);
   bool Disconnect(std::wstring* error, DWORD* error_code);
+  // Re-dials the existing ephemeral entry using credentials held by Windows
+  // RAS, re-resolving and transactionally reinstalling the active route policy.
+  // No password or PSK is retained in this process for recovery.
+  bool Reconnect(std::wstring* error, DWORD* error_code);
   bool RecoverOwnedState(std::wstring* error, DWORD* error_code);
   bool GetStats(RasTransferStats* stats, std::wstring* error,
                 DWORD* error_code) const;
@@ -75,6 +79,8 @@ class RasEngine {
   bool ConfigureEntry(const RasConnectConfig& config, std::wstring* error,
                       DWORD* error_code);
   bool DisconnectLocked(std::wstring* error, DWORD* error_code);
+  bool DisconnectConnectionPreservingEntry(std::wstring* error,
+                                            DWORD* error_code);
   bool WaitForDisconnected(HRASCONN connection, std::wstring* error,
                            DWORD* error_code);
   bool DeleteEphemeralEntry(std::wstring* error, DWORD* error_code);
@@ -86,6 +92,8 @@ class RasEngine {
   HRASCONN connection_ = nullptr;
   std::atomic<bool> connected_{false};
   std::wstring entry_name_;
+  std::vector<NativeRouteRule> reconnect_route_rules_;
+  bool reconnect_ready_ = false;
   mutable std::recursive_mutex mutex_;
 };
 

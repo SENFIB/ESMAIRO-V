@@ -241,6 +241,8 @@ bool RasEngine::Connect(const RasConnectConfig& config, std::wstring* error,
     *error = L"A RAS connection is already active or awaiting cleanup.";
     return false;
   }
+  reconnect_ready_ = false;
+  reconnect_route_rules_.clear();
   if (!entry_name_.empty() && !DeleteEphemeralEntry(error, error_code)) {
     return false;
   }
@@ -320,6 +322,80 @@ bool RasEngine::Connect(const RasConnectConfig& config, std::wstring* error,
     return false;
   }
 
+  reconnect_route_rules_ = config.route_rules;
+  reconnect_ready_ = true;
+  connected_ = true;
+  *error_code = ERROR_SUCCESS;
+  error->clear();
+  return true;
+}
+
+bool RasEngine::Reconnect(std::wstring* error, DWORD* error_code) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  if (!reconnect_ready_ || entry_name_.empty()) {
+    *error_code = ERROR_NO_CONNECTION;
+    *error = L"No recoverable RAS connection is available.";
+    return false;
+  }
+  if (!DisconnectConnectionPreservingEntry(error, error_code)) return false;
+  if (!route_policy_.Prepare(reconnect_route_rules_, error, error_code)) {
+    return false;
+  }
+
+  RASDIALPARAMSW parameters{};
+  parameters.dwSize = sizeof(parameters);
+  Copy(parameters.szEntryName, std::size(parameters.szEntryName), entry_name_);
+  // Username/password/PSK remain in the Windows-managed ephemeral phonebook
+  // entry. Recovery never retains or recreates plaintext process buffers.
+  DWORD result = api_->Dial(&parameters, &connection_);
+  if (result != ERROR_SUCCESS) {
+    const std::wstring primary_error = ErrorMessage(result);
+    std::wstring cleanup_error;
+    DWORD cleanup_code = ERROR_SUCCESS;
+    if (!DisconnectConnectionPreservingEntry(&cleanup_error, &cleanup_code)) {
+      cleanup_error = L" Cleanup also failed: " + cleanup_error;
+    } else {
+      cleanup_error.clear();
+    }
+    *error_code = result;
+    *error = primary_error + cleanup_error;
+    return false;
+  }
+
+  RASCONNSTATUSW status{};
+  status.dwSize = sizeof(status);
+  const DWORD status_result = api_->GetConnectStatus(connection_, &status);
+  if (status_result != ERROR_SUCCESS || status.rasconnstate != RASCS_Connected) {
+    const DWORD primary_code = status_result == ERROR_SUCCESS
+                                   ? ERROR_NO_CONNECTION
+                                   : status_result;
+    const std::wstring primary_error = ErrorMessage(primary_code);
+    std::wstring cleanup_error;
+    DWORD cleanup_code = ERROR_SUCCESS;
+    if (!DisconnectConnectionPreservingEntry(&cleanup_error, &cleanup_code)) {
+      cleanup_error = L" Cleanup also failed: " + cleanup_error;
+    } else {
+      cleanup_error.clear();
+    }
+    *error_code = primary_code;
+    *error = primary_error + cleanup_error;
+    return false;
+  }
+  if (!route_policy_.Apply(connection_, error, error_code)) {
+    const DWORD primary_code = *error_code;
+    const std::wstring primary_error = *error;
+    std::wstring cleanup_error;
+    DWORD cleanup_code = ERROR_SUCCESS;
+    if (!DisconnectConnectionPreservingEntry(&cleanup_error, &cleanup_code)) {
+      cleanup_error = L" Cleanup also failed: " + cleanup_error;
+    } else {
+      cleanup_error.clear();
+    }
+    *error_code = primary_code;
+    *error = primary_error + cleanup_error;
+    return false;
+  }
+
   connected_ = true;
   *error_code = ERROR_SUCCESS;
   error->clear();
@@ -331,28 +407,35 @@ bool RasEngine::Disconnect(std::wstring* error, DWORD* error_code) {
   return DisconnectLocked(error, error_code);
 }
 
-bool RasEngine::DisconnectLocked(std::wstring* error, DWORD* error_code) {
-  if (!route_policy_.Cleanup(error, error_code)) {
-    return false;
-  }
+bool RasEngine::DisconnectConnectionPreservingEntry(
+    std::wstring* error, DWORD* error_code) {
+  if (!route_policy_.Cleanup(error, error_code)) return false;
   if (connection_ != nullptr) {
-    DWORD result = api_->HangUp(connection_);
-    bool disconnected = result == ERROR_NO_CONNECTION;
+    const DWORD result = api_->HangUp(connection_);
+    const bool disconnected = result == ERROR_NO_CONNECTION ||
+                              result == ERROR_INVALID_HANDLE;
     if (result != ERROR_SUCCESS && !disconnected) {
       *error_code = result;
       *error = ErrorMessage(result);
       return false;
     }
-
-    if (!disconnected &&
-        !WaitForDisconnected(connection_, error, error_code)) {
+    if (!disconnected && !WaitForDisconnected(connection_, error, error_code)) {
       return false;
     }
     connection_ = nullptr;
   }
-
   connected_ = false;
-  return DeleteEphemeralEntry(error, error_code);
+  *error_code = ERROR_SUCCESS;
+  error->clear();
+  return true;
+}
+
+bool RasEngine::DisconnectLocked(std::wstring* error, DWORD* error_code) {
+  if (!DisconnectConnectionPreservingEntry(error, error_code)) return false;
+  if (!DeleteEphemeralEntry(error, error_code)) return false;
+  reconnect_ready_ = false;
+  reconnect_route_rules_.clear();
+  return true;
 }
 
 bool RasEngine::RecoverOwnedState(std::wstring* error, DWORD* error_code) {
@@ -362,6 +445,8 @@ bool RasEngine::RecoverOwnedState(std::wstring* error, DWORD* error_code) {
     *error = L"Cannot recover stale RAS state while this engine is active.";
     return false;
   }
+  reconnect_ready_ = false;
+  reconnect_route_rules_.clear();
   if (!route_policy_.Recover(error, error_code)) return false;
 
   std::vector<RasConnectionInfo> connections;

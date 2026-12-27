@@ -11,6 +11,7 @@
 #include <ws2tcpip.h>
 #include <windows.h>
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -33,6 +34,8 @@ namespace {
 constexpr int kInterfaceVersion = 1;
 constexpr UINT kStateMessage = WM_APP + 0x455;
 constexpr UINT_PTR kStatsTimer = 0x455;
+constexpr int kReconnectAttempts = 3;
+constexpr std::array<int, kReconnectAttempts> kReconnectDelaySeconds{1, 2, 4};
 
 using flutter::EncodableList;
 using flutter::EncodableMap;
@@ -671,21 +674,36 @@ class VpnPlugin : public flutter::Plugin {
     DWORD error_code = ERROR_SUCCESS;
     if (!engine_.GetStats(&stats, &error, &error_code)) {
       KillTimer(window_, kStatsTimer);
-      auto state = State("failed");
-      state[EncodableValue("errorCode")] =
-          EncodableValue(RasErrorCode(error_code));
-      state[EncodableValue("errorComponent")] =
-          EncodableValue("windows_ras_monitor");
-      state[EncodableValue("errorMessage")] =
-          EncodableValue(RasErrorMessage(error, error_code));
-      state[EncodableValue("nativeErrorCode")] =
-          EncodableValue(static_cast<int64_t>(error_code));
-      if (busy_.exchange(true)) {
-        QueueState(std::move(state));
-        return;
-      }
+      if (busy_.exchange(true)) return;
+      QueueState(State("reconnecting"));
       if (worker_.joinable()) worker_.join();
-      worker_ = std::thread([this, state = std::move(state)]() mutable {
+      worker_ = std::thread(
+          [this, monitor_error = std::move(error), monitor_code = error_code]() {
+        std::wstring reconnect_error = monitor_error;
+        DWORD reconnect_code = monitor_code;
+        for (int attempt = 0; attempt < kReconnectAttempts; ++attempt) {
+          std::this_thread::sleep_for(
+              std::chrono::seconds(kReconnectDelaySeconds[attempt]));
+          if (engine_.Reconnect(&reconnect_error, &reconnect_code)) {
+            QueueState(State("connected", true));
+            busy_ = false;
+            return;
+          }
+        }
+
+        auto state = State("failed");
+        state[EncodableValue("errorCode")] =
+            EncodableValue(RasErrorCode(reconnect_code));
+        state[EncodableValue("errorComponent")] =
+            EncodableValue("windows_ras_reconnect");
+        state[EncodableValue("errorMessage")] = EncodableValue(
+            "RAS monitoring failed: " +
+            RasErrorMessage(monitor_error, monitor_code) +
+            " Recovery exhausted after 3 attempts: " +
+            RasErrorMessage(reconnect_error, reconnect_code));
+        state[EncodableValue("nativeErrorCode")] =
+            EncodableValue(static_cast<int64_t>(reconnect_code));
+
         std::wstring cleanup_error;
         DWORD cleanup_code = ERROR_SUCCESS;
         if (!engine_.Disconnect(&cleanup_error, &cleanup_code)) {

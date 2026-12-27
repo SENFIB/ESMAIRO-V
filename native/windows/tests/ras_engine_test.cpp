@@ -208,6 +208,14 @@ bool Connect(esmairo::RasEngine* engine,
   return connected;
 }
 
+bool Reconnect(esmairo::RasEngine* engine, DWORD* code = nullptr) {
+  std::wstring error;
+  DWORD local_code = ERROR_SUCCESS;
+  const bool connected = engine->Reconnect(&error, &local_code);
+  if (code != nullptr) *code = local_code;
+  return connected;
+}
+
 bool Disconnect(esmairo::RasEngine* engine, DWORD* code = nullptr) {
   std::wstring error;
   DWORD local_code = ERROR_SUCCESS;
@@ -489,6 +497,42 @@ void TestRouteCleanupFailureKeepsTunnelForRetry() {
         "retry hangs up after deleting the route");
 }
 
+void TestLossReconnectReusesWindowsCredentialsAndRoutes() {
+  FakeRasApi ras;
+  FakeRouteApi routes;
+  ras.status_responses.push_back({ERROR_SUCCESS, RASCS_Connected});
+  ras.status_responses.push_back({ERROR_INVALID_HANDLE, RASCS_Disconnected});
+  ras.status_responses.push_back({ERROR_SUCCESS, RASCS_Connected});
+  ras.status_responses.push_back({ERROR_INVALID_HANDLE, RASCS_Disconnected});
+  esmairo::RasEngine engine(&ras, &routes);
+  auto config = Config(L"ikev2");
+  config.tunnel_mode = L"split";
+  esmairo::NativeRouteRule rule;
+  rule.type = esmairo::RouteRuleType::kIp;
+  rule.target = L"10.88.0.0/16";
+  rule.route = esmairo::RouteChoice::kVpn;
+  config.route_rules.push_back(rule);
+
+  Check(Connect(&engine, config), "connection before monitored loss succeeds");
+  Check(Reconnect(&engine), "lost RAS tunnel reconnect succeeds");
+  Check(engine.connected(), "successful recovery restores connected state");
+  Check(ras.dial_calls == 2, "recovery performs exactly one additional dial");
+  Check(ras.set_entry_calls == 1 && ras.credential_masks.size() == 1,
+        "recovery reuses the Windows-managed entry and credentials");
+  Check(ras.dial_user.empty() && ras.dial_password.empty(),
+        "recovery passes no plaintext credentials to RasDial");
+  Check(ras.deleted_names.empty(),
+        "recoverable entry is retained while reconnecting");
+  Check(routes.installed_luids.size() == 2 &&
+            routes.deleted_tokens.size() == 1,
+        "recovery removes and reinstalls the owned route policy");
+  Check(Disconnect(&engine), "recovered tunnel cleanup succeeds");
+  Check(ras.deleted_names.size() == 1,
+        "final disconnect deletes the recoverable entry");
+  Check(routes.deleted_tokens.size() == 2,
+        "final disconnect removes the recovered route");
+}
+
 void TestDeleteRetryAndReconnect() {
   {
     FakeRasApi api;
@@ -537,6 +581,7 @@ int main() {
   TestOwnedStateRecovery();
   TestSplitRouteIntegrationAndCleanupOrdering();
   TestRouteCleanupFailureKeepsTunnelForRetry();
+  TestLossReconnectReusesWindowsCredentialsAndRoutes();
   TestDeleteRetryAndReconnect();
   if (failures != 0) {
     std::cerr << failures << " native RAS lifecycle assertion(s) failed.\n";
