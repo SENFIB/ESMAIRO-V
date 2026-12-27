@@ -1,15 +1,12 @@
 #pragma once
 
-#include <windows.h>
-#include <ras.h>
+#include "route_policy.h"
 
 #include <atomic>
 #include <cstdint>
 #include <mutex>
 #include <string>
 #include <vector>
-
-#include "route_policy.h"
 
 namespace esmairo {
 

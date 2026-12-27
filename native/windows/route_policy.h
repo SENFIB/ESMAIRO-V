@@ -1,9 +1,11 @@
 #pragma once
 
+#include <winsock2.h>
 #include <windows.h>
+#include <winternl.h>
+#include <ws2ipdef.h>
 #include <netioapi.h>
 #include <ras.h>
-#include <ws2ipdef.h>
 
 #include <cstdint>
 #include <string>
