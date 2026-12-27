@@ -1,7 +1,7 @@
 # ESMAIRO V Test and Validation Report
 
 **Updated:** 2026-12-27  
-**Latest fully successful evidence run at time of this report:** [GitHub Actions 52104265334](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52104265334), commit `ef82964`.
+**Latest fully successful evidence run at time of this report:** [GitHub Actions 52105734730](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52105734730), commit `3d8bb98`.
 
 **Evidence vocabulary:** `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED`, `DEVICE VERIFIED`, `NOT IMPLEMENTED`, `BLOCKED`.
 
@@ -15,15 +15,15 @@ Hosted GitHub Actions provides pinned Flutter 3.24.5 workers, Android tooling, a
 
 | Scope | Evidence state | Run/job |
 |---|---|---|
-| Repository contracts and Python routing reference | `TEST VERIFIED` | run `52104265334`, job `161112185136` |
-| Flutter static analysis and shared unit tests | `TEST VERIFIED` | run `52104265334`, job `161112184893` |
-| Android debug APK/Kotlin/WireGuard compilation | `BUILD VERIFIED` | run `52104265334`, job `161112185134` |
-| Android pure JVM capability/policy suite | `TEST VERIFIED` | run `52104265334`, job `161112185134` |
-| Windows Flutter/C++/RAS/route-policy build | `BUILD VERIFIED` | run `52104265334`, job `161112185209` |
-| Windows injected RAS lifecycle and route-policy suites | `TEST VERIFIED` | run `52104265334`, job `161112185209` |
-| Android minified unsigned release APK packaging | `BUILD VERIFIED` | run `52104265334`, job `161112185355` |
-| Windows Release executable/tests/unsigned ZIP packaging | `BUILD VERIFIED`, `TEST VERIFIED` | run `52104265334`, job `161112185418` |
-| CycloneDX 1.5 SBOM from locked pub packages + Android release runtime classpath | `BUILD VERIFIED` | run `52104265334`, job `161112185355` |
+| Repository contracts and Python routing reference | `TEST VERIFIED` | run `52105734730`, job `161116934241` |
+| Flutter static analysis and shared unit tests | `TEST VERIFIED` | run `52105734730`, job `161116934258` |
+| Android debug APK/Kotlin/WireGuard compilation | `BUILD VERIFIED` | run `52105734730`, job `161116933874` |
+| Android pure JVM capability/policy suite | `TEST VERIFIED` | run `52105734730`, job `161116933874` |
+| Windows Flutter/C++/RAS/route-policy build | `BUILD VERIFIED` | run `52105734730`, job `161116934157` |
+| Windows injected RAS lifecycle and route-policy suites | `TEST VERIFIED` | run `52105734730`, job `161116934157` |
+| Android minified unsigned release APK packaging | `BUILD VERIFIED` | run `52105734730`, job `161116934185` |
+| Windows Release executable/tests/unsigned ZIP packaging | `BUILD VERIFIED`, `TEST VERIFIED` | run `52105734730`, job `161116934172` |
+| CycloneDX 1.5 SBOM from locked pub packages + Android release runtime classpath | `BUILD VERIFIED` | run `52105734730`, job `161116934185` |
 
 Local `python3 scripts/verify_repository.py`, `python3 scripts/splittunnel_engine.py`, XML parsing, and `git diff --check` also pass for the current documentation increment. The successful workflow produced SHA-256-indexed `ESMAIRO-V-android-unsigned`, `ESMAIRO-V-windows-x64-unsigned`, and `ESMAIRO-V-sbom` artifacts. These checks and packages are not signing or connectivity evidence.
 
@@ -54,7 +54,7 @@ This suite does not call `VpnManager` or `GoBackend` and is not Android lifecycl
 
 ### Windows native CTest
 
-The RAS suite uses injected fake RAS and route APIs and does not alter the runner phonebook or route table. It covers IKEv2, L2TP/IPsec and SSTP strategy; credentials; full/split IPv4/IPv6 gateway flags; state verification; genuine statistics plumbing; dial/disconnect errors and timeouts; cleanup retry; reconnect; startup failure; owned-state cleanup; route-before-hang-up ordering; and fail-closed route cleanup.
+The RAS suite uses injected fake RAS and route APIs and does not alter the runner phonebook or route table. It covers IKEv2, L2TP/IPsec and SSTP strategy; credentials; full/split IPv4/IPv6 gateway flags; state verification; genuine statistics plumbing; dial/disconnect errors and timeouts; cleanup retry; complete reconnect lifecycles; monitored-loss re-dial using the existing Windows-managed credential entry without plaintext `RasDial` credentials; route removal/reinstallation; startup failure; owned-state cleanup; route-before-hang-up ordering; and fail-closed route cleanup.
 
 The route-policy suite covers IPv4/IPv6 hosts and CIDRs, range-to-prefix expansion, connect-time dual-stack domain snapshots, direct-path snapshots, overlap rejection, transactional rollback, durable exact-row ownership journaling, restart recovery, journal-write failure, and cleanup retry.
 

@@ -21,8 +21,8 @@ A phase advances only when its acceptance evidence exists. Source presence alone
 
 ### Build gate
 
-1. `BUILD VERIFIED` — Windows Flutter runner, C++ RAS plugin, route-policy engine, Android backends, Flutter application, minified unsigned APK, Windows unsigned Release ZIP, and release CycloneDX SBOM in Actions run `52104265334`.
-2. `TEST VERIFIED` — injected Windows RAS profile/lifecycle and route-policy assertions, including reconnect, rollback, durable ownership recovery, cleanup retry, IPv4/IPv6/range parsing, and connect-time DNS snapshots, in the same run.
+1. `BUILD VERIFIED` — Windows Flutter runner, C++ RAS plugin, route-policy engine, Android backends, Flutter application, minified unsigned APK, Windows unsigned Release ZIP, and release CycloneDX SBOM in Actions run `52105734730`.
+2. `TEST VERIFIED` — injected Windows RAS profile/lifecycle and route-policy assertions, including credential-safe monitored-loss re-dial, route reinstallation, rollback, durable ownership recovery, cleanup retry, IPv4/IPv6/range parsing, and connect-time DNS snapshots, in the same run.
 3. `BUILD VERIFIED` — Android debug APK, platform IKEv2, and WireGuard source in the same run.
 4. `TEST VERIFIED` — Android JVM policy, Flutter analysis/unit tests, and repository-contract checks in the same run.
 5. `app/pubspec.lock` is committed and CI resolves it with `--enforce-lockfile`.

@@ -33,7 +33,7 @@ This branch removes the false success paths, establishes a versioned native cont
 
 The Windows plugin ignored all requested profile data, attempted to start a Wintun ring with a hard-coded address, ignored all return values, and emitted `connected`. No encryption/transport backend existed. The Wintun receive loop had no forwarder.
 
-**Remediation:** the non-functional Wintun sketch was removed from the source tree. A protocol-specific Windows RAS backend now creates an ephemeral phonebook entry, stores credentials through RAS for the dial operation, calls `RasDialW`, verifies `RASCS_Connected`, exposes genuine RAS byte counters, hangs up, and deletes the ephemeral entry. IPv4 and IPv6 remote-default-gateway options are configured. A narrow injected API seam tests profile strategy, credentials, dial verification, reconnect, statistics, timeout/error recovery, deletion retry, and owned-entry restart cleanup without creating real connections. The plugin enumerates and cleans only `ESMAIRO-V-` RAS state on startup, reports numeric native errors, and conservatively disconnects after monitor failure. It supports L2TP/IPsec, IKEv2 EAP, and SSTP with RAS full routing or explicit native split/bypass domain/IP routes.
+**Remediation:** the non-functional Wintun sketch was removed from the source tree. A protocol-specific Windows RAS backend now creates an ephemeral phonebook entry, stores credentials through RAS for the dial operation, calls `RasDialW`, verifies `RASCS_Connected`, exposes genuine RAS byte counters, hangs up, and deletes the ephemeral entry. IPv4 and IPv6 remote-default-gateway options are configured. A narrow injected API seam tests profile strategy, credentials, dial verification, reconnect, statistics, timeout/error recovery, deletion retry, and owned-entry restart cleanup without creating real connections. The plugin enumerates and cleans only `ESMAIRO-V-` RAS state on startup and reports numeric native errors. After monitoring failure it emits `reconnecting` and attempts three 1/2/4-second re-dials through the existing Windows-managed credential entry, without retaining plaintext passwords/PSKs; each attempt refreshes and transactionally reinstalls route policy, while exhaustion performs full cleanup. It supports L2TP/IPsec, IKEv2 EAP, and SSTP with RAS full routing or explicit native split/bypass domain/IP routes.
 
 ### C-03 — Dangerous and incomplete WFP “kill switch”
 
@@ -115,11 +115,11 @@ Executed locally during the audit:
 - `python3 scripts/splittunnel_engine.py` — `TEST VERIFIED` for the reference policy cases only.
 - `python3 scripts/verify_repository.py` — `TEST VERIFIED` for repository source contracts only.
 
-Current evidence was executed by GitHub Actions run `52104265334` for commit `ef82964`:
+Current evidence was executed by GitHub Actions run `52105734730` for commit `3d8bb98`:
 
 - Flutter 3.24.5 analysis and unit tests — `TEST VERIFIED`.
 - Windows 2022 Flutter/C++ RAS and route-policy executable build — `BUILD VERIFIED`.
-- Injected native RAS lifecycle and domain/IP route-policy assertions under CTest, with no real phonebook or route-table changes — `TEST VERIFIED`.
+- Injected native RAS lifecycle and domain/IP route-policy assertions under CTest, including credential-safe monitored-loss re-dial and route reinstallation with no real phonebook or route-table changes — `TEST VERIFIED`.
 - Android debug and minified unsigned release APK builds, including IKEv2 reconnect/cleanup and WireGuard underlay-loss recovery, bounded backend restart, current-attempt handshake, and cleanup hardening — `BUILD VERIFIED`; pure JVM policy tests (including retry/backoff and handshake predicates) are `TEST VERIFIED`.
 - Windows Release build, CTest, unsigned ZIP packaging, and SHA-256 manifest — `BUILD VERIFIED`, `TEST VERIFIED`; signing and installation are not verified.
 - Deterministic CycloneDX 1.5 inventory from locked pub packages and the Android release runtime classpath — `IMPLEMENTED`, `BUILD VERIFIED`; vulnerability analysis, signature, and provenance attestation remain release work.

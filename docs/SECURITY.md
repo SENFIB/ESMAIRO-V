@@ -23,7 +23,7 @@ Protected assets include passwords, PSKs, WireGuard private keys, profile identi
 - Legacy plaintext keys are migrated into secure storage and metadata is rewritten.
 - Only secrets compatible with the selected protocol/authentication method are retained or sent to native code.
 - Protocol/authentication changes delete incompatible secret entries.
-- Windows password/PSK working buffers are zeroed after use.
+- Windows password/PSK working buffers are zeroed after use. Monitored-loss recovery re-dials the existing ephemeral RAS entry through Windows-managed credentials and retains only non-secret route rules in process memory.
 - Android WireGuard retains the parsed native `Config` only while a tunnel may reconnect; successful stop releases the reference, and configuration/private keys are never logged or persisted by the engine.
 - Diagnostic messages redact common credential assignments, authorization headers, and private-key blocks before persistence; legacy persisted logs are sanitized during load.
 
