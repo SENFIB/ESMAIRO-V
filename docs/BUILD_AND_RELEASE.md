@@ -78,6 +78,14 @@ The zip is portable/unsigned. A production release requires:
 
 `.github/workflows/ci.yml` builds debug targets and runs deterministic tests. Its `release_candidate` dispatch input calls `.github/workflows/release-candidate.yml`, an unsigned packaging harness that emits checksums and clearly named artifacts. The harness is also directly dispatchable after it exists on the default branch. It derives a deterministic CycloneDX 1.5 SBOM from checksummed `pubspec.lock` packages and Gradle `releaseRuntimeClasspath`, then publishes the JSON plus a SHA-256 manifest. Actions run `52108862014` `BUILD VERIFIED` the minified unsigned Android APK, Windows Release ZIP, and `ESMAIRO-V-sbom` artifact paths and executed the Windows Release CTest suite. Neither workflow signs binaries or performs VPN connectivity.
 
+GitHub recorded these immutable artifact identities for that run. The digest here is the Actions artifact-archive digest; each downloaded artifact also contains the workflow-generated `SHA256SUMS.txt` for its payload.
+
+| Artifact | Actions artifact ID | Stored bytes | Archive SHA-256 |
+|---|---:|---:|---|
+| `ESMAIRO-V-android-unsigned` | `17975948961` | 28,378,304 | `76c44902030ee7f4e64ef421e23ab19a10947bc79812e48031c551de3321793c` |
+| `ESMAIRO-V-windows-x64-unsigned` | `17976047450` | 12,053,816 | `3f6897c4a6f80b393296d31eb7bf7bf83663bad06503e9ad7ca131574dba14d3` |
+| `ESMAIRO-V-sbom` | `17975479335` | 8,401 | `7892bfb08cee5655fef72e517b3af9d9037b02ea16e1e4ad5d1a0f6519fdc3f8` |
+
 Artifact checksums should be generated with SHA-256 and retained with the workflow run. Production artifacts must additionally carry verifiable platform signatures; the generated SBOM must be reviewed, signed/attested, and archived with provenance.
 
 ## Production release checklist
