@@ -22,6 +22,7 @@ object AndroidVpnPolicy {
         mode: String,
         settings: Map<*, *>,
         rules: List<*>,
+        platformLockdown: Boolean = false,
     ): NativePolicyFailure? {
         val ipv4 = settings["ipv4"] as? Boolean ?: true
         val ipv6 = settings["ipv6"] as? Boolean ?: true
@@ -32,18 +33,23 @@ object AndroidVpnPolicy {
                 "At least one address family must be enabled.",
             )
         }
-        if ((settings["killSwitchMode"] as? String ?: "disabled") != "disabled") {
+        val protectionRequested =
+            (settings["killSwitchMode"] as? String ?: "disabled") != "disabled" ||
+                (settings["dnsLeakProtection"] as? Boolean) == true
+        if (protectionRequested && !platformLockdown) {
             return NativePolicyFailure(
                 "CAPABILITY_UNAVAILABLE",
                 "android_vpn_lockdown",
-                "This app cannot programmatically enforce Android Always-on VPN lockdown.",
+                "Enable ESMAIRO V as Android Always-on VPN with 'Block connections without VPN' before requesting kill-switch or DNS leak protection.",
             )
         }
-        if ((settings["dnsLeakProtection"] as? Boolean) == true) {
+        if (protectionRequested &&
+            (mode != "full" || effectiveRules(rules, mode).isNotEmpty())
+        ) {
             return NativePolicyFailure(
                 "CAPABILITY_UNAVAILABLE",
-                "android_dns",
-                "Audited DNS leak protection is not available on this Android backend.",
+                "android_vpn_lockdown",
+                "Android lockdown protection is supported only for a full tunnel without direct routing exceptions.",
             )
         }
         return when (protocol) {

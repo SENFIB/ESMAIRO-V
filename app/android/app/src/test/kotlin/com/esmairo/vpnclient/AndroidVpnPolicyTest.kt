@@ -401,6 +401,49 @@ class AndroidVpnPolicyTest {
     }
 
     @Test
+    fun systemLockdownEnablesProtectedFullTunnelOnly() {
+        assertNull(
+            AndroidVpnPolicy.validateConnect(
+                34,
+                "wireguard",
+                "full",
+                automaticSettings + ("killSwitchMode" to "strict"),
+                emptyList<Any>(),
+                platformLockdown = true,
+            ),
+        )
+        val directRule = mapOf(
+            "type" to "ipRange",
+            "target" to "198.51.100.0/24",
+            "route" to "direct",
+            "enabled" to true,
+        )
+        assertEquals(
+            "CAPABILITY_UNAVAILABLE",
+            AndroidVpnPolicy.validateConnect(
+                34,
+                "wireguard",
+                "full",
+                automaticSettings + ("killSwitchMode" to "strict"),
+                listOf(directRule),
+                platformLockdown = true,
+            )?.code,
+        )
+        assertTrue(
+            WireGuardIpPolicy.coversDefaultRoute(
+                "0.0.0.0/0, 2001:db8::/32",
+                32,
+            ),
+        )
+        assertFalse(
+            WireGuardIpPolicy.coversDefaultRoute(
+                "10.0.0.0/8, 2001:db8::/32",
+                32,
+            ),
+        )
+    }
+
+    @Test
     fun unsupportedProtectionRequestsAreRejected() {
         assertEquals(
             "CAPABILITY_UNAVAILABLE",

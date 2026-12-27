@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.os.Build
+import android.provider.Settings
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -76,12 +77,15 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
             return
         }
         val protocol = profile["vpnType"] as? String
+        val platformLockdown = isSystemLockdownEnabled()
+        val nativeSettings = settings + ("platformLockdown" to platformLockdown)
         val policyFailure = AndroidVpnPolicy.validateConnect(
             Build.VERSION.SDK_INT,
             protocol,
             mode,
-            settings,
+            nativeSettings,
             rules,
+            platformLockdown,
         )
         if (policyFailure != null) {
             result.error(
@@ -93,13 +97,15 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
         }
         activeProtocol = protocol
         when (protocol) {
-            "ikev2" -> ikev2.connect(profile, credentials, mode, settings)
-            "wireguard" -> wireguard.connect(profile, credentials, rules, mode, settings)
+            "ikev2" -> ikev2.connect(profile, credentials, mode, nativeSettings)
+            "wireguard" -> wireguard.connect(profile, credentials, rules, mode, nativeSettings)
         }
         result.success(null)
     }
 
-    private fun capabilities(): Map<String, Any> = mapOf(
+    private fun capabilities(): Map<String, Any> {
+        val platformLockdown = isSystemLockdownEnabled()
+        return mapOf(
         "interfaceVersion" to INTERFACE_VERSION,
         "platform" to "android",
         "osVersion" to "API ${Build.VERSION.SDK_INT}",
@@ -107,25 +113,39 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
         "appRouting" to false,
         "domainRouting" to false,
         "ipRouting" to false,
-        "killSwitch" to false,
-        "dnsProtection" to false,
+        "killSwitch" to platformLockdown,
+        "dnsProtection" to platformLockdown,
         "protocolCapabilities" to mapOf(
             "ikev2" to mapOf(
                 "appRouting" to false,
                 "domainRouting" to false,
                 "ipRouting" to false,
-                "killSwitch" to false,
-                "dnsProtection" to false,
+                "killSwitch" to platformLockdown,
+                "dnsProtection" to platformLockdown,
             ),
             "wireguard" to mapOf(
                 "appRouting" to true,
                 "domainRouting" to false,
                 "ipRouting" to true,
-                "killSwitch" to false,
-                "dnsProtection" to false,
+                "killSwitch" to platformLockdown,
+                "dnsProtection" to platformLockdown,
             ),
         ),
     )
+    }
+
+    private fun isSystemLockdownEnabled(): Boolean = runCatching {
+        val alwaysOnPackage = Settings.Secure.getString(
+            activity.contentResolver,
+            "always_on_vpn_app",
+        )
+        val lockdown = Settings.Secure.getInt(
+            activity.contentResolver,
+            "lockdown_vpn",
+            0,
+        ) == 1
+        alwaysOnPackage == activity.packageName && lockdown
+    }.getOrDefault(false)
 
     private fun listInstalledApps(context: Context): List<Map<String, String>> {
         val packageManager = context.packageManager

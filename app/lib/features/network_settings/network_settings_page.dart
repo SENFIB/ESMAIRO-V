@@ -86,6 +86,15 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
                     : 'A backend rejects connection when the selected policy cannot be enforced. ESMAIRO V never labels an unavailable firewall policy as active.',
                 style: const TextStyle(fontSize: 12),
               ),
+              if (Platform.isAndroid) ...[
+                const SizedBox(height: 8),
+                Text(
+                  context.isPersian
+                      ? 'در Android ابتدا در تنظیمات سیستم، ESMAIRO V را به‌عنوان VPN همیشه‌روشن انتخاب و «مسدودکردن اتصال‌های بدون VPN» را فعال کنید. محافظت فقط برای تونل کاملِ بدون استثنای مستقیم پذیرفته می‌شود.'
+                      : 'On Android, first select ESMAIRO V as the system Always-on VPN and enable “Block connections without VPN”. Protection is accepted only for a full tunnel without direct exceptions.',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ],
               const Divider(height: 24),
               SettingsSwitch(
                 label: context.t('DNS leak protection'),

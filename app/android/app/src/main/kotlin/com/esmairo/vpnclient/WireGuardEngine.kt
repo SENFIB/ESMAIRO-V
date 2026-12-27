@@ -501,6 +501,25 @@ class WireGuardEngine(private val activity: Activity) {
         } else {
             WireGuardIpPolicy.filterFamilies(configuredDns, ipv4, ipv6)
         }
+        val protectionRequested =
+            (settings["killSwitchMode"] as? String ?: "disabled") != "disabled" ||
+                (settings["dnsLeakProtection"] as? Boolean) == true
+        if (protectionRequested) {
+            require(settings["platformLockdown"] == true && mode == "full") {
+                "Android lockdown protection requires an active system lockdown full tunnel."
+            }
+            require(!ipv4 || WireGuardIpPolicy.coversDefaultRoute(routedAllowedIps, 32)) {
+                "Protected IPv4 requires a full-tunnel 0.0.0.0/0 WireGuard route."
+            }
+            require(!ipv6 || WireGuardIpPolicy.coversDefaultRoute(routedAllowedIps, 128)) {
+                "Protected IPv6 requires a full-tunnel ::/0 WireGuard route."
+            }
+            if ((settings["dnsLeakProtection"] as? Boolean) == true) {
+                require(dns.isNotBlank()) {
+                    "DNS leak protection requires an in-tunnel DNS server."
+                }
+            }
+        }
         val mtu = (settings["mtu"] as? Number)?.toInt()?.coerceIn(1280, 1500) ?: 1400
         val keepalive = (wireguard["persistentKeepalive"] as? Number)
             ?.toInt()

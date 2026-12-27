@@ -121,19 +121,14 @@ class PlatformIkev2Engine(private val activity: Activity) {
             )
             return
         }
-        if ((settings["killSwitchMode"] as? String ?: "disabled") != "disabled") {
+        val protectionRequested =
+            (settings["killSwitchMode"] as? String ?: "disabled") != "disabled" ||
+                (settings["dnsLeakProtection"] as? Boolean) == true
+        if (protectionRequested && settings["platformLockdown"] != true) {
             fail(
                 "CAPABILITY_UNAVAILABLE",
                 "android_vpn_manager",
-                "This app cannot enforce Android Always-on VPN lockdown for a platform IKEv2 profile.",
-            )
-            return
-        }
-        if ((settings["dnsLeakProtection"] as? Boolean) == true) {
-            fail(
-                "CAPABILITY_UNAVAILABLE",
-                "android_vpn_manager",
-                "DNS leak protection cannot be audited through Android PlatformVpnProfile; disable it or use a future VpnService backend.",
+                "Android Always-on VPN lockdown is not active for ESMAIRO V.",
             )
             return
         }

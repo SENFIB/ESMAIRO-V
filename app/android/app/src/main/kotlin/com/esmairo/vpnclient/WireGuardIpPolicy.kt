@@ -31,6 +31,13 @@ object WireGuardIpPolicy {
         return bits.single()
     }
 
+    fun coversDefaultRoute(value: String, familyBits: Int): Boolean =
+        value.split(',')
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .flatMap(::parseTarget)
+            .any { it.bits == familyBits && it.length == 0 }
+
     fun filterFamilies(value: String, ipv4: Boolean, ipv6: Boolean): String {
         require(ipv4 || ipv6) { "At least one address family must be enabled." }
         val retained = value.split(',').map(String::trim).filter(String::isNotEmpty).filter {
