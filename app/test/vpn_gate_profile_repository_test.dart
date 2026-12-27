@@ -157,6 +157,8 @@ void main() {
       wireguard: const WireGuardConfig(
         publicKey: 'peer-public-key',
         endpoint: 'vpn.example.com:51820',
+        allowedIPs: '0.0.0.0/0, ::/0',
+        dns: '',
       ),
     );
     await repository.addOrUpdate(
