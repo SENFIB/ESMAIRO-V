@@ -52,13 +52,18 @@ class WireGuardEngine(private val activity: Activity) {
             if (newState != Tunnel.State.DOWN) return
             handler.post {
                 if (!intentionalDisconnect && currentProfileId != null) {
-                    if (autoReconnect) {
+                    val recoverable = connected || restartAttempts > 0
+                    if (autoReconnect && recoverable) {
                         beginRestart("The WireGuard tunnel stopped unexpectedly.")
                     } else {
                         failAndStop(
-                            "SERVER_UNAVAILABLE",
+                            if (recoverable) "SERVER_UNAVAILABLE" else "TUNNEL_INITIALIZATION_FAILED",
                             "android_wireguard",
-                            "The WireGuard tunnel stopped and automatic reconnect is disabled.",
+                            if (recoverable) {
+                                "The WireGuard tunnel stopped and automatic reconnect is disabled."
+                            } else {
+                                "The WireGuard tunnel stopped before a current-attempt handshake completed."
+                            },
                         )
                     }
                 }
@@ -255,11 +260,16 @@ class WireGuardEngine(private val activity: Activity) {
                         currentProfileId == null ||
                         intentionalDisconnect
                     ) return@post
-                    if (!autoReconnect) {
+                    val recoverable = connected || restartAttempts > 0
+                    if (!recoverable || !autoReconnect) {
                         failAndStop(
-                            "SERVER_UNAVAILABLE",
+                            if (recoverable) "SERVER_UNAVAILABLE" else "TUNNEL_INITIALIZATION_FAILED",
                             "android_wireguard_network",
-                            "The underlying network was lost and automatic reconnect is disabled.",
+                            if (recoverable) {
+                                "The underlying network was lost and automatic reconnect is disabled."
+                            } else {
+                                "The underlying network was lost before a current-attempt handshake completed."
+                            },
                         )
                         return@post
                     }
@@ -337,7 +347,9 @@ class WireGuardEngine(private val activity: Activity) {
                 previousTx = 0
                 previousStatsAt = 0
                 monitorStartedAt = SystemClock.elapsedRealtime()
-                emit("establishingTunnel", protocol = "wireguard")
+                // Keep the externally visible state at `reconnecting` until a
+                // fresh handshake proves recovery. `establishingTunnel` is an
+                // initial-connect state and would violate the shared lifecycle.
                 poll(token, profileId)
             }
         }
