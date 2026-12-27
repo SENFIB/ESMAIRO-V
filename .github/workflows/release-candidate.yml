@@ -33,22 +33,27 @@ jobs:
           flutter test --reporter expanded 2>&1 | tee ../reports/android-release-flutter-tests.txt
           ./android/gradlew -p android testReleaseUnitTest --no-daemon 2>&1 | \
             tee ../reports/android-release-jvm-tests.txt
-      - name: Build and package unsigned release APK
+      - name: Build and package unsigned release APK and AAB
         working-directory: app
         run: |
           set -euo pipefail
           flutter build apk --release 2>&1 | tee ../reports/android-release-build.txt
+          flutter build appbundle --release 2>&1 | tee -a ../reports/android-release-build.txt
           apk="$(find build/app/outputs/flutter-apk -maxdepth 1 -type f \
             -name 'app-release*.apk' -print -quit)"
-          if [ -z "$apk" ]; then
-            echo "No unsigned release APK was produced." | \
+          aab="$(find build/app/outputs/bundle/release -maxdepth 1 -type f \
+            -name '*.aab' -print -quit)"
+          if [ -z "$apk" ] || [ -z "$aab" ]; then
+            echo "Both unsigned APK and AAB outputs are required." | \
               tee -a ../reports/android-release-build.txt
             exit 1
           fi
           mkdir -p ../release/android
           cp "$apk" ../release/android/ESMAIRO-V-android-unsigned.apk
-          sha256sum ../release/android/ESMAIRO-V-android-unsigned.apk \
-            > ../release/android/SHA256SUMS.txt
+          cp "$aab" ../release/android/ESMAIRO-V-android-unsigned.aab
+          (cd ../release/android && sha256sum \
+            ESMAIRO-V-android-unsigned.apk \
+            ESMAIRO-V-android-unsigned.aab > SHA256SUMS.txt)
       - name: Generate release CycloneDX SBOM
         working-directory: app
         run: |
@@ -119,14 +124,30 @@ jobs:
           flutter pub get --enforce-lockfile
           flutter build windows --release
           ctest --test-dir build/windows/x64 -C Release --output-on-failure --no-tests=error
-          New-Item -ItemType Directory -Force ../release/windows | Out-Null
-          Compress-Archive -Path build/windows/x64/runner/Release/* `
-            -DestinationPath ../release/windows/ESMAIRO-V-windows-x64-unsigned.zip
-          $hash = Get-FileHash `
-            ../release/windows/ESMAIRO-V-windows-x64-unsigned.zip `
-            -Algorithm SHA256
-          "$($hash.Hash.ToLower())  ESMAIRO-V-windows-x64-unsigned.zip" | `
-            Set-Content ../release/windows/SHA256SUMS.txt
+
+          $releaseDir = (Resolve-Path build/windows/x64/runner/Release).Path
+          $outputDir = New-Item -ItemType Directory -Force ../release/windows
+          Compress-Archive -Path "$releaseDir/*" `
+            -DestinationPath "$outputDir/ESMAIRO-V-windows-x64-unsigned.zip"
+
+          $wixDir = New-Item -ItemType Directory -Force build/windows/wix
+          $harvest = "$wixDir/Harvest.wxs"
+          & heat.exe dir $releaseDir -nologo -cg ApplicationFiles `
+            -dr INSTALLFOLDER -srd -sfrag -gg -var var.ReleaseDir `
+            -out $harvest
+          if ($LASTEXITCODE -ne 0) { throw 'WiX harvesting failed.' }
+          & candle.exe -nologo -arch x64 "-dReleaseDir=$releaseDir" `
+            -out "$wixDir/" ../packaging/windows/Product.wxs $harvest
+          if ($LASTEXITCODE -ne 0) { throw 'WiX compilation failed.' }
+          & light.exe -nologo -sice:ICE61 `
+            -out "$outputDir/ESMAIRO-V-windows-x64-unsigned.msi" `
+            "$wixDir/Product.wixobj" "$wixDir/Harvest.wixobj"
+          if ($LASTEXITCODE -ne 0) { throw 'WiX linking failed.' }
+
+          Get-ChildItem $outputDir -File -Exclude SHA256SUMS.txt | ForEach-Object {
+            $hash = Get-FileHash $_.FullName -Algorithm SHA256
+            "$($hash.Hash.ToLower())  $($_.Name)"
+          } | Set-Content "$outputDir/SHA256SUMS.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ESMAIRO-V-windows-x64-unsigned

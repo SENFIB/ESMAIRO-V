@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product
+      Id="*"
+      Name="ESMAIRO V"
+      Language="1065"
+      Version="0.2.2"
+      Manufacturer="SENFIB"
+      UpgradeCode="1ED48851-B998-4D09-B153-C3EE4C22BA38">
+    <Package
+        InstallerVersion="500"
+        Compressed="yes"
+        InstallScope="perMachine"
+        Platform="x64"
+        Description="ESMAIRO V VPN client" />
+    <MajorUpgrade
+        DowngradeErrorMessage="A newer version of ESMAIRO V is already installed."
+        Schedule="afterInstallInitialize" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPNOREPAIR" Value="1" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER" Name="ESMAIRO V" />
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="ApplicationProgramsFolder" Name="ESMAIRO V" />
+      </Directory>
+    </Directory>
+
+    <DirectoryRef Id="ApplicationProgramsFolder">
+      <Component Id="StartMenuShortcut" Guid="*" Win64="yes">
+        <Shortcut
+            Id="ApplicationStartMenuShortcut"
+            Name="ESMAIRO V"
+            Description="ESMAIRO V VPN client"
+            Target="[INSTALLFOLDER]esmairo_v.exe"
+            WorkingDirectory="INSTALLFOLDER" />
+        <RemoveFolder Id="RemoveApplicationProgramsFolder" On="uninstall" />
+        <RegistryValue
+            Root="HKLM"
+            Key="Software\SENFIB\ESMAIRO V"
+            Name="Installed"
+            Type="integer"
+            Value="1"
+            KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <Feature Id="ProductFeature" Title="ESMAIRO V" Level="1">
+      <ComponentGroupRef Id="ApplicationFiles" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+
+    <!-- Persistent WFP filters intentionally survive a hard process crash.
+         Uninstall must therefore invoke the dedicated elevated cleanup utility
+         before files are removed. -->
+    <CustomAction
+        Id="CleanupWfpBeforeRemove"
+        Directory="INSTALLFOLDER"
+        ExeCommand="&quot;[INSTALLFOLDER]esmairo_v_cleanup.exe&quot;"
+        Execute="deferred"
+        Impersonate="no"
+        Return="check" />
+    <InstallExecuteSequence>
+      <Custom Action="CleanupWfpBeforeRemove" Before="RemoveFiles">
+        REMOVE~=&quot;ALL&quot;
+      </Custom>
+    </InstallExecuteSequence>
+  </Product>
+</Wix>

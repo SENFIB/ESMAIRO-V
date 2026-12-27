@@ -270,6 +270,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
   late final TextEditingController _wgDns;
   late final TextEditingController _openVpn;
   late VpnType _type;
+  late String _ikeAuthType;
   String? _error;
   bool _saving = false;
 
@@ -283,6 +284,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     final available = VpnEngineRegistry.buildIntegrated(platform);
     _type = profile?.vpnType ??
         (available.isNotEmpty ? available.first : VpnType.ikev2);
+    _ikeAuthType = profile?.ikev2?.authType ?? 'eap-mschapv2';
     _name = TextEditingController(text: profile?.name ?? '');
     _server = TextEditingController(text: profile?.server ?? '');
     _port = TextEditingController(text: profile?.port?.toString() ?? '');
@@ -366,7 +368,9 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
                   },
                 ),
                 const SizedBox(height: 10),
-                if (_type != VpnType.wireguard) ...[
+                if (_type != VpnType.wireguard &&
+                    (_type != VpnType.ikev2 ||
+                        _ikeAuthType == 'eap-mschapv2')) ...[
                   _field('Username', _username),
                   _field(
                     context.t(widget.profile == null
@@ -403,8 +407,45 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
 
   List<Widget> _protocolFields() => switch (_type) {
         VpnType.ikev2 => [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: DropdownButtonFormField<String>(
+                value: _ikeAuthType,
+                decoration: InputDecoration(
+                  labelText: context.t('Authentication'),
+                  border: const OutlineInputBorder(),
+                ),
+                items: [
+                  DropdownMenuItem(
+                    value: 'eap-mschapv2',
+                    child: Text(context.t('Username and password (EAP)')),
+                  ),
+                  if (defaultTargetPlatform != TargetPlatform.windows ||
+                      _ikeAuthType == 'psk')
+                    DropdownMenuItem(
+                      value: 'psk',
+                      child: Text(context.t('Pre-shared key (PSK)')),
+                    ),
+                  if (_ikeAuthType == 'certificate')
+                    DropdownMenuItem(
+                      value: 'certificate',
+                      child: Text(context.t('Certificate (imported profile)')),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => _ikeAuthType = value);
+                },
+              ),
+            ),
             _field('IKE identity (optional)', _identity),
-            _field('Pre-shared key (only for PSK auth)', _psk, obscure: true),
+            if (_ikeAuthType == 'psk')
+              _field(
+                widget.profile == null
+                    ? 'Pre-shared key (secure storage)'
+                    : 'Pre-shared key (blank keeps existing)',
+                _psk,
+                obscure: true,
+              ),
           ],
         VpnType.l2tpIpsec => [
             _field('IPsec pre-shared key', _psk, obscure: true),
@@ -462,6 +503,50 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
         );
       }
       final existing = widget.profile;
+      final protocolChanged = existing != null && existing.vpnType != _type;
+      if (_type == VpnType.wireguard &&
+          _wgPrivate.text.isEmpty &&
+          (existing == null || protocolChanged)) {
+        throw const ProfileRepositoryException(
+          'PRIVATE_KEY_REQUIRED',
+          'A WireGuard private key is required in secure storage.',
+        );
+      }
+      if (_type == VpnType.ikev2 &&
+          _ikeAuthType == 'psk' &&
+          _psk.text.isEmpty &&
+          (existing == null || protocolChanged ||
+              existing.ikev2?.authType != 'psk')) {
+        throw const ProfileRepositoryException(
+          'PSK_REQUIRED',
+          'An IKEv2 pre-shared key is required in secure storage.',
+        );
+      }
+      final needsPassword = _type == VpnType.l2tpIpsec ||
+          _type == VpnType.sstp ||
+          _type == VpnType.openvpn ||
+          _type == VpnType.softEther ||
+          (_type == VpnType.ikev2 && _ikeAuthType == 'eap-mschapv2');
+      final previouslyUsedPassword = existing != null &&
+          !protocolChanged &&
+          (existing.vpnType != VpnType.ikev2 ||
+              existing.ikev2?.authType == 'eap-mschapv2');
+      if (needsPassword &&
+          _password.text.isEmpty &&
+          !previouslyUsedPassword) {
+        throw const ProfileRepositoryException(
+          'PASSWORD_REQUIRED',
+          'A password is required in secure storage.',
+        );
+      }
+      if (_type == VpnType.l2tpIpsec &&
+          _psk.text.isEmpty &&
+          (existing == null || protocolChanged)) {
+        throw const ProfileRepositoryException(
+          'PSK_REQUIRED',
+          'An IPsec pre-shared key is required in secure storage.',
+        );
+      }
       var profile = existing ??
           VpnProfile.create(
             name: _name.text,
@@ -493,7 +578,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
         ikev2: _type == VpnType.ikev2
             ? Ikev2Config(
                 identity: _identity.text.trim(),
-                authType: _psk.text.isEmpty ? 'eap-mschapv2' : 'psk',
+                authType: _ikeAuthType,
               )
             : null,
         clearIkev2: _type != VpnType.ikev2,

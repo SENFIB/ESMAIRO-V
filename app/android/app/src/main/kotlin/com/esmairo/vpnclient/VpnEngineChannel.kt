@@ -12,7 +12,8 @@ import io.flutter.plugin.common.MethodChannel
 class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCallHandler {
     private val ikev2 = PlatformIkev2Engine(activity)
     private val wireguard = WireGuardEngine(activity)
-    private var activeProtocol: String? = null
+    private var activeProtocol: String? =
+        if (ikev2.ownsProvisionedProfile()) "ikev2" else null
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         if (call.method != "getCapabilities" && !validVersion(call, result)) return
@@ -173,10 +174,14 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
 
 object StateStreamHandler : EventChannel.StreamHandler {
     private var sink: EventChannel.EventSink? = null
+    private var latest: Map<String, Any?> = mapOf("status" to "disconnected")
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
         sink = events
-        events?.success(mapOf("status" to "disconnected"))
+        if (latest["status"] in setOf("connected", "reconnecting")) {
+            events?.success(latest + mapOf("status" to "connecting", "connectedAt" to null))
+        }
+        events?.success(latest)
     }
 
     override fun onCancel(arguments: Any?) {
@@ -184,6 +189,7 @@ object StateStreamHandler : EventChannel.StreamHandler {
     }
 
     fun emit(event: Map<String, Any?>) {
+        latest = event
         sink?.success(event)
     }
 }

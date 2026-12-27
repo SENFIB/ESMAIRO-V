@@ -32,6 +32,9 @@ target_include_directories(${BINARY_NAME} PRIVATE
   "${CMAKE_SOURCE_DIR}"
   "${ESMAIRO_NATIVE}"
 )
+set_target_properties(${BINARY_NAME} PROPERTIES
+  LINK_FLAGS "/MANIFESTUAC:\"level='requireAdministrator' uiAccess='false'\""
+)
 target_link_libraries(${BINARY_NAME} PRIVATE
   flutter
   flutter_wrapper_app
@@ -105,10 +108,39 @@ target_link_libraries(wfp_policy_tests PRIVATE
   rpcrt4.lib
 )
 
+add_executable(esmairo_v_cleanup
+  "${ESMAIRO_NATIVE}/wfp_policy.cpp"
+  "${ESMAIRO_NATIVE}/route_policy.cpp"
+  "${ESMAIRO_NATIVE}/wfp_cleanup.cpp"
+)
+apply_standard_settings(esmairo_v_cleanup)
+target_compile_definitions(esmairo_v_cleanup PRIVATE
+  "NOMINMAX"
+  "WIN32_LEAN_AND_MEAN"
+  "_WIN32_WINNT=0x0A00"
+)
+target_include_directories(esmairo_v_cleanup PRIVATE "${ESMAIRO_NATIVE}")
+target_link_libraries(esmairo_v_cleanup PRIVATE
+  rasapi32.lib
+  iphlpapi.lib
+  advapi32.lib
+  ws2_32.lib
+  fwpuclnt.lib
+  rpcrt4.lib
+)
+set_target_properties(esmairo_v_cleanup PROPERTIES
+  LINK_FLAGS "/MANIFESTUAC:\"level='requireAdministrator' uiAccess='false'\""
+)
+install(TARGETS esmairo_v_cleanup
+  RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
+  COMPONENT Runtime
+)
+
 add_dependencies(${BINARY_NAME}
   ras_engine_tests
   route_policy_tests
   wfp_policy_tests
+  esmairo_v_cleanup
 )
 add_test(NAME ras_engine_lifecycle COMMAND ras_engine_tests)
 add_test(NAME route_policy_lifecycle COMMAND route_policy_tests)

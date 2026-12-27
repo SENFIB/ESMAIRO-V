@@ -64,6 +64,9 @@ class ConnectionStateMachine {
       ConnectionStatus.authenticating,
       ConnectionStatus.establishingTunnel,
       ConnectionStatus.connected,
+      // Native ownership restoration can replay connecting → reconnecting
+      // when a platform-managed tunnel survived the Flutter process.
+      ConnectionStatus.reconnecting,
       ConnectionStatus.failed,
       ConnectionStatus.disconnecting,
     },

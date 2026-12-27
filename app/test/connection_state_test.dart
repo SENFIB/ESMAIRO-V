@@ -33,6 +33,23 @@ void main() {
     );
   });
 
+  test('lifecycle accepts replay of a platform-owned reconnect', () {
+    expect(
+      ConnectionStateMachine.canTransition(
+        ConnectionStatus.disconnected,
+        ConnectionStatus.connecting,
+      ),
+      isTrue,
+    );
+    expect(
+      ConnectionStateMachine.canTransition(
+        ConnectionStatus.connecting,
+        ConnectionStatus.reconnecting,
+      ),
+      isTrue,
+    );
+  });
+
   test('lifecycle rejects UI-only success', () {
     expect(
       ConnectionStateMachine.canTransition(
