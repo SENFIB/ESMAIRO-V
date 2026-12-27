@@ -79,14 +79,16 @@ The MSI schedules the elevated cleanup utility before file removal so owned RAS/
 
 ## Successful current release evidence
 
-[GitHub Actions run 52160388747](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52160388747) completed for commit `860127c`.
+[GitHub Actions source run 52163461798](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52163461798) passed repository contracts, Flutter analysis/tests, Android debug/JVM tests, and Windows debug/CTest for commit `d7f0fa3`.
+
+[GitHub Actions release-candidate run 52163973546](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52163973546) completed release analysis/tests, Android APK/AAB/SBOM generation, Windows Release/CTest/ZIP/MSI generation, clean-host recovery, and silent MSI install/uninstall for the same commit.
 
 | Artifact | ID | Stored bytes | Actions archive SHA-256 |
 |---|---:|---:|---|
-| `ESMAIRO-V-android-unsigned` | `17996468092` | 56,249,527 | `b1ece2dbdecdc03b4635863ad26deb5bef5d42de3d516d58143dfafaccb68a30` |
-| `ESMAIRO-V-windows-x64-unsigned` | `17995989657` | 21,764,108 | `c1d0a02e58b7c27e24384c4b5160ae738bc120a0d5c6bd88810afb8ed8833c7d` |
-| `ESMAIRO-V-sbom` | `17996731621` | 8,401 | `e7bf572f49e700a08c368e88e5185955f7cd59b56217e7aa66ac98802aaeac21` |
-| `windows-msi-validation-logs` | `17995869958` | 26,690 | `9970bcfb358268167b8cd3afdbae2a5be743977736a077934015fa103cd5cb36` |
+| `ESMAIRO-V-android-unsigned` | `17997766979` | 56,252,378 | `3826e480becf6b2cbe1ad02d0a67ef67834f305d993c753664adfdfe7f58b830` |
+| `ESMAIRO-V-windows-x64-unsigned` | `17997218789` | 21,760,588 | `efe9557cd243934e128931c6d963915973b55a93dae311c818abf139a4c5fcc5` |
+| `ESMAIRO-V-sbom` | `17997756669` | 8,401 | `ba945f01cae1f55653d74e30ace44f10490573adaa57f2dbd06cbe6351f3c8a0` |
+| `windows-msi-validation-logs` | `17997683137` | 26,721 | `437772a9c88bffe60da13cd4a99ae331ffb72b2efbf6278a41eaabc9ce8c3be6` |
 
 The archive digest is GitHub Actions' artifact-archive digest; package payloads carry their own `SHA256SUMS.txt`. These outputs are unsigned and not production releases.
 

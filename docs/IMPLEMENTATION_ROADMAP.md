@@ -9,7 +9,7 @@ A phase advances only when its named evidence exists. Source presence establishe
 | 3 | Windows RAS transport | IKEv2/L2TP/SSTP `IMPLEMENTED`, `BUILD VERIFIED`; lifecycle `TEST VERIFIED` | controlled Windows 10/11 endpoint/device matrix |
 | 4 | Windows application routing | `NOT IMPLEMENTED` | signed redirect/callout + forwarding design and per-executable packet proof |
 | 5 | Windows domain/IP routes | `IMPLEMENTED`, `BUILD VERIFIED`, host `TEST VERIFIED` | live traffic/reconnect/cleanup proof; dynamic classifier only if snapshot semantics are insufficient |
-| 6 | Android transport | WireGuard API 26+ and IKEv2 API 30+ `IMPLEMENTED`, `BUILD VERIFIED`; policy `TEST VERIFIED` | physical-device/authorized-peer matrix |
+| 6 | Android transport | WireGuard API 26+ and IKEv2 API 30+ `IMPLEMENTED`, `BUILD VERIFIED`; routing/retry and API 33+ IKEv2 ownership-state policy `TEST VERIFIED` | physical-device/authorized-peer/API 30–current matrix |
 | 7 | Android app routing | WireGuard `IMPLEMENTED`, `BUILD VERIFIED`; IKEv2 `NOT IMPLEMENTED` | package traffic proof |
 | 8 | Android domain/IP routing | WireGuard static IP `IMPLEMENTED`, `BUILD VERIFIED`, policy `TEST VERIFIED`; domain/IKEv2 policy routes `NOT IMPLEMENTED` | device proof or a separately reviewed packet-forwarder/classifier architecture |
 | 9 | VPN Gate profiles | discovery/profile management `IMPLEMENTED`, `TEST VERIFIED`; connection `BLOCKED` by transport/device availability | authorized manual endpoint evidence |
@@ -19,9 +19,10 @@ A phase advances only when its named evidence exists. Source presence establishe
 
 ## Completed build and package gates
 
-- GitHub Actions run `52159737712` passed repository contracts, Flutter analysis/tests, Android build/JVM tests, and Windows build/RAS-route-WFP CTest for commit `860127c`.
-- GitHub Actions run `52160388747` produced unsigned APK, AAB, Windows ZIP, WiX MSI, checksums, validation logs, and a CycloneDX SBOM.
+- GitHub Actions run `52163461798` passed repository contracts, Flutter analysis/tests, Android build/JVM tests, and Windows build/RAS-route-WFP CTest for commit `d7f0fa3`.
+- GitHub Actions run `52163973546` produced unsigned APK, AAB, Windows ZIP, WiX MSI, checksums, validation logs, and a CycloneDX SBOM for the same commit.
 - The same release run executed the recovery utility on a clean host, silently installed the MSI, verified cleanup-utility deployment, silently uninstalled, and verified removal.
+- Final lifecycle hardening refreshes native capabilities on every connect, preserves WFP until stale Windows routes/RAS state are cleaned, and corroborates Android API 33+ IKEv2 networks with app-owned platform profile state.
 - Release dispatch avoids duplicate debug jobs; release jobs perform their own analysis/tests and packaging.
 - A self-hosted connectivity workflow plus Windows/Android evidence harnesses are `IMPLEMENTED` but remain `BLOCKED` without authorized lab inputs.
 

@@ -22,12 +22,12 @@ Protected assets include passwords, PSKs, WireGuard private keys, profile identi
 
 ### Capability and lifecycle integrity
 
-- Unsupported transports and policy combinations fail closed; no transport substitution is allowed.
-- Only RAS connected state, an Android `TRANSPORT_VPN` network, or a current-attempt WireGuard handshake can emit `connected`.
+- Unsupported transports and policy combinations fail closed; no transport substitution is allowed. The Dart bridge refreshes volatile native capabilities for each connect instead of authorizing from a cached Android lockdown snapshot.
+- Only RAS connected state, an Android `TRANSPORT_VPN` network, or a current-attempt WireGuard handshake can emit `connected`. On Android API 33+, platform IKEv2 additionally requires this app's `VpnProfileState.STATE_CONNECTED`; API 30–32 lacks that ownership API and retains network-callback verification.
 - PPTP remains disabled.
 - Android avoids `QUERY_ALL_PACKAGES` and disables app-data backup.
 - Windows cleanup enumerates only ESMAIRO V-owned WFP provider/sublayer/filters, exact journaled routes, and `ESMAIRO-V-` RAS entries.
-- Persistent Windows WFP state is atomically replaced and survives process failure; explicit disconnect and the elevated cleanup utility remove owned state.
+- Persistent Windows WFP state is atomically replaced and survives process failure; explicit disconnect and the elevated cleanup utility remove owned state. Startup/retry recovery cleans stale routes and RAS entries before removing the persistent WFP barrier, preventing an avoidable fail-open cleanup interval.
 - WFP cleanup treats an absent provider/never-match enumeration as an idempotent clean state; release CI executes the utility on a clean Windows host.
 
 ### Routing and protection boundaries

@@ -9,7 +9,7 @@ This matrix separates source, build, host-test, and device evidence. `BUILD VERI
 | Flutter UI/profile storage | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` | same | same |
 | Native VPN transport | RAS: `IMPLEMENTED`, `BUILD VERIFIED` | WireGuard: `IMPLEMENTED`, `BUILD VERIFIED` | WireGuard + platform IKEv2: `IMPLEMENTED`, `BUILD VERIFIED` |
 | Full/split/bypass modes | RAS L2TP/IKEv2/SSTP full + domain/IP split/bypass | WireGuard full + per-app or static-IP split/bypass | WireGuard same; IKEv2 full only |
-| Lifecycle/recovery | RAS reconnect, cleanup, route/WFP recovery: `IMPLEMENTED`, `BUILD VERIFIED`, host `TEST VERIFIED` | WireGuard bounded recovery: `IMPLEMENTED`, `BUILD VERIFIED`, policy `TEST VERIFIED` | WireGuard + IKEv2 recovery: `IMPLEMENTED`, `BUILD VERIFIED`, policy `TEST VERIFIED` |
+| Lifecycle/recovery | RAS reconnect, cleanup, route-before-WFP startup recovery: `IMPLEMENTED`, `BUILD VERIFIED`, host/contract `TEST VERIFIED` | WireGuard bounded recovery: `IMPLEMENTED`, `BUILD VERIFIED`, policy `TEST VERIFIED` | WireGuard + IKEv2 recovery: `IMPLEMENTED`, `BUILD VERIFIED`; API 33+ IKEv2 ownership-state policy `TEST VERIFIED` |
 | Per-app routing | `NOT IMPLEMENTED`; route tables/WFP permit-block filters cannot redirect applications | WireGuard package allow/exclude `IMPLEMENTED`, `BUILD VERIFIED` | WireGuard only; IKEv2 `NOT IMPLEMENTED` |
 | Domain routing | connect-time A/AAAA route snapshot `IMPLEMENTED`, `BUILD VERIFIED`, host `TEST VERIFIED` | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` |
 | IP/CIDR/range routing | native dual-stack routes `IMPLEMENTED`, `BUILD VERIFIED`, host `TEST VERIFIED` | WireGuard `AllowedIPs` algebra `IMPLEMENTED`, `BUILD VERIFIED`, policy `TEST VERIFIED` | WireGuard same; IKEv2 `NOT IMPLEMENTED` |
@@ -45,9 +45,10 @@ Windows DNS protection is intentionally described as **classic DNS egress protec
 ### Android
 
 - ESMAIRO V does not claim to enable lockdown itself. The user must select the app as Android Always-on VPN and enable “Block connections without VPN.”
-- The native channel reads system lockdown state at connect time and fails closed when protection is requested but inactive.
+- The Dart bridge refreshes native capabilities before every connect; the native channel reads system lockdown state at connect time and fails closed when protection is requested but inactive.
 - Protection is accepted only for a full tunnel without direct exceptions. WireGuard additionally requires a default route for each enabled address family; DNS protection requires an in-tunnel DNS server.
-- Framework callback and OEM behavior remain `BLOCKED` pending device validation.
+- On API 33+, a VPN network is reported connected only after this app's `VpnProfileState` also reports `STATE_CONNECTED`; stale restored ownership is discarded on disconnected/absent state and terminal platform failure is surfaced. API 30–32 relies on the new VPN-network callback because the ownership state API is unavailable.
+- Framework callback, profile-state timing, and OEM behavior remain `BLOCKED` pending device validation.
 
 ## VPN Gate
 

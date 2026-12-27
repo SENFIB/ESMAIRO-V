@@ -2,9 +2,9 @@
 
 **Updated:** 2026-12-27
 
-**Latest successful source/build/test run:** [GitHub Actions 52159737712](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52159737712), commit `860127c`
+**Latest successful source/build/test run:** [GitHub Actions 52163461798](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52163461798), commit `d7f0fa3`
 
-**Latest successful unsigned release-candidate run:** [GitHub Actions 52160388747](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52160388747), commit `860127c`
+**Latest successful unsigned release-candidate run:** [GitHub Actions 52163973546](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52163973546), commit `d7f0fa3`
 
 **Evidence vocabulary:** `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED`, `DEVICE VERIFIED`, `NOT IMPLEMENTED`, `BLOCKED`.
 
@@ -18,32 +18,32 @@ Hosted GitHub Actions provides pinned Flutter 3.24.5, Android tooling, Windows 2
 
 | Scope | Evidence state | Run/job |
 |---|---|---|
-| Repository contracts and Python routing reference | `TEST VERIFIED` | run `52159737712`, repository-contract job |
-| Flutter analysis and unit tests | `TEST VERIFIED` | run `52159737712`, Flutter job |
-| Android debug APK, Kotlin, IKEv2, WireGuard compilation | `BUILD VERIFIED` | run `52159737712`, Android job |
-| Android JVM capability/routing/lockdown/retry tests | `TEST VERIFIED` | run `52159737712`, Android job |
-| Windows Flutter/C++ RAS/routes/WFP/recovery build | `BUILD VERIFIED` | run `52159737712`, Windows job |
-| Windows RAS, route, and WFP lifecycle CTest suites | `TEST VERIFIED` | run `52159737712`, Windows job |
-| Unsigned release APK and AAB | `BUILD VERIFIED` | run `52160388747`, job `161291704112` |
-| Windows unsigned ZIP and WiX MSI | `BUILD VERIFIED` | run `52160388747`, job `161291704121` |
-| Windows recovery utility on a clean host | `TEST VERIFIED` | run `52160388747`, job `161291704121` |
-| Silent clean MSI install, deployed cleanup utility, uninstall, and removal check | `TEST VERIFIED` | run `52160388747`, job `161291704121` |
-| CycloneDX 1.5 SBOM from locked pub + Android runtime dependencies | `BUILD VERIFIED` | run `52160388747`, job `161291704112` |
+| Repository contracts and Python routing reference | `TEST VERIFIED` | run `52163461798`, repository-contract job |
+| Flutter analysis and unit tests | `TEST VERIFIED` | run `52163461798`, Flutter job |
+| Android debug APK, Kotlin, IKEv2, WireGuard compilation | `BUILD VERIFIED` | run `52163461798`, Android job |
+| Android JVM capability/routing/lockdown/retry tests | `TEST VERIFIED` | run `52163461798`, Android job |
+| Windows Flutter/C++ RAS/routes/WFP/recovery build | `BUILD VERIFIED` | run `52163461798`, Windows job |
+| Windows RAS, route, and WFP lifecycle CTest suites | `TEST VERIFIED` | run `52163461798`, Windows job |
+| Unsigned release APK and AAB | `BUILD VERIFIED` | run `52163973546`, job `161303191824` |
+| Windows unsigned ZIP and WiX MSI | `BUILD VERIFIED` | run `52163973546`, job `161303191833` |
+| Windows recovery utility on a clean host | `TEST VERIFIED` | run `52163973546`, job `161303191833` |
+| Silent clean MSI install, deployed cleanup utility, uninstall, and removal check | `TEST VERIFIED` | run `52163973546`, job `161303191833` |
+| CycloneDX 1.5 SBOM from locked pub + Android runtime dependencies | `BUILD VERIFIED` | run `52163973546`, job `161303191824` |
 
 Local `git diff --check`, `python3 scripts/verify_repository.py`, and `python3 scripts/splittunnel_engine.py` pass. Static contracts and host tests do not establish VPN connectivity.
 
 ## Release artifacts
 
-The following immutable Actions artifact-archive digests were reported by run `52160388747`. Each package artifact also contains workflow-generated payload SHA-256 manifests where applicable.
+The following immutable Actions artifact-archive digests were reported by run `52163973546`. Each package artifact also contains workflow-generated payload SHA-256 manifests where applicable.
 
 | Artifact | ID | Stored bytes | Actions archive SHA-256 |
 |---|---:|---:|---|
-| `ESMAIRO-V-android-unsigned` (APK + AAB) | `17996468092` | 56,249,527 | `b1ece2dbdecdc03b4635863ad26deb5bef5d42de3d516d58143dfafaccb68a30` |
-| `ESMAIRO-V-windows-x64-unsigned` (ZIP + MSI) | `17995989657` | 21,764,108 | `c1d0a02e58b7c27e24384c4b5160ae738bc120a0d5c6bd88810afb8ed8833c7d` |
-| `ESMAIRO-V-sbom` | `17996731621` | 8,401 | `e7bf572f49e700a08c368e88e5185955f7cd59b56217e7aa66ac98802aaeac21` |
-| `windows-msi-validation-logs` | `17995869958` | 26,690 | `9970bcfb358268167b8cd3afdbae2a5be743977736a077934015fa103cd5cb36` |
-| `windows-release-candidate-report` | `17996412790` | 1,012 | `649ee3c04125cb1d1f53e97b70541345def649132b5e1c7965f0c224f797a2b5` |
-| `android-release-candidate-report` | `17996332205` | 9,433 | `47d93d7b61152b3d56f3a9e28f08d2c525813983cb3563c178e31aec7a8497ca` |
+| `ESMAIRO-V-android-unsigned` (APK + AAB) | `17997766979` | 56,252,378 | `3826e480becf6b2cbe1ad02d0a67ef67834f305d993c753664adfdfe7f58b830` |
+| `ESMAIRO-V-windows-x64-unsigned` (ZIP + MSI) | `17997218789` | 21,760,588 | `efe9557cd243934e128931c6d963915973b55a93dae311c818abf139a4c5fcc5` |
+| `ESMAIRO-V-sbom` | `17997756669` | 8,401 | `ba945f01cae1f55653d74e30ace44f10490573adaa57f2dbd06cbe6351f3c8a0` |
+| `windows-msi-validation-logs` | `17997683137` | 26,721 | `437772a9c88bffe60da13cd4a99ae331ffb72b2efbf6278a41eaabc9ce8c3be6` |
+| `windows-release-candidate-report` | `17997927282` | 1,012 | `8f29b3dfccf7c63ed1a28c71ab145080a1ad1ad8e1aa40a50e929031de0c6073` |
+| `android-release-candidate-report` | `17996844797` | 9,433 | `db50e0f4e0ff7b488aac56afe12d8c4d0cb140f63b7d5a49aff0ed80f235b91d` |
 
 These artifacts are unsigned engineering candidates. MSI install/uninstall on a disposable hosted Windows machine is not upgrade/downgrade, reboot, SmartScreen, or physical-device evidence.
 
@@ -55,7 +55,7 @@ These artifacts are unsigned engineering candidates. MSI install/uninstall on a 
 - profile validation, identity, unique naming, serialization, secure-secret exclusion, mutation rollback, and injected secure-storage failure;
 - protocol-change cleanup of incompatible secrets;
 - log redaction for credentials, authorization values, private-key blocks, and legacy logs;
-- capability preflight and fail-closed unsupported combinations;
+- capability preflight and fail-closed unsupported combinations, including a fresh native capability query before every connect so Android lockdown changes are not authorized from cache;
 - app/domain/subdomain and IPv4/IPv6 host/CIDR/range priority logic;
 - VPN Gate CSV parsing, format detection, bounded malformed payloads, favorites/history, contextual credentials, and persistent naming.
 
@@ -67,7 +67,8 @@ These artifacts are unsigned engineering candidates. MSI install/uninstall on a 
 - rejection of domain and mixed unsupported selectors;
 - system-lockdown protection accepted only when Android lockdown is reported active, the tunnel is full, and there are no direct exceptions;
 - protected WireGuard family routes require `0.0.0.0/0` and/or `::/0`, and DNS protection requires an in-tunnel DNS address;
-- bounded 1/2/4-second reconnect and current-attempt handshake predicates.
+- bounded 1/2/4-second reconnect and current-attempt handshake predicates;
+- API 33+ platform-IKEv2 restoration and network confirmation predicates require an app-owned `VpnProfileState`; API 30–32 retains the framework VPN-network fallback.
 
 These tests do not invoke Android framework services and are not connectivity evidence.
 
@@ -76,7 +77,7 @@ These tests do not invoke Android framework services and are not connectivity ev
 - RAS IKEv2, L2TP/IPsec, and SSTP strategies, credentials, connected-state verification, statistics, monitor loss, reconnect, timeout, owned-entry cleanup, and route cleanup ordering;
 - IPv4/IPv6 host/CIDR/range and connect-time domain snapshots, overlap rejection, rollback, exact ownership journals, stale recovery, and cleanup retry;
 - WFP strict pre-connect, full/split/bypass connected rules, endpoint/direct/tunnel permits, dual-stack family blocking, classic DNS TCP/UDP 53 policy, atomic replacement, and cleanup;
-- idempotent recovery when the WFP provider does not yet exist;
+- idempotent recovery when the WFP provider does not yet exist, plus a repository contract requiring stale RAS/routes to be cleaned before persistent WFP protection is removed;
 - Release build + CTest, WiX link, silent clean install, presence of the cleanup utility, silent uninstall, and removal verification.
 
 These are deterministic control-flow and hosted packaging results, not authentication, packet steering, DNS/leak, crash, reboot, or real-device proof.

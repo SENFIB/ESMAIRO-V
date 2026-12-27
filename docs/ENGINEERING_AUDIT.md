@@ -10,6 +10,8 @@ The baseline was a UI-heavy prototype and did **not** contain a functional VPN t
 
 This branch removes false success paths and establishes a versioned native contract; Windows RAS transports for L2TP/IPsec, IKEv2, and SSTP; dual-stack domain/IP route policy; persistent WFP kill-switch and classic-DNS egress policy; Android platform IKEv2 API 30+; and official Android WireGuard GoBackend API 26+. GitHub Actions builds native targets, runs deterministic RAS/route/WFP/Android policy tests, emits unsigned APK/AAB/ZIP/MSI/SBOM artifacts, and validates clean hosted MSI install/uninstall. No transport, route, firewall, or DNS behavior is `DEVICE VERIFIED`. OpenVPN, SoftEther, Windows WireGuard, Windows application routing, Android domain routing, and dynamic DNS classification remain `NOT IMPLEMENTED` and fail closed rather than being simulated.
 
+The final stabilization pass also closed two lifecycle races: Windows now preserves persistent WFP protection until stale route/RAS cleanup succeeds, and every Dart connect refreshes volatile native capabilities. Android API 33+ platform IKEv2 now corroborates `TRANSPORT_VPN` with the calling app's `VpnProfileState`, discards stale restored ownership, surfaces terminal platform state, and uses the session-returning start API; API 30–32 retains the available network-callback path. These paths are `IMPLEMENTED`, `BUILD VERIFIED`, and policy/contract `TEST VERIFIED`, not `DEVICE VERIFIED`.
+
 ## Baseline inventory
 
 | Area | Files found | Baseline condition |
@@ -84,7 +86,7 @@ No `.github/workflows` directory existed.
 | Capability | Windows | Android | Applicable evidence states |
 |---|---|---|---|
 | L2TP/IPsec transport | RAS full/split/bypass domain/IP routing | no backend | Windows: `IMPLEMENTED`, `BUILD VERIFIED`; Android: `NOT IMPLEMENTED` |
-| IKEv2/IPsec transport | RAS EAP with full/split/bypass domain/IP routing | `VpnManager` API 30+, EAP/PSK, full tunnel only | Windows and Android: `IMPLEMENTED`, `BUILD VERIFIED` |
+| IKEv2/IPsec transport | RAS EAP with full/split/bypass domain/IP routing | `VpnManager` API 30+, EAP/PSK, full tunnel only; API 33+ profile-state corroboration | Windows and Android: `IMPLEMENTED`, `BUILD VERIFIED`; Android lifecycle policy `TEST VERIFIED` |
 | SSTP transport | RAS full/split/bypass domain/IP routing | no backend | Windows: `IMPLEMENTED`, `BUILD VERIFIED`; Android: `NOT IMPLEMENTED` |
 | RAS profile/lifecycle coordinator | strategy, credentials, verification, reconnect, timeout, cleanup, restart recovery | not applicable | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` |
 | Kill switch / DNS egress | persistent dual-stack WFP; classic DNS port-53 off-tunnel guard | system Always-on lockdown gate; WireGuard in-tunnel DNS constraints | `IMPLEMENTED`, `BUILD VERIFIED`, host policy `TEST VERIFIED`; device evidence `BLOCKED` |
@@ -116,14 +118,14 @@ Executed locally during the audit:
 - `python3 scripts/splittunnel_engine.py` — `TEST VERIFIED` for the reference policy cases only.
 - `python3 scripts/verify_repository.py` — `TEST VERIFIED` for repository source contracts only.
 
-Current source/build/test evidence is GitHub Actions run `52159737712` for commit `860127c`:
+Current source/build/test evidence is GitHub Actions run `52163461798` for commit `d7f0fa3`:
 
 - Flutter 3.24.5 analysis and unit tests — `TEST VERIFIED`.
 - Android debug APK/Kotlin and JVM transport/routing/lockdown/retry policy tests — `BUILD VERIFIED`, `TEST VERIFIED`.
 - Windows 2022 Flutter/C++ RAS, route, WFP, and recovery build plus all CTest suites — `BUILD VERIFIED`, `TEST VERIFIED`.
 - Repository contracts and Python routing reference — `TEST VERIFIED`.
 
-Release evidence is Actions run `52160388747` for the same commit:
+Release evidence is Actions run `52163973546` for the same commit:
 
 - unsigned release APK and AAB — `BUILD VERIFIED`;
 - unsigned Windows ZIP and WiX MSI — `BUILD VERIFIED`;
