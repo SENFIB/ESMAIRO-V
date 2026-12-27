@@ -2,7 +2,7 @@
 
 **Updated:** 2026-12-27
 
-**Latest successful source/build/test run:** [GitHub Actions 52163461798](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52163461798), commit `d7f0fa3`
+**Validated stabilization-code source/build/test run:** [GitHub Actions 52163461798](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52163461798), commit `d7f0fa3`
 
 **Latest successful unsigned release-candidate run:** [GitHub Actions 52163973546](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52163973546), commit `d7f0fa3`
 
