@@ -117,7 +117,7 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
             "wireguard" to mapOf(
                 "appRouting" to true,
                 "domainRouting" to false,
-                "ipRouting" to false,
+                "ipRouting" to true,
                 "killSwitch" to false,
             ),
         ),

@@ -3,6 +3,7 @@ package com.esmairo.vpnclient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -176,6 +177,104 @@ class AndroidVpnPolicyTest {
                 directApp,
             ),
         )
+    }
+
+    @Test
+    fun wireGuardAcceptsDualStackIpRulesAndRejectsMixedSplitSemantics() {
+        val ipv4 = mapOf(
+            "enabled" to true,
+            "type" to "ipRange",
+            "target" to "10.20.0.0/16",
+            "route" to "vpn",
+        )
+        val ipv6 = mapOf(
+            "enabled" to true,
+            "type" to "ipRange",
+            "target" to "2001:db8::1-2001:db8::ffff",
+            "route" to "vpn",
+        )
+        assertNull(
+            AndroidVpnPolicy.validateConnect(
+                34,
+                "wireguard",
+                "split",
+                automaticSettings,
+                listOf(ipv4, ipv6),
+            ),
+        )
+        val app = mapOf(
+            "enabled" to true,
+            "type" to "app",
+            "target" to "com.example.browser",
+            "route" to "vpn",
+        )
+        assertEquals(
+            "CAPABILITY_UNAVAILABLE",
+            AndroidVpnPolicy.validateConnect(
+                34,
+                "wireguard",
+                "split",
+                automaticSettings,
+                listOf(ipv4, app),
+            )?.code,
+        )
+        val conflictingDirect = mapOf(
+            "enabled" to true,
+            "type" to "ipRange",
+            "target" to "10.20.1.0/24",
+            "route" to "direct",
+        )
+        assertEquals(
+            "CAPABILITY_UNAVAILABLE",
+            AndroidVpnPolicy.validateConnect(
+                34,
+                "wireguard",
+                "split",
+                automaticSettings,
+                listOf(ipv4, conflictingDirect),
+            )?.code,
+        )
+    }
+
+    @Test
+    fun wireGuardIpPolicyIntersectsAndSubtractsRoutes() {
+        assertEquals(
+            "192.0.2.0/24",
+            WireGuardIpPolicy.effectiveAllowedIps(
+                "0.0.0.0/0",
+                listOf("192.0.2.0-192.0.2.255"),
+                "split",
+            ),
+        )
+        assertEquals(
+            "0.0.0.0/5, 8.0.0.0/7, 11.0.0.0/8, 12.0.0.0/6, " +
+                "16.0.0.0/4, 32.0.0.0/3, 64.0.0.0/2, 128.0.0.0/1",
+            WireGuardIpPolicy.effectiveAllowedIps(
+                "0.0.0.0/0",
+                listOf("10.0.0.0/8"),
+                "full",
+            ),
+        )
+        val dualStack = WireGuardIpPolicy.effectiveAllowedIps(
+            "0.0.0.0/0, ::/0",
+            listOf("10.0.0.0/8", "2001:db8::/32"),
+            "split",
+        )
+        assertTrue(dualStack.contains("10.0.0.0/8"))
+        assertTrue(dualStack.contains("/32"))
+    }
+
+    @Test
+    fun wireGuardIpPolicyRejectsMalformedOrDisjointRoutes() {
+        assertFalse(WireGuardIpPolicy.validateTargets(listOf("10.0.0.999/24")))
+        assertFalse(WireGuardIpPolicy.validateTargets(listOf("2001:db8::/129")))
+        assertThrows(IllegalArgumentException::class.java) {
+            WireGuardIpPolicy.effectiveAllowedIps(
+                "10.0.0.0/8",
+                listOf("192.0.2.0/24"),
+                "split",
+            )
+        }
     }
 
     @Test

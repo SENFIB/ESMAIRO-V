@@ -105,6 +105,31 @@ object AndroidVpnPolicy {
                 "The requested WireGuard routing mode is invalid.",
             )
         }
+        val enabled = rules.mapNotNull { it as? Map<*, *> }.filter {
+            it["enabled"] as? Boolean ?: true
+        }
+        for (leftIndex in enabled.indices) {
+            for (rightIndex in leftIndex + 1 until enabled.size) {
+                val left = enabled[leftIndex]
+                val right = enabled[rightIndex]
+                if (left["type"] != right["type"] || left["route"] == right["route"]) continue
+                val overlaps = when (left["type"]) {
+                    "app" -> left["target"] == right["target"]
+                    "ipRange" -> WireGuardIpPolicy.targetsOverlap(
+                        (left["target"] as? String).orEmpty(),
+                        (right["target"] as? String).orEmpty(),
+                    )
+                    else -> false
+                }
+                if (overlaps) {
+                    return NativePolicyFailure(
+                        "CAPABILITY_UNAVAILABLE",
+                        "android_wireguard",
+                        "Overlapping opposite-choice rules cannot preserve first-match priority in Android VPN routes.",
+                    )
+                }
+            }
+        }
         val effective = effectiveRules(rules, mode)
         if (mode != "full" && effective.isEmpty()) {
             return NativePolicyFailure(
@@ -113,18 +138,37 @@ object AndroidVpnPolicy {
                 "The selected split-tunnel mode has no enabled routing rules.",
             )
         }
-        if (effective.any { it["type"] != "app" }) {
+        if (effective.any { it["type"] !in setOf("app", "ipRange") }) {
             return NativePolicyFailure(
                 "CAPABILITY_UNAVAILABLE",
                 "android_wireguard",
-                "The WireGuard backend currently enforces application rules only.",
+                "The WireGuard backend enforces application and IP/CIDR/range rules, not domain rules.",
             )
         }
-        if (effective.any { !validPackageName(it["target"] as? String) }) {
+        val appRules = effective.filter { it["type"] == "app" }
+        val ipRules = effective.filter { it["type"] == "ipRange" }
+        if (appRules.any { !validPackageName(it["target"] as? String) }) {
             return NativePolicyFailure(
                 "INVALID_PROFILE",
                 "android_wireguard",
                 "Application routing rules must contain a valid Android package name.",
+            )
+        }
+        if (!WireGuardIpPolicy.validateTargets(
+                ipRules.map { (it["target"] as? String).orEmpty() },
+            )
+        ) {
+            return NativePolicyFailure(
+                "INVALID_PROFILE",
+                "android_wireguard",
+                "IP routing rules must contain valid IPv4/IPv6 hosts, CIDRs, or ranges.",
+            )
+        }
+        if (mode == "split" && appRules.isNotEmpty() && ipRules.isNotEmpty()) {
+            return NativePolicyFailure(
+                "CAPABILITY_UNAVAILABLE",
+                "android_wireguard",
+                "Split-mode application and IP inclusions cannot be combined without changing OR policy semantics.",
             )
         }
         if ((settings["dnsMode"] as? String) == "custom") {

@@ -443,14 +443,21 @@ class WireGuardEngine(private val activity: Activity) {
         if (addresses.isBlank() || publicKey.isBlank() || endpoint.isBlank() || allowedIps.isBlank()) {
             throw IllegalArgumentException("WireGuard addresses, peer key, endpoint, and allowed IPs are required.")
         }
-        val effectiveApps = rules.mapNotNull { it as? Map<*, *> }.filter { rule ->
-            val defaultRoute = if (mode == "split") "direct" else "vpn"
-            (rule["enabled"] as? Boolean ?: true) &&
-                rule["type"] == "app" &&
-                rule["route"] != defaultRoute
-        }.map { rule ->
+        val defaultRoute = if (mode == "split") "direct" else "vpn"
+        val effectiveRules = rules.mapNotNull { it as? Map<*, *> }.filter { rule ->
+            (rule["enabled"] as? Boolean ?: true) && rule["route"] != defaultRoute
+        }
+        val effectiveApps = effectiveRules.filter { it["type"] == "app" }.map { rule ->
             safeApplicationId((rule["target"] as? String).orEmpty().trim())
         }.distinct()
+        val ipTargets = effectiveRules.filter { it["type"] == "ipRange" }.map { rule ->
+            (rule["target"] as? String).orEmpty().trim()
+        }
+        val routedAllowedIps = if (ipTargets.isEmpty()) {
+            allowedIps
+        } else {
+            WireGuardIpPolicy.effectiveAllowedIps(allowedIps, ipTargets, mode)
+        }
         val dnsMode = settings["dnsMode"] as? String ?: "automatic"
         val dns = if (dnsMode == "custom") {
             (settings["customDns"] as? List<*>)
@@ -484,7 +491,7 @@ class WireGuardEngine(private val activity: Activity) {
             appendLine("[Peer]")
             appendLine("PublicKey = $publicKey")
             appendLine("Endpoint = $endpoint")
-            appendLine("AllowedIPs = $allowedIps")
+            appendLine("AllowedIPs = $routedAllowedIps")
             if (keepalive > 0) appendLine("PersistentKeepalive = $keepalive")
         }
     }
