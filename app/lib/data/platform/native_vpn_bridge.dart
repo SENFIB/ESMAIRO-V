@@ -127,6 +127,12 @@ class NativeVpnBridge {
             '${profile.vpnType.label} is not available on ${native.platform} ${native.osVersion}.',
       );
     }
+    NativeCapabilityPreflight.ensureSupported(
+      capabilities: native,
+      rules: rules,
+      mode: mode,
+      settings: settings,
+    );
     try {
       await _channel.invokeMethod<void>('connect', {
         'interfaceVersion': interfaceVersion,
@@ -270,6 +276,62 @@ class NativeVpnBridge {
       return const {'status': 'unavailable'};
     } on PlatformException catch (error) {
       return {'status': 'error', 'errorCode': error.code};
+    }
+  }
+}
+
+class NativeCapabilityPreflight {
+  NativeCapabilityPreflight._();
+
+  static void ensureSupported({
+    required NativeCapabilities capabilities,
+    required List<SplitRule> rules,
+    required TunnelMode mode,
+    required NetworkSettings settings,
+  }) {
+    if (mode != TunnelMode.full &&
+        !(capabilities.appRouting &&
+            capabilities.domainRouting &&
+            capabilities.ipRouting)) {
+      throw const VpnFailure(
+        code: VpnErrorCode.unsupportedRoutingMode,
+        component: 'capability_preflight',
+        message:
+            'The selected backend cannot enforce the selected split-tunnel mode.',
+      );
+    }
+
+    final effectiveRules = rules.where((rule) {
+      if (!rule.enabled) return false;
+      final defaultRoute = switch (mode) {
+        TunnelMode.split => RouteChoice.direct,
+        TunnelMode.full || TunnelMode.bypass => RouteChoice.vpn,
+      };
+      return rule.route != defaultRoute;
+    });
+    for (final rule in effectiveRules) {
+      final supported = switch (rule.type) {
+        RuleType.app => capabilities.appRouting,
+        RuleType.domain => capabilities.domainRouting,
+        RuleType.ipRange => capabilities.ipRouting,
+      };
+      if (!supported) {
+        throw VpnFailure(
+          code: VpnErrorCode.capabilityUnavailable,
+          component: 'capability_preflight',
+          message:
+              'The selected backend cannot enforce the enabled ${rule.type.label} rule.',
+        );
+      }
+    }
+    if (settings.killSwitchMode != KillSwitchMode.disabled &&
+        !capabilities.killSwitch) {
+      throw const VpnFailure(
+        code: VpnErrorCode.capabilityUnavailable,
+        component: 'capability_preflight',
+        message:
+            'The selected backend cannot enforce the configured kill switch.',
+      );
     }
   }
 }

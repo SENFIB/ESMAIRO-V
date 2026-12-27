@@ -237,7 +237,11 @@ class ConnectionController extends ChangeNotifier {
 
   void _log(LogLevel level, LogCategory category, String message) {
     settings.addLog(
-      LogEntry(level: level, category: category, message: message),
+      LogEntry(
+        level: level,
+        category: category,
+        message: sanitizeLogMessage(message),
+      ),
     );
   }
 

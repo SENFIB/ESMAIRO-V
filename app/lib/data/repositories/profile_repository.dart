@@ -165,17 +165,11 @@ class ProfileRepository extends ChangeNotifier {
         } else {
           _profiles.add(profile);
         }
-        await _writeSecret(
-          SecureStorage.passwordKey(profile.id),
-          password,
-        );
-        await _writeSecret(
-          SecureStorage.privateKeyKey(profile.id),
-          wgPrivateKey,
-        );
-        await _writeSecret(
-          SecureStorage.preSharedKey(profile.id),
-          preSharedKey,
+        await _writeCompatibleSecrets(
+          profile,
+          password: password,
+          wgPrivateKey: wgPrivateKey,
+          preSharedKey: preSharedKey,
         );
         await _persist();
         notifyListeners();
@@ -278,6 +272,50 @@ class ProfileRepository extends ChangeNotifier {
     if (value != null && value.isNotEmpty) await _secure.write(key, value);
   }
 
+  Future<void> _writeCompatibleSecrets(
+    VpnProfile profile, {
+    String? password,
+    String? wgPrivateKey,
+    String? preSharedKey,
+  }) async {
+    final passwordKey = SecureStorage.passwordKey(profile.id);
+    final privateKey = SecureStorage.privateKeyKey(profile.id);
+    final pskKey = SecureStorage.preSharedKey(profile.id);
+    if (_usesPassword(profile)) {
+      await _writeSecret(passwordKey, password);
+    } else {
+      await _secure.delete(passwordKey);
+    }
+    if (profile.vpnType == VpnType.wireguard) {
+      await _writeSecret(privateKey, wgPrivateKey);
+    } else {
+      await _secure.delete(privateKey);
+    }
+    if (_usesPreSharedKey(profile)) {
+      await _writeSecret(pskKey, preSharedKey);
+    } else {
+      await _secure.delete(pskKey);
+    }
+  }
+
+  bool _usesPassword(VpnProfile profile) {
+    if (profile.vpnType == VpnType.ikev2) {
+      return profile.ikev2?.authType == 'eap-mschapv2';
+    }
+    return const {
+      VpnType.l2tpIpsec,
+      VpnType.sstp,
+      VpnType.openvpn,
+      VpnType.softEther,
+      VpnType.pptp,
+    }.contains(profile.vpnType);
+  }
+
+  bool _usesPreSharedKey(VpnProfile profile) =>
+      profile.vpnType == VpnType.l2tpIpsec ||
+      (profile.vpnType == VpnType.ikev2 &&
+          profile.ikev2?.authType == 'psk');
+
   Future<void> remove(String id) => _serialized(() async {
         _profiles.removeWhere((profile) => profile.id == id);
         await Future.wait([
@@ -320,15 +358,19 @@ class ProfileRepository extends ChangeNotifier {
       });
 
   Future<Map<String, String>> connectionSecrets(VpnProfile profile) async {
-    final values = await Future.wait([
-      _secure.read(SecureStorage.passwordKey(profile.id)),
-      _secure.read(SecureStorage.privateKeyKey(profile.id)),
-      _secure.read(SecureStorage.preSharedKey(profile.id)),
-    ]);
+    final password = _usesPassword(profile)
+        ? await _secure.read(SecureStorage.passwordKey(profile.id))
+        : null;
+    final privateKey = profile.vpnType == VpnType.wireguard
+        ? await _secure.read(SecureStorage.privateKeyKey(profile.id))
+        : null;
+    final preSharedKey = _usesPreSharedKey(profile)
+        ? await _secure.read(SecureStorage.preSharedKey(profile.id))
+        : null;
     return {
-      if (values[0] != null) 'password': values[0]!,
-      if (values[1] != null) 'wireguardPrivateKey': values[1]!,
-      if (values[2] != null) 'preSharedKey': values[2]!,
+      if (password != null) 'password': password,
+      if (privateKey != null) 'wireguardPrivateKey': privateKey,
+      if (preSharedKey != null) 'preSharedKey': preSharedKey,
     };
   }
 

@@ -447,16 +447,20 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
                 dns: _wgDns.text.trim(),
               )
             : null,
+        clearWireguard: _type != VpnType.wireguard,
         openvpn: _type == VpnType.openvpn
             ? OpenVpnConfig(configText: _openVpn.text.trim())
             : null,
+        clearOpenvpn: _type != VpnType.openvpn,
         ikev2: _type == VpnType.ikev2
             ? Ikev2Config(
                 identity: _identity.text.trim(),
                 authType: _psk.text.isEmpty ? 'eap-mschapv2' : 'psk',
               )
             : null,
+        clearIkev2: _type != VpnType.ikev2,
         l2tp: _type == VpnType.l2tpIpsec ? const L2tpConfig() : null,
+        clearL2tp: _type != VpnType.l2tpIpsec,
       );
       await widget.repository.addOrUpdate(
         profile,

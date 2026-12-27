@@ -37,6 +37,38 @@ class ProfileValidator {
         'This legacy profile did not identify a protocol. Select one before saving or connecting.',
       ));
     }
+    if (profile.vpnType == VpnType.ikev2) {
+      final config = profile.ikev2;
+      if (config == null) {
+        issues.add(const ValidationIssue(
+          'ikev2',
+          'CONFIG_REQUIRED',
+          'IKEv2 authentication settings are required.',
+        ));
+      } else if (!const {'eap-mschapv2', 'psk', 'certificate'}
+          .contains(config.authType)) {
+        issues.add(const ValidationIssue(
+          'ikev2',
+          'INVALID_AUTH_TYPE',
+          'Select a supported IKEv2 authentication method.',
+        ));
+      }
+      if (config?.authType == 'eap-mschapv2' &&
+          (profile.username == null || profile.username!.trim().isEmpty)) {
+        issues.add(const ValidationIssue(
+          'username',
+          'USERNAME_REQUIRED',
+          'A username is required for IKEv2 EAP authentication.',
+        ));
+      }
+    }
+    if (profile.vpnType == VpnType.l2tpIpsec && profile.l2tp == null) {
+      issues.add(const ValidationIssue(
+        'l2tp',
+        'CONFIG_REQUIRED',
+        'L2TP/IPsec authentication settings are required.',
+      ));
+    }
     if (profile.vpnType == VpnType.wireguard) {
       final config = profile.wireguard;
       if (config == null || config.publicKey.trim().isEmpty || config.endpoint.trim().isEmpty) {
@@ -49,11 +81,18 @@ class ProfileValidator {
         issues.add(const ValidationIssue('openvpn', 'CONFIG_REQUIRED', 'An OpenVPN configuration is required.'));
       }
       final lower = text.toLowerCase();
-      if (lower.contains('<key>') || lower.contains('pkcs12 ')) {
+      final unsafeDirectives = <String>[
+        '<key>',
+        'pkcs12 ',
+        'auth-user-pass ',
+        'http-proxy-user-pass ',
+        'management-client-auth',
+      ];
+      if (unsafeDirectives.any(lower.contains)) {
         issues.add(const ValidationIssue(
           'openvpn',
-          'INLINE_PRIVATE_MATERIAL',
-          'Inline client private keys are not persisted. Import credentials into secure storage.',
+          'PRIVATE_MATERIAL_REFERENCE',
+          'Private keys and credential files cannot be persisted in a profile. Import credentials into secure storage.',
         ));
       }
     }

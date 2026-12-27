@@ -89,6 +89,11 @@ jobs:
           mkdir -p ../reports
           set -o pipefail
           flutter build apk --debug 2>&1 | tee ../reports/android-build.txt
+      - name: Run Android JVM policy tests
+        working-directory: app/android
+        run: |
+          set -o pipefail
+          ./gradlew testDebugUnitTest --no-daemon 2>&1 | tee ../../reports/android-unit-tests.txt
       - name: Surface Android build diagnostics
         if: failure()
         run: |
@@ -107,7 +112,9 @@ jobs:
         if: always()
         with:
           name: android-build-report
-          path: reports/android-build.txt
+          path: |
+            reports/android-build.txt
+            reports/android-unit-tests.txt
 
   windows:
     name: Windows native build

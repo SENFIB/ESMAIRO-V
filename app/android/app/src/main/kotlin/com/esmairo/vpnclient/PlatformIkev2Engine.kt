@@ -34,6 +34,7 @@ class PlatformIkev2Engine(private val activity: Activity) {
     private var currentProfileId: String? = null
     private var currentProfileName: String? = null
     private var currentMode: String = "full"
+    private var startedProvisionedProfile = false
 
     fun supported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
 
@@ -133,9 +134,12 @@ class PlatformIkev2Engine(private val activity: Activity) {
                 }
             }
             val platformProfile = builder.build()
+            clearNetworkWatch()
+            pendingStart = null
             currentProfileId = profileId
             currentProfileName = name
             currentMode = mode
+            startedProvisionedProfile = false
             val consent = vpnManager!!.provisionVpnProfile(platformProfile)
             pendingStart = { startAndVerify() }
             if (consent != null) {
@@ -214,9 +218,15 @@ class PlatformIkev2Engine(private val activity: Activity) {
             runCatching { vpnManager?.stopProvisionedVpnProfile() }
         }.also { handler.postDelayed(it, 45_000) }
         vpnManager!!.startProvisionedVpnProfile()
+        startedProvisionedProfile = true
     }
 
     fun disconnect() {
+        if (currentProfileId == null && pendingStart == null && !startedProvisionedProfile) {
+            clearNetworkWatch()
+            emit("disconnected")
+            return
+        }
         emit(
             "disconnecting",
             currentProfileId,
@@ -225,7 +235,11 @@ class PlatformIkev2Engine(private val activity: Activity) {
             mode = currentMode,
         )
         clearNetworkWatch()
-        if (supported()) runCatching { vpnManager?.stopProvisionedVpnProfile() }
+        pendingStart = null
+        if (supported() && startedProvisionedProfile) {
+            runCatching { vpnManager?.stopProvisionedVpnProfile() }
+        }
+        startedProvisionedProfile = false
         emit("disconnected")
         currentProfileId = null
         currentProfileName = null
@@ -239,6 +253,8 @@ class PlatformIkev2Engine(private val activity: Activity) {
     }
 
     private fun fail(code: String, component: String, message: String) {
+        clearNetworkWatch()
+        pendingStart = null
         emit(
             "failed",
             currentProfileId,

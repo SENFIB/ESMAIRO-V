@@ -53,6 +53,34 @@ class LogEntry {
       );
 }
 
+/// Redacts credential-shaped values before a message reaches persistent logs.
+///
+/// Call sites must still avoid logging secrets in the first place. This is a
+/// final defence for errors returned by platform APIs and imported profiles.
+String sanitizeLogMessage(String message) {
+  var sanitized = message;
+  final authorization = RegExp(
+    r'\b(?:authorization\s*[:=]\s*)?(bearer|basic)\s+[a-z0-9._~+/=-]+',
+    caseSensitive: false,
+  );
+  final credential = RegExp(
+    r'\b(password|passwd|pwd|psk|pre[-_ ]?shared[-_ ]?key|private[-_ ]?key|token|secret|authorization)\b\s*[:=]\s*([^\s,;]+)',
+    caseSensitive: false,
+  );
+  final privateKey = RegExp(
+    r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----.*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----',
+    caseSensitive: false,
+    dotAll: true,
+  );
+  sanitized = sanitized.replaceAll(authorization, '[REDACTED AUTHORIZATION]');
+  sanitized = sanitized.replaceAllMapped(
+    credential,
+    (match) => '${match.group(1)}=[REDACTED]',
+  );
+  sanitized = sanitized.replaceAll(privateKey, '[REDACTED PRIVATE KEY]');
+  return sanitized;
+}
+
 /// Helper: mask a private key / password so it never lands in logs.
 String maskSecret(String? value) {
   if (value == null || value.isEmpty) return '(none)';

@@ -46,6 +46,10 @@ const EncodableMap* AsMap(const EncodableValue* value) {
   return value == nullptr ? nullptr : std::get_if<EncodableMap>(value);
 }
 
+const EncodableList* AsList(const EncodableValue* value) {
+  return value == nullptr ? nullptr : std::get_if<EncodableList>(value);
+}
+
 std::string StringAt(const EncodableMap& map, const char* key) {
   const auto* value = Find(map, key);
   const auto* string = value == nullptr ? nullptr : std::get_if<std::string>(value);
@@ -56,6 +60,22 @@ bool BoolAt(const EncodableMap& map, const char* key) {
   const auto* value = Find(map, key);
   const auto* boolean = value == nullptr ? nullptr : std::get_if<bool>(value);
   return boolean != nullptr && *boolean;
+}
+
+bool HasEnabledDirectRule(const EncodableList* rules) {
+  if (rules == nullptr) return false;
+  for (const auto& value : *rules) {
+    const auto* rule = std::get_if<EncodableMap>(&value);
+    if (rule == nullptr) continue;
+    const auto* enabled_value = Find(*rule, "enabled");
+    const auto* enabled = enabled_value == nullptr
+                              ? nullptr
+                              : std::get_if<bool>(enabled_value);
+    if ((enabled == nullptr || *enabled) && StringAt(*rule, "route") == "direct") {
+      return true;
+    }
+  }
+  return false;
 }
 
 std::wstring Wide(const std::string& value) {
@@ -330,6 +350,7 @@ class VpnPlugin : public flutter::Plugin {
     const EncodableMap* profile = AsMap(Find(*arguments, "profile"));
     const EncodableMap* credentials = AsMap(Find(*arguments, "credentials"));
     const EncodableMap* settings = AsMap(Find(*arguments, "settings"));
+    const EncodableList* rules = AsList(Find(*arguments, "rules"));
     const std::string mode = StringAt(*arguments, "mode");
     if (profile == nullptr || credentials == nullptr || settings == nullptr) {
       busy_ = false;
@@ -343,6 +364,14 @@ class VpnPlugin : public flutter::Plugin {
           "UNSUPPORTED_ROUTING_MODE",
           "Windows RAS is integrated for full tunnel only. WFP policy routing is not ready.",
           FailureDetails("windows_ras", false));
+      return;
+    }
+    if (HasEnabledDirectRule(rules)) {
+      busy_ = false;
+      result->Error(
+          "CAPABILITY_UNAVAILABLE",
+          "Windows RAS cannot enforce direct app, domain, or IP exceptions.",
+          FailureDetails("windows_wfp", false));
       return;
     }
     if (StringAt(*settings, "killSwitchMode") != "disabled") {

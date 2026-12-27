@@ -145,6 +145,54 @@ void main() {
     expect(restored.vpnGateProfiles.single.name, 'VPN 1');
     expect(restored.vpnGateProfiles.single.id, original.id);
   });
+
+  test('protocol changes remove incompatible secrets from secure storage', () async {
+    final secrets = MemorySecretStore();
+    final repository = ProfileRepository(secure: secrets);
+    await repository.init();
+    final wireguard = VpnProfile.create(
+      name: 'Changing profile',
+      server: 'vpn.example.com',
+      vpnType: VpnType.wireguard,
+      wireguard: const WireGuardConfig(
+        publicKey: 'peer-public-key',
+        endpoint: 'vpn.example.com:51820',
+      ),
+    );
+    await repository.addOrUpdate(
+      wireguard,
+      password: 'must-not-be-stored',
+      wgPrivateKey: 'wg-private-key',
+      preSharedKey: 'must-not-be-stored',
+    );
+    expect(
+      await secrets.read(SecureStorage.privateKeyKey(wireguard.id)),
+      'wg-private-key',
+    );
+    expect(await secrets.read(SecureStorage.passwordKey(wireguard.id)), isNull);
+    expect(await secrets.read(SecureStorage.preSharedKey(wireguard.id)), isNull);
+
+    final ikev2 = wireguard.copyWith(
+      vpnType: VpnType.ikev2,
+      username: 'alice',
+      clearWireguard: true,
+      ikev2: const Ikev2Config(
+        identity: 'alice',
+        authType: 'eap-mschapv2',
+      ),
+    );
+    await repository.addOrUpdate(ikev2, password: 'ike-password');
+
+    expect(await secrets.read(SecureStorage.privateKeyKey(ikev2.id)), isNull);
+    expect(
+      await secrets.read(SecureStorage.passwordKey(ikev2.id)),
+      'ike-password',
+    );
+    expect(
+      await repository.connectionSecrets(ikev2),
+      {'password': 'ike-password'},
+    );
+  });
 }
 
 Future<VpnProfile> _create(ProfileRepository repository, String server) =>

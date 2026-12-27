@@ -51,6 +51,7 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
         val profile = call.argument<Map<*, *>>("profile")
         val credentials = call.argument<Map<*, *>>("credentials") ?: emptyMap<String, String>()
         val settings = call.argument<Map<*, *>>("settings") ?: emptyMap<String, Any>()
+        val rules = call.argument<List<*>>("rules") ?: emptyList<Any>()
         val mode = call.argument<String>("mode") ?: "full"
         if (profile == null) {
             result.error(
@@ -61,11 +62,18 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
             return
         }
         val protocol = profile["vpnType"] as? String
-        if (protocol != "ikev2") {
+        val policyFailure = AndroidVpnPolicy.validateConnect(
+            Build.VERSION.SDK_INT,
+            protocol,
+            mode,
+            settings,
+            rules,
+        )
+        if (policyFailure != null) {
             result.error(
-                "ENGINE_NOT_AVAILABLE",
-                "$protocol has no integrated Android transport.",
-                mapOf("component" to "android_protocol_registry", "retryable" to false),
+                policyFailure.code,
+                policyFailure.message,
+                mapOf("component" to policyFailure.component, "retryable" to false),
             )
             return
         }
@@ -77,7 +85,7 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
         "interfaceVersion" to INTERFACE_VERSION,
         "platform" to "android",
         "osVersion" to "API ${Build.VERSION.SDK_INT}",
-        "protocols" to if (ikev2.supported()) listOf("ikev2") else emptyList<String>(),
+        "protocols" to AndroidVpnPolicy.protocols(Build.VERSION.SDK_INT),
         "appRouting" to false,
         "domainRouting" to false,
         "ipRouting" to false,
