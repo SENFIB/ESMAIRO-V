@@ -116,4 +116,4 @@ Android signing values must be injected by a protected release environment. The 
 7. Persian RTL/English accessibility and manual device review pass.
 8. Security reporting, privacy disclosure, support lifecycle, and dependency ownership are published.
 
-Until these gates pass, packages must remain labeled unsigned release candidates, not production-ready.
+Until these gates pass, packages must remain labeled unsigned release candidates, not production-ready. Candidate-specific changes, install/removal instructions, artifact links, and known limitations are recorded in `docs/RELEASE_NOTES.md`.

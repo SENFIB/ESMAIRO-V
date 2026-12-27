@@ -68,6 +68,7 @@ The official Gradle 8.3 wrapper and `app/pubspec.lock` are committed; CI enforce
 - [VPN Gate integration](docs/VPN_GATE.md)
 - [Security model](docs/SECURITY.md)
 - [Build and release guide](docs/BUILD_AND_RELEASE.md)
+- [Unsigned release-candidate notes](docs/RELEASE_NOTES.md)
 - [Persian user guide](docs/USER_GUIDE_FA.md)
 - [Third-party notices](docs/THIRD_PARTY_NOTICES.md)
 

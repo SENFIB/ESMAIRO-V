@@ -29,6 +29,7 @@ for document in (
     "docs/VPN_GATE.md",
     "docs/SECURITY.md",
     "docs/BUILD_AND_RELEASE.md",
+    "docs/RELEASE_NOTES.md",
     "docs/USER_GUIDE_FA.md",
     "docs/THIRD_PARTY_NOTICES.md",
 ):
