@@ -191,8 +191,23 @@ jobs:
                 $hash = Get-FileHash $_.FullName -Algorithm SHA256
                 "$($hash.Hash.ToLower())  $($_.Name)"
               } | Set-Content "$outputDir/SHA256SUMS.txt"
+          } catch {
+            $failure = $_
           } finally {
             Stop-Transcript
+          }
+          if ($failure) {
+            $lines = Get-Content ../reports/windows-release-candidate.txt
+            $diagnostic = @($lines | Where-Object {
+              $_ -match '(?i)(error|warning|failed|exception|wix|ice|candle|light)'
+            } | Select-Object -Last 40)
+            if ($diagnostic.Count -eq 0) {
+              $diagnostic = @($lines | Select-Object -Last 40)
+            }
+            $message = (($diagnostic + $failure.ToString()) -join "`n") `
+              .Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+            Write-Host "::error title=Windows release candidate failed::$message"
+            throw $failure
           }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
