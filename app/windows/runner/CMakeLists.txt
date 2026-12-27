@@ -11,6 +11,7 @@ add_executable(${BINARY_NAME} WIN32
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
   "${ESMAIRO_NATIVE}/ras_engine.cpp"
   "${ESMAIRO_NATIVE}/route_policy.cpp"
+  "${ESMAIRO_NATIVE}/wfp_policy.cpp"
   "${ESMAIRO_NATIVE}/vpn_plugin.cc"
   "runner.exe.manifest"
 )
@@ -41,6 +42,8 @@ target_link_libraries(${BINARY_NAME} PRIVATE
   iphlpapi.lib
   advapi32.lib
   ws2_32.lib
+  fwpuclnt.lib
+  rpcrt4.lib
 )
 add_dependencies(${BINARY_NAME} flutter_assemble)
 
@@ -81,6 +84,32 @@ target_link_libraries(route_policy_tests PRIVATE
   ws2_32.lib
 )
 
-add_dependencies(${BINARY_NAME} ras_engine_tests route_policy_tests)
+add_executable(wfp_policy_tests
+  "${ESMAIRO_NATIVE}/wfp_policy.cpp"
+  "${ESMAIRO_NATIVE}/route_policy.cpp"
+  "${ESMAIRO_NATIVE}/tests/wfp_policy_test.cpp"
+)
+apply_standard_settings(wfp_policy_tests)
+target_compile_definitions(wfp_policy_tests PRIVATE
+  "NOMINMAX"
+  "WIN32_LEAN_AND_MEAN"
+  "_WIN32_WINNT=0x0A00"
+)
+target_include_directories(wfp_policy_tests PRIVATE "${ESMAIRO_NATIVE}")
+target_link_libraries(wfp_policy_tests PRIVATE
+  rasapi32.lib
+  iphlpapi.lib
+  advapi32.lib
+  ws2_32.lib
+  fwpuclnt.lib
+  rpcrt4.lib
+)
+
+add_dependencies(${BINARY_NAME}
+  ras_engine_tests
+  route_policy_tests
+  wfp_policy_tests
+)
 add_test(NAME ras_engine_lifecycle COMMAND ras_engine_tests)
 add_test(NAME route_policy_lifecycle COMMAND route_policy_tests)
+add_test(NAME wfp_policy_lifecycle COMMAND wfp_policy_tests)

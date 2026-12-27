@@ -18,6 +18,8 @@ struct RasConnectConfig {
   std::wstring password;
   std::wstring pre_shared_key;
   std::wstring tunnel_mode = L"full";  // full | split | bypass
+  bool ipv4 = true;
+  bool ipv6 = true;
   std::vector<NativeRouteRule> route_rules;
 };
 
@@ -74,6 +76,8 @@ class RasEngine {
   bool GetStats(RasTransferStats* stats, std::wstring* error,
                 DWORD* error_code) const;
   bool connected() const { return connected_.load(); }
+  uint64_t tunnel_interface_luid() const;
+  std::vector<ResolvedPrefix> route_prefixes(RouteChoice choice) const;
 
  private:
   bool ConfigureEntry(const RasConnectConfig& config, std::wstring* error,

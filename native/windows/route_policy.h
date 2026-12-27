@@ -92,6 +92,12 @@ class RoutePolicy {
   // installation is rolled back before an error is returned.
   bool Apply(HRASCONN connection, std::wstring* error, DWORD* error_code);
 
+  // Identifies and caches the connected RAS interface even when a full-tunnel
+  // profile has no explicit destination routes. Traffic protection uses the
+  // LUID to permit only packets selected onto that tunnel.
+  bool IdentifyTunnel(HRASCONN connection, std::wstring* error,
+                      DWORD* error_code);
+
   // Removes only routes created by this policy instance. Cleanup is retryable;
   // rows that fail deletion remain owned for the next call.
   bool Cleanup(std::wstring* error, DWORD* error_code);
@@ -103,6 +109,9 @@ class RoutePolicy {
 
   bool active() const { return !owned_routes_.empty(); }
   size_t prepared_route_count() const { return prepared_.size(); }
+  uint64_t tunnel_interface_luid() const { return tunnel_interface_luid_; }
+  std::vector<ResolvedPrefix> prepared_prefixes(RouteChoice choice) const;
+  bool has_prepared_family(ADDRESS_FAMILY family) const;
 
  private:
   struct PreparedRoute {
@@ -121,6 +130,7 @@ class RoutePolicy {
   RouteJournal* journal_;
   std::vector<PreparedRoute> prepared_;
   std::vector<OwnedRoute> owned_routes_;
+  uint64_t tunnel_interface_luid_ = 0;
 };
 
 }  // namespace esmairo

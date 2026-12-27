@@ -337,6 +337,70 @@ class AndroidVpnPolicyTest {
     }
 
     @Test
+    fun addressFamilySelectionIsFailClosed() {
+        assertEquals(
+            "INVALID_PROFILE",
+            AndroidVpnPolicy.validateConnect(
+                34,
+                "wireguard",
+                "full",
+                automaticSettings + mapOf("ipv4" to false, "ipv6" to false),
+                emptyList<Any>(),
+            )?.code,
+        )
+        assertEquals(
+            "CAPABILITY_UNAVAILABLE",
+            AndroidVpnPolicy.validateConnect(
+                34,
+                "ikev2",
+                "full",
+                automaticSettings + mapOf("ipv4" to true, "ipv6" to false),
+                emptyList<Any>(),
+            )?.code,
+        )
+        assertEquals(
+            "10.0.0.2/32",
+            WireGuardIpPolicy.filterFamilies(
+                "10.0.0.2/32, 2001:db8::2/128",
+                ipv4 = true,
+                ipv6 = false,
+            ),
+        )
+        assertEquals(
+            "2001:db8::/0",
+            WireGuardIpPolicy.filterFamilies(
+                "0.0.0.0/0, 2001:db8::/0",
+                ipv4 = false,
+                ipv6 = true,
+            ),
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            WireGuardIpPolicy.filterFamilies(
+                "10.0.0.2/32",
+                ipv4 = false,
+                ipv6 = true,
+            )
+        }
+    }
+
+    @Test
+    fun customDnsMustUseEnabledAddressFamilies() {
+        val failure = AndroidVpnPolicy.validateConnect(
+            34,
+            "wireguard",
+            "full",
+            automaticSettings + mapOf(
+                "dnsMode" to "custom",
+                "customDns" to listOf("2001:4860:4860::8888"),
+                "ipv4" to true,
+                "ipv6" to false,
+            ),
+            emptyList<Any>(),
+        )
+        assertEquals("INVALID_PROFILE", failure?.code)
+    }
+
+    @Test
     fun unsupportedProtectionRequestsAreRejected() {
         assertEquals(
             "CAPABILITY_UNAVAILABLE",

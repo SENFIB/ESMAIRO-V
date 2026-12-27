@@ -669,13 +669,8 @@ bool RoutePolicy::Apply(HRASCONN connection, std::wstring* error,
       });
   uint64_t tunnel_luid = 0;
   if (needs_tunnel) {
-    const DWORD result = api_->TunnelInterface(connection, &tunnel_luid);
-    if (result != ERROR_SUCCESS) {
-      *error_code = result;
-      *error = L"Could not identify the RAS tunnel interface: " +
-               ErrorMessage(result);
-      return false;
-    }
+    if (!IdentifyTunnel(connection, error, error_code)) return false;
+    tunnel_luid = tunnel_interface_luid_;
   }
 
   for (const auto& prepared : prepared_) {
@@ -721,6 +716,42 @@ bool RoutePolicy::Apply(HRASCONN connection, std::wstring* error,
   return true;
 }
 
+bool RoutePolicy::IdentifyTunnel(HRASCONN connection, std::wstring* error,
+                                 DWORD* error_code) {
+  uint64_t luid = 0;
+  const DWORD result = api_->TunnelInterface(connection, &luid);
+  if (result != ERROR_SUCCESS || luid == 0) {
+    *error_code = result == ERROR_SUCCESS ? ERROR_NOT_FOUND : result;
+    *error = L"Could not identify the RAS tunnel interface: " +
+             ErrorMessage(*error_code);
+    return false;
+  }
+  tunnel_interface_luid_ = luid;
+  *error_code = ERROR_SUCCESS;
+  error->clear();
+  return true;
+}
+
+std::vector<ResolvedPrefix> RoutePolicy::prepared_prefixes(
+    RouteChoice choice) const {
+  std::vector<ResolvedPrefix> prefixes;
+  for (const auto& route : prepared_) {
+    if (route.choice != choice) continue;
+    if (std::find(prefixes.begin(), prefixes.end(), route.destination) ==
+        prefixes.end()) {
+      prefixes.push_back(route.destination);
+    }
+  }
+  return prefixes;
+}
+
+bool RoutePolicy::has_prepared_family(ADDRESS_FAMILY family) const {
+  return std::any_of(prepared_.begin(), prepared_.end(),
+                     [family](const PreparedRoute& route) {
+                       return route.destination.address.family == family;
+                     });
+}
+
 bool RoutePolicy::Cleanup(std::wstring* error, DWORD* error_code) {
   const std::vector<OwnedRoute> original = owned_routes_;
   std::vector<OwnedRoute> failed;
@@ -759,6 +790,7 @@ bool RoutePolicy::Cleanup(std::wstring* error, DWORD* error_code) {
     return false;
   }
   prepared_.clear();
+  tunnel_interface_luid_ = 0;
   *error_code = ERROR_SUCCESS;
   error->clear();
   return true;

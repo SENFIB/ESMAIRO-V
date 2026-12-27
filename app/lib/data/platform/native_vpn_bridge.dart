@@ -14,12 +14,14 @@ class NativeProtocolCapabilities {
   final bool domainRouting;
   final bool ipRouting;
   final bool killSwitch;
+  final bool dnsProtection;
 
   const NativeProtocolCapabilities({
     required this.appRouting,
     required this.domainRouting,
     required this.ipRouting,
     required this.killSwitch,
+    this.dnsProtection = false,
   });
 
   factory NativeProtocolCapabilities.fromMap(Map<String, dynamic> map) =>
@@ -28,6 +30,7 @@ class NativeProtocolCapabilities {
         domainRouting: map['domainRouting'] as bool? ?? false,
         ipRouting: map['ipRouting'] as bool? ?? false,
         killSwitch: map['killSwitch'] as bool? ?? false,
+        dnsProtection: map['dnsProtection'] as bool? ?? false,
       );
 }
 
@@ -40,6 +43,7 @@ class NativeCapabilities {
   final bool domainRouting;
   final bool ipRouting;
   final bool killSwitch;
+  final bool dnsProtection;
   final Map<VpnType, NativeProtocolCapabilities> protocolCapabilities;
 
   const NativeCapabilities({
@@ -51,6 +55,7 @@ class NativeCapabilities {
     required this.domainRouting,
     required this.ipRouting,
     required this.killSwitch,
+    this.dnsProtection = false,
     this.protocolCapabilities = const {},
   });
 
@@ -61,6 +66,7 @@ class NativeCapabilities {
         domainRouting: domainRouting,
         ipRouting: ipRouting,
         killSwitch: killSwitch,
+        dnsProtection: dnsProtection,
       );
 
   factory NativeCapabilities.fromMap(Map<String, dynamic> map) {
@@ -94,6 +100,7 @@ class NativeCapabilities {
       domainRouting: map['domainRouting'] as bool? ?? false,
       ipRouting: map['ipRouting'] as bool? ?? false,
       killSwitch: map['killSwitch'] as bool? ?? false,
+      dnsProtection: map['dnsProtection'] as bool? ?? false,
       protocolCapabilities: perProtocol,
     );
   }
@@ -380,6 +387,14 @@ class NativeCapabilityPreflight {
         component: 'capability_preflight',
         message:
             'The selected backend cannot enforce the configured kill switch.',
+      );
+    }
+    if (settings.dnsLeakProtection && !support.dnsProtection) {
+      throw const VpnFailure(
+        code: VpnErrorCode.capabilityUnavailable,
+        component: 'capability_preflight',
+        message:
+            'The selected backend cannot enforce DNS egress protection.',
       );
     }
   }

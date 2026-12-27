@@ -147,15 +147,22 @@ bool RasEngine::ConfigureEntry(const RasConnectConfig& config,
   entry.dwSize = sizeof(entry);
   entry.dwfOptions = RASEO_RequireEncryptedPw | RASEO_RequireDataEncryption;
   entry.dwfOptions2 = RASEO2_Internet;
+  if (!config.ipv4 && !config.ipv6) {
+    *error_code = ERROR_INVALID_PARAMETER;
+    *error = L"At least one address family must be enabled.";
+    return false;
+  }
   if (config.tunnel_mode == L"full" || config.tunnel_mode == L"bypass") {
-    entry.dwfOptions |= RASEO_RemoteDefaultGateway;
-    entry.dwfOptions2 |= RASEO2_IPv6RemoteDefaultGateway;
+    if (config.ipv4) entry.dwfOptions |= RASEO_RemoteDefaultGateway;
+    if (config.ipv6) entry.dwfOptions2 |= RASEO2_IPv6RemoteDefaultGateway;
   } else if (config.tunnel_mode != L"split") {
     *error_code = ERROR_INVALID_PARAMETER;
     *error = L"The requested routing mode is invalid.";
     return false;
   }
-  entry.dwfNetProtocols = RASNP_Ip | RASNP_Ipv6;
+  entry.dwfNetProtocols = 0;
+  if (config.ipv4) entry.dwfNetProtocols |= RASNP_Ip;
+  if (config.ipv6) entry.dwfNetProtocols |= RASNP_Ipv6;
   entry.dwFramingProtocol = RASFP_Ppp;
   entry.dwType = RASET_Vpn;
   entry.dwEncryptionType = ET_Require;
@@ -249,6 +256,15 @@ bool RasEngine::Connect(const RasConnectConfig& config, std::wstring* error,
   if (!route_policy_.Prepare(config.route_rules, error, error_code)) {
     return false;
   }
+  if ((!config.ipv4 && route_policy_.has_prepared_family(AF_INET)) ||
+      (!config.ipv6 && route_policy_.has_prepared_family(AF_INET6))) {
+    std::wstring ignored;
+    DWORD ignored_code = ERROR_SUCCESS;
+    route_policy_.Cleanup(&ignored, &ignored_code);
+    *error_code = ERROR_INVALID_PARAMETER;
+    *error = L"A route rule targets an address family disabled by network settings.";
+    return false;
+  }
   if (!ConfigureEntry(config, error, error_code)) {
     std::wstring ignored;
     DWORD ignored_code = ERROR_SUCCESS;
@@ -307,7 +323,8 @@ bool RasEngine::Connect(const RasConnectConfig& config, std::wstring* error,
     *error = primary_error + cleanup_error;
     return false;
   }
-  if (!route_policy_.Apply(connection_, error, error_code)) {
+  if (!route_policy_.Apply(connection_, error, error_code) ||
+      !route_policy_.IdentifyTunnel(connection_, error, error_code)) {
     const DWORD primary_code = *error_code;
     const std::wstring primary_error = *error;
     std::wstring cleanup_error;
@@ -381,7 +398,8 @@ bool RasEngine::Reconnect(std::wstring* error, DWORD* error_code) {
     *error = primary_error + cleanup_error;
     return false;
   }
-  if (!route_policy_.Apply(connection_, error, error_code)) {
+  if (!route_policy_.Apply(connection_, error, error_code) ||
+      !route_policy_.IdentifyTunnel(connection_, error, error_code)) {
     const DWORD primary_code = *error_code;
     const std::wstring primary_error = *error;
     std::wstring cleanup_error;
@@ -537,6 +555,17 @@ bool RasEngine::GetStats(RasTransferStats* stats, std::wstring* error,
   *error_code = ERROR_SUCCESS;
   error->clear();
   return true;
+}
+
+uint64_t RasEngine::tunnel_interface_luid() const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  return route_policy_.tunnel_interface_luid();
+}
+
+std::vector<ResolvedPrefix> RasEngine::route_prefixes(
+    RouteChoice choice) const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  return route_policy_.prepared_prefixes(choice);
 }
 
 bool RasEngine::DeleteEphemeralEntry(std::wstring* error, DWORD* error_code) {

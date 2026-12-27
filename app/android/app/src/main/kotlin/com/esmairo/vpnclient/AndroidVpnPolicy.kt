@@ -23,6 +23,15 @@ object AndroidVpnPolicy {
         settings: Map<*, *>,
         rules: List<*>,
     ): NativePolicyFailure? {
+        val ipv4 = settings["ipv4"] as? Boolean ?: true
+        val ipv6 = settings["ipv6"] as? Boolean ?: true
+        if (!ipv4 && !ipv6) {
+            return NativePolicyFailure(
+                "INVALID_PROFILE",
+                "android_address_family",
+                "At least one address family must be enabled.",
+            )
+        }
         if ((settings["killSwitchMode"] as? String ?: "disabled") != "disabled") {
             return NativePolicyFailure(
                 "CAPABILITY_UNAVAILABLE",
@@ -59,6 +68,15 @@ object AndroidVpnPolicy {
                 "ENGINE_NOT_AVAILABLE",
                 "android_vpn_manager",
                 "Android platform IKEv2 requires Android 11 (API 30) or newer.",
+            )
+        }
+        if ((settings["ipv4"] as? Boolean ?: true) != true ||
+            (settings["ipv6"] as? Boolean ?: true) != true
+        ) {
+            return NativePolicyFailure(
+                "CAPABILITY_UNAVAILABLE",
+                "android_vpn_manager",
+                "Platform IKEv2 does not expose per-family routing controls.",
             )
         }
         if (mode != "full") {
@@ -178,6 +196,24 @@ object AndroidVpnPolicy {
                     "INVALID_PROFILE",
                     "android_wireguard",
                     "Custom DNS mode requires at least one DNS server.",
+                )
+            }
+            val ipv4 = settings["ipv4"] as? Boolean ?: true
+            val ipv6 = settings["ipv6"] as? Boolean ?: true
+            val validServers = servers.filterIsInstance<String>().filter { server ->
+                '/' !in server && '-' !in server && runCatching {
+                    when (WireGuardIpPolicy.targetFamilyBits(server)) {
+                        32 -> ipv4
+                        128 -> ipv6
+                        else -> false
+                    }
+                }.getOrDefault(false)
+            }
+            if (validServers.size != servers.size || validServers.isEmpty()) {
+                return NativePolicyFailure(
+                    "INVALID_PROFILE",
+                    "android_wireguard",
+                    "Custom DNS servers must be valid addresses in an enabled family.",
                 )
             }
         }

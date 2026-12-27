@@ -127,6 +127,53 @@ void main() {
     );
   });
 
+  test('DNS protection request is rejected when capability is absent', () {
+    expect(
+      () => NativeCapabilityPreflight.ensureSupported(
+        capabilities: noRouting,
+        protocol: VpnType.ikev2,
+        rules: const [],
+        mode: TunnelMode.full,
+        settings: const NetworkSettings(dnsLeakProtection: true),
+      ),
+      throwsA(
+        isA<VpnFailure>().having(
+          (failure) => failure.code,
+          'code',
+          VpnErrorCode.capabilityUnavailable,
+        ),
+      ),
+    );
+  });
+
+  test('protocol-specific DNS protection capability is honored', () {
+    final capabilities = NativeCapabilities.fromMap({
+      'interfaceVersion': 1,
+      'platform': 'windows',
+      'osVersion': 'test',
+      'protocols': ['ikev2'],
+      'protocolCapabilities': {
+        'ikev2': {
+          'appRouting': false,
+          'domainRouting': true,
+          'ipRouting': true,
+          'killSwitch': true,
+          'dnsProtection': true,
+        },
+      },
+    });
+    NativeCapabilityPreflight.ensureSupported(
+      capabilities: capabilities,
+      protocol: VpnType.ikev2,
+      rules: const [],
+      mode: TunnelMode.full,
+      settings: const NetworkSettings(
+        dnsLeakProtection: true,
+        killSwitchMode: KillSwitchMode.strict,
+      ),
+    );
+  });
+
   test('kill switch request is rejected when native capability is absent', () {
     expect(
       () => NativeCapabilityPreflight.ensureSupported(

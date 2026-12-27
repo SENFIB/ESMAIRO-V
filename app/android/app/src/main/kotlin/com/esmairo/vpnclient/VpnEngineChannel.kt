@@ -107,18 +107,21 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
         "domainRouting" to false,
         "ipRouting" to false,
         "killSwitch" to false,
+        "dnsProtection" to false,
         "protocolCapabilities" to mapOf(
             "ikev2" to mapOf(
                 "appRouting" to false,
                 "domainRouting" to false,
                 "ipRouting" to false,
                 "killSwitch" to false,
+                "dnsProtection" to false,
             ),
             "wireguard" to mapOf(
                 "appRouting" to true,
                 "domainRouting" to false,
                 "ipRouting" to true,
                 "killSwitch" to false,
+                "dnsProtection" to false,
             ),
         ),
     )

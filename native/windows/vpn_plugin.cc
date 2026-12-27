@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "ras_engine.h"
+#include "wfp_policy.h"
 
 namespace esmairo {
 namespace {
@@ -66,6 +67,12 @@ bool BoolAt(const EncodableMap& map, const char* key) {
   const auto* value = Find(map, key);
   const auto* boolean = value == nullptr ? nullptr : std::get_if<bool>(value);
   return boolean != nullptr && *boolean;
+}
+
+bool BoolAtOr(const EncodableMap& map, const char* key, bool fallback) {
+  const auto* value = Find(map, key);
+  const auto* boolean = value == nullptr ? nullptr : std::get_if<bool>(value);
+  return boolean == nullptr ? fallback : *boolean;
 }
 
 int IntAt(const EncodableMap& map, const char* key, int fallback) {
@@ -289,8 +296,17 @@ class VpnPlugin : public flutter::Plugin {
           });
     }
 
-    startup_recovery_ok_ = engine_.RecoverOwnedState(
+    std::wstring wfp_error;
+    DWORD wfp_code = ERROR_SUCCESS;
+    const bool wfp_ok = protection_.Recover(&wfp_error, &wfp_code);
+    const bool ras_ok = engine_.RecoverOwnedState(
         &startup_recovery_error_, &startup_recovery_code_);
+    startup_recovery_ok_ = wfp_ok && ras_ok;
+    if (!wfp_ok) {
+      startup_recovery_error_ = L"Could not remove stale WFP protection: " +
+                                wfp_error;
+      startup_recovery_code_ = wfp_code;
+    }
   }
 
   ~VpnPlugin() override {
@@ -301,7 +317,9 @@ class VpnPlugin : public flutter::Plugin {
     }
     std::wstring ignored;
     DWORD ignored_code = ERROR_SUCCESS;
-    engine_.Disconnect(&ignored, &ignored_code);
+    if (engine_.Disconnect(&ignored, &ignored_code)) {
+      protection_.Cleanup(&ignored, &ignored_code);
+    }
   }
 
  private:
@@ -312,7 +330,7 @@ class VpnPlugin : public flutter::Plugin {
     state[EncodableValue("errorCode")] =
         EncodableValue(RasErrorCode(startup_recovery_code_));
     state[EncodableValue("errorComponent")] =
-        EncodableValue("windows_ras_recovery");
+        EncodableValue("windows_native_recovery");
     state[EncodableValue("errorMessage")] = EncodableValue(
         RasErrorMessage(startup_recovery_error_, startup_recovery_code_));
     state[EncodableValue("nativeErrorCode")] =
@@ -337,12 +355,14 @@ class VpnPlugin : public flutter::Plugin {
       response[EncodableValue("appRouting")] = EncodableValue(false);
       response[EncodableValue("domainRouting")] = EncodableValue(true);
       response[EncodableValue("ipRouting")] = EncodableValue(true);
-      response[EncodableValue("killSwitch")] = EncodableValue(false);
+      response[EncodableValue("killSwitch")] = EncodableValue(true);
+      response[EncodableValue("dnsProtection")] = EncodableValue(true);
       const EncodableMap route_capabilities{
           {EncodableValue("appRouting"), EncodableValue(false)},
           {EncodableValue("domainRouting"), EncodableValue(true)},
           {EncodableValue("ipRouting"), EncodableValue(true)},
-          {EncodableValue("killSwitch"), EncodableValue(false)}};
+          {EncodableValue("killSwitch"), EncodableValue(true)},
+          {EncodableValue("dnsProtection"), EncodableValue(true)}};
       response[EncodableValue("protocolCapabilities")] = EncodableValue(
           EncodableMap{{EncodableValue("l2tpIpsec"),
                         EncodableValue(route_capabilities)},
@@ -369,10 +389,16 @@ class VpnPlugin : public flutter::Plugin {
       result->Success(EncodableValue(RouteTable()));
     } else if (call.method_name() == "getDnsStatus") {
       EncodableMap response;
-      response[EncodableValue("status")] =
-          EncodableValue(engine_.connected() ? "ras-managed" : "system");
+      response[EncodableValue("status")] = EncodableValue(
+          current_dns_protection_ && protection_.active()
+              ? "wfp-classic-dns-egress-protected"
+              : (engine_.connected() ? "ras-managed" : "system"));
+      response[EncodableValue("wfpActive")] =
+          EncodableValue(protection_.active());
+      response[EncodableValue("dnsLeakProtection")] =
+          EncodableValue(current_dns_protection_ && protection_.active());
       response[EncodableValue("note")] = EncodableValue(
-          "Windows RAS restores interface DNS when the connection closes.");
+          "RAS supplies tunnel DNS; WFP protection blocks classic TCP/UDP port 53 outside the tunnel. Encrypted DNS endpoints require strict full-tunnel protection.");
       result->Success(EncodableValue(response));
     } else {
       result->NotImplemented();
@@ -418,8 +444,12 @@ class VpnPlugin : public flutter::Plugin {
                     FailureDetails("windows_ras", false));
       return;
     }
-    startup_recovery_ok_ = engine_.RecoverOwnedState(
+    startup_recovery_ok_ = protection_.Recover(
         &startup_recovery_error_, &startup_recovery_code_);
+    if (startup_recovery_ok_) {
+      startup_recovery_ok_ = engine_.RecoverOwnedState(
+          &startup_recovery_error_, &startup_recovery_code_);
+    }
     if (!startup_recovery_ok_) {
       busy_ = false;
       result->Error(
@@ -464,28 +494,36 @@ class VpnPlugin : public flutter::Plugin {
           FailureDetails("windows_ras_route", false));
       return;
     }
-    if (StringAt(*settings, "killSwitchMode") != "disabled") {
+    const std::string kill_switch_mode =
+        StringAt(*settings, "killSwitchMode").empty()
+            ? "disabled"
+            : StringAt(*settings, "killSwitchMode");
+    if (kill_switch_mode != "disabled" &&
+        kill_switch_mode != "onUnexpectedDisconnect" &&
+        kill_switch_mode != "strict") {
       busy_ = false;
       result->Error(
-          "CAPABILITY_UNAVAILABLE",
-          "The audited Windows kill switch is not integrated; disable it to connect.",
+          "INVALID_PROFILE", "The Windows kill-switch mode is invalid.",
           FailureDetails("windows_wfp", false));
       return;
     }
-    if (BoolAt(*settings, "dnsLeakProtection")) {
+    const std::string dns_mode = StringAt(*settings, "dnsMode");
+    if (!dns_mode.empty() && dns_mode != "automatic" &&
+        dns_mode != "throughVpn") {
       busy_ = false;
       result->Error(
           "CAPABILITY_UNAVAILABLE",
-          "Audited DNS leak protection is not integrated with this RAS backend.",
+          "Windows RAS accepts authenticated tunnel DNS; custom interface DNS is not safely integrated.",
           FailureDetails("windows_ras_dns", false));
       return;
     }
-    if (StringAt(*settings, "dnsMode") != "automatic") {
+    const bool ipv4 = BoolAtOr(*settings, "ipv4", true);
+    const bool ipv6 = BoolAtOr(*settings, "ipv6", true);
+    if (!ipv4 && !ipv6) {
       busy_ = false;
       result->Error(
-          "CAPABILITY_UNAVAILABLE",
-          "This RAS backend currently accepts authenticated server DNS only.",
-          FailureDetails("windows_ras_dns", false));
+          "INVALID_PROFILE", "At least one address family must be enabled.",
+          FailureDetails("windows_ras", false));
       return;
     }
 
@@ -534,6 +572,46 @@ class VpnPlugin : public flutter::Plugin {
                     FailureDetails("windows_ras_credentials", false));
       return;
     }
+    config.ipv4 = ipv4;
+    config.ipv6 = ipv6;
+
+    WfpPolicyConfig protection_config;
+    protection_config.server = config.server;
+    protection_config.tunnel_mode = config.tunnel_mode;
+    protection_config.kill_switch_mode = Wide(kill_switch_mode);
+    protection_config.dns_leak_protection =
+        BoolAt(*settings, "dnsLeakProtection");
+    protection_config.ipv4 = ipv4;
+    protection_config.ipv6 = ipv6;
+    if (kill_switch_mode != "disabled") {
+      std::wstring resolve_error;
+      DWORD resolve_code = ERROR_SUCCESS;
+      if (!protection_.ResolveEndpoint(
+              config.server, &protection_config.endpoint_prefixes,
+              &resolve_error, &resolve_code)) {
+        busy_ = false;
+        result->Error(
+            RasErrorCode(resolve_code),
+            RasErrorMessage(resolve_error, resolve_code),
+            FailureDetails("windows_wfp_endpoint", true));
+        return;
+      }
+    }
+    if (kill_switch_mode == "strict" || !ipv4 || !ipv6) {
+      WfpPolicyConfig preconnect = protection_config;
+      if (kill_switch_mode != "strict") {
+        preconnect.dns_leak_protection = false;
+      }
+      std::wstring wfp_error;
+      DWORD wfp_code = ERROR_SUCCESS;
+      if (!protection_.Apply(preconnect, &wfp_error, &wfp_code)) {
+        busy_ = false;
+        result->Error(
+            RasErrorCode(wfp_code), RasErrorMessage(wfp_error, wfp_code),
+            FailureDetails("windows_wfp_preconnect", true));
+        return;
+      }
+    }
 
     current_profile_id_ = profile_id;
     current_profile_name_ = profile_name;
@@ -545,21 +623,59 @@ class VpnPlugin : public flutter::Plugin {
                                      : std::get_if<bool>(auto_reconnect_value);
     current_auto_reconnect_ =
         auto_reconnect == nullptr ? true : *auto_reconnect;
+    current_dns_protection_ = protection_config.dns_leak_protection;
+    current_protection_config_ = protection_config;
     QueueState(State("connecting"));
     if (worker_.joinable()) worker_.join();
-    worker_ = std::thread([this, config = std::move(config)]() mutable {
+    worker_ = std::thread([this, config = std::move(config),
+                           protection_config =
+                               std::move(protection_config)]() mutable {
       QueueState(State("authenticating"));
       std::wstring error;
       DWORD error_code = ERROR_SUCCESS;
+      std::string failure_component = "windows_ras";
+      bool connection_ready = false;
       if (engine_.Connect(config, &error, &error_code)) {
-        QueueState(State("connected", true));
-        if (window_ != nullptr) PostMessage(window_, kStateMessage, 0, 0);
-      } else {
+        protection_config.connected = true;
+        protection_config.tunnel_interface_luid =
+            engine_.tunnel_interface_luid();
+        protection_config.direct_prefixes =
+            engine_.route_prefixes(RouteChoice::kDirect);
+        protection_config.vpn_prefixes =
+            engine_.route_prefixes(RouteChoice::kVpn);
+        if (protection_.Apply(protection_config, &error, &error_code)) {
+          current_protection_config_ = protection_config;
+          connection_ready = true;
+          QueueState(State("connected", true));
+          if (window_ != nullptr) PostMessage(window_, kStateMessage, 0, 0);
+        } else {
+          failure_component = "windows_wfp_connected";
+          const std::wstring primary_error = error;
+          const DWORD primary_code = error_code;
+          std::wstring cleanup_error;
+          DWORD cleanup_code = ERROR_SUCCESS;
+          if (!engine_.Disconnect(&cleanup_error, &cleanup_code)) {
+            error = primary_error + L" RAS cleanup also failed: " +
+                    cleanup_error;
+          } else {
+            error = primary_error;
+          }
+          error_code = primary_code;
+        }
+      }
+      if (!connection_ready) {
+        std::wstring cleanup_error;
+        DWORD cleanup_code = ERROR_SUCCESS;
+        if (!protection_.Cleanup(&cleanup_error, &cleanup_code)) {
+          error += L" WFP cleanup also failed: " + cleanup_error;
+        }
         auto state = State("failed");
         state[EncodableValue("errorCode")] =
             EncodableValue(RasErrorCode(error_code));
         state[EncodableValue("errorComponent")] =
-            EncodableValue(RasErrorComponent(error_code));
+            EncodableValue(failure_component == "windows_ras"
+                               ? RasErrorComponent(error_code)
+                               : failure_component);
         state[EncodableValue("errorMessage")] =
             EncodableValue(RasErrorMessage(error, error_code));
         state[EncodableValue("nativeErrorCode")] =
@@ -590,14 +706,19 @@ class VpnPlugin : public flutter::Plugin {
     worker_ = std::thread([this]() {
       std::wstring error;
       DWORD error_code = ERROR_SUCCESS;
-      if (engine_.Disconnect(&error, &error_code)) {
+      const bool ras_clean = engine_.Disconnect(&error, &error_code);
+      const bool wfp_clean =
+          ras_clean && protection_.Cleanup(&error, &error_code);
+      if (ras_clean && wfp_clean) {
+        current_dns_protection_ = false;
+        current_protection_config_ = {};
         QueueState(State("disconnected"));
       } else {
         auto state = State("failed");
         state[EncodableValue("errorCode")] =
             EncodableValue("TUNNEL_INITIALIZATION_FAILED");
-        state[EncodableValue("errorComponent")] =
-            EncodableValue("windows_ras_cleanup");
+        state[EncodableValue("errorComponent")] = EncodableValue(
+            ras_clean ? "windows_wfp_cleanup" : "windows_ras_cleanup");
         state[EncodableValue("errorMessage")] =
             EncodableValue(RasErrorMessage(error, error_code));
         state[EncodableValue("nativeErrorCode")] =
@@ -713,21 +834,36 @@ class VpnPlugin : public flutter::Plugin {
           [this, monitor_error = std::move(error), monitor_code = error_code]() {
         std::wstring reconnect_error = monitor_error;
         DWORD reconnect_code = monitor_code;
+        bool protection_failed = false;
         for (int attempt = 0; attempt < kReconnectAttempts; ++attempt) {
           std::this_thread::sleep_for(
               std::chrono::seconds(kReconnectDelaySeconds[attempt]));
           if (engine_.Reconnect(&reconnect_error, &reconnect_code)) {
-            QueueState(State("connected", true));
-            busy_ = false;
-            return;
+            WfpPolicyConfig reconnected = current_protection_config_;
+            reconnected.connected = true;
+            reconnected.tunnel_interface_luid =
+                engine_.tunnel_interface_luid();
+            reconnected.direct_prefixes =
+                engine_.route_prefixes(RouteChoice::kDirect);
+            reconnected.vpn_prefixes =
+                engine_.route_prefixes(RouteChoice::kVpn);
+            if (protection_.Apply(
+                    reconnected, &reconnect_error, &reconnect_code)) {
+              current_protection_config_ = std::move(reconnected);
+              QueueState(State("connected", true));
+              busy_ = false;
+              return;
+            }
+            protection_failed = true;
           }
         }
 
         auto state = State("failed");
         state[EncodableValue("errorCode")] =
             EncodableValue(RasErrorCode(reconnect_code));
-        state[EncodableValue("errorComponent")] =
-            EncodableValue("windows_ras_reconnect");
+        state[EncodableValue("errorComponent")] = EncodableValue(
+            protection_failed ? "windows_wfp_reconnect"
+                              : "windows_ras_reconnect");
         state[EncodableValue("errorMessage")] = EncodableValue(
             "RAS monitoring failed: " +
             RasErrorMessage(monitor_error, monitor_code) +
@@ -806,6 +942,8 @@ class VpnPlugin : public flutter::Plugin {
   std::unique_ptr<flutter::EventSink<EncodableValue>> state_sink_;
   std::unique_ptr<flutter::EventSink<EncodableValue>> stats_sink_;
   RasEngine engine_;
+  WfpPolicy protection_;
+  WfpPolicyConfig current_protection_config_;
   bool startup_recovery_ok_ = true;
   std::wstring startup_recovery_error_;
   DWORD startup_recovery_code_ = ERROR_SUCCESS;
@@ -820,6 +958,7 @@ class VpnPlugin : public flutter::Plugin {
   std::string current_protocol_;
   std::string current_mode_ = "full";
   bool current_auto_reconnect_ = true;
+  bool current_dns_protection_ = false;
   uint64_t last_received_ = 0;
   uint64_t last_sent_ = 0;
   std::chrono::steady_clock::time_point last_stats_time_ =

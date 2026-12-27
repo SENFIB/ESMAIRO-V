@@ -25,6 +25,27 @@ object WireGuardIpPolicy {
         }
     }.getOrDefault(false)
 
+    fun targetFamilyBits(target: String): Int {
+        val bits = parseTarget(target).map { it.bits }.distinct()
+        require(bits.size == 1) { "An IP target cannot mix address families." }
+        return bits.single()
+    }
+
+    fun filterFamilies(value: String, ipv4: Boolean, ipv6: Boolean): String {
+        require(ipv4 || ipv6) { "At least one address family must be enabled." }
+        val retained = value.split(',').map(String::trim).filter(String::isNotEmpty).filter {
+            when (targetFamilyBits(it)) {
+                32 -> ipv4
+                128 -> ipv6
+                else -> false
+            }
+        }
+        require(retained.isNotEmpty()) {
+            "The selected address families exclude every configured network."
+        }
+        return retained.joinToString(", ")
+    }
+
     /**
      * Produces the peer AllowedIPs used by GoBackend.
      *

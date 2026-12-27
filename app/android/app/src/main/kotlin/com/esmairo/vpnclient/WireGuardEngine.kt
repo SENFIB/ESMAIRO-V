@@ -447,12 +447,12 @@ class WireGuardEngine(private val activity: Activity) {
         settings: Map<*, *>,
     ): String {
         fun value(name: String): String = (wireguard[name] as? String).orEmpty().trim()
-        val addresses = safeLine(value("addresses"), "Interface addresses")
+        val configuredAddresses = safeLine(value("addresses"), "Interface addresses")
         val publicKey = safeLine(value("publicKey"), "Peer public key")
         val endpoint = safeLine(value("endpoint"), "Endpoint")
         val allowedIps = safeLine(value("allowedIPs"), "Allowed IPs")
         val safePrivateKey = safeLine(privateKey.trim(), "Private key")
-        if (addresses.isBlank() || publicKey.isBlank() || endpoint.isBlank() || allowedIps.isBlank()) {
+        if (configuredAddresses.isBlank() || publicKey.isBlank() || endpoint.isBlank() || allowedIps.isBlank()) {
             throw IllegalArgumentException("WireGuard addresses, peer key, endpoint, and allowed IPs are required.")
         }
         val defaultRoute = if (mode == "split") "direct" else "vpn"
@@ -465,13 +465,25 @@ class WireGuardEngine(private val activity: Activity) {
         val ipTargets = effectiveRules.filter { it["type"] == "ipRange" }.map { rule ->
             (rule["target"] as? String).orEmpty().trim()
         }
-        val routedAllowedIps = if (ipTargets.isEmpty()) {
+        val ipv4 = settings["ipv4"] as? Boolean ?: true
+        val ipv6 = settings["ipv6"] as? Boolean ?: true
+        val addresses = WireGuardIpPolicy.filterFamilies(
+            configuredAddresses,
+            ipv4,
+            ipv6,
+        )
+        val routedByPolicy = if (ipTargets.isEmpty()) {
             allowedIps
         } else {
             WireGuardIpPolicy.effectiveAllowedIps(allowedIps, ipTargets, mode)
         }
+        val routedAllowedIps = WireGuardIpPolicy.filterFamilies(
+            routedByPolicy,
+            ipv4,
+            ipv6,
+        )
         val dnsMode = settings["dnsMode"] as? String ?: "automatic"
-        val dns = if (dnsMode == "custom") {
+        val configuredDns = if (dnsMode == "custom") {
             (settings["customDns"] as? List<*>)
                 ?.filterIsInstance<String>()
                 ?.joinToString(", ")
@@ -479,10 +491,15 @@ class WireGuardEngine(private val activity: Activity) {
         } else {
             value("dns")
         }
-        if (dnsMode == "throughVpn" && dns.isBlank()) {
+        if (dnsMode == "throughVpn" && configuredDns.isBlank()) {
             throw IllegalArgumentException(
                 "VPN DNS mode requires at least one WireGuard DNS server.",
             )
+        }
+        val dns = if (configuredDns.isBlank()) {
+            ""
+        } else {
+            WireGuardIpPolicy.filterFamilies(configuredDns, ipv4, ipv6)
         }
         val mtu = (settings["mtu"] as? Number)?.toInt()?.coerceIn(1280, 1500) ?: 1400
         val keepalive = (wireguard["persistentKeepalive"] as? Number)
