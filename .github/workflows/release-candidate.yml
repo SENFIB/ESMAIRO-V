@@ -26,7 +26,7 @@ jobs:
         working-directory: app
         run: |
           set -euo pipefail
-          flutter pub get
+          flutter pub get --enforce-lockfile
           flutter analyze
           flutter test --reporter expanded
           flutter build apk --release
@@ -58,7 +58,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           flutter config --enable-windows-desktop
-          flutter pub get
+          flutter pub get --enforce-lockfile
           flutter build windows --release
           ctest --test-dir build/windows/x64 -C Release --output-on-failure --no-tests=error
           New-Item -ItemType Directory -Force ../release/windows | Out-Null

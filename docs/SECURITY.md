@@ -48,9 +48,10 @@ Protected assets include passwords, PSKs, WireGuard private keys, profile identi
 |---|---|---|
 | Kill switch/firewall lockdown | `NOT IMPLEMENTED` | non-disabled request rejected |
 | DNS leak protection/custom DNS | `NOT IMPLEMENTED` | request rejected by current native backends |
-| Per-app/domain/IP enforcement | `NOT IMPLEMENTED` | unsupported modes/effective rules rejected |
-| Android API 26–29 transport | `NOT IMPLEMENTED` | no TUN/service is started |
-| OpenVPN/WireGuard/SoftEther | `NOT IMPLEMENTED` | connect rejected; no protocol substitution |
+| Per-app/domain/IP enforcement | Android WireGuard app rules: `IMPLEMENTED`; all domain/IP and other platform/protocol pairs: `NOT IMPLEMENTED` | unsupported combinations rejected |
+| Android API 26–29 IKEv2 transport | `NOT IMPLEMENTED` | WireGuard is available; IKEv2 is rejected below API 30 |
+| OpenVPN/SoftEther and Windows WireGuard | `NOT IMPLEMENTED` | connect rejected; no protocol substitution |
+| Android WireGuard device validation | `BLOCKED` | connected waits for a native handshake; no device claim |
 | Android certificate/KeyChain IKEv2 | `NOT IMPLEMENTED` | certificate auth rejected |
 | Real-device route/DNS cleanup proof | `BLOCKED` | no device claim |
 | Binary signing and installer trust | `BLOCKED` | only unsigned development/release-candidate artifacts |
@@ -70,7 +71,7 @@ Logs are bounded, structured, and intended for local diagnostics. They must neve
 
 ## Dependency and license review
 
-See `docs/THIRD_PARTY_NOTICES.md`. No OpenVPN, WireGuard, SoftEther, Wintun, or WFP third-party packet engine is currently bundled. Any future native dependency requires pinned provenance, checksum/signature verification, vulnerability review, license compatibility review, notices, SBOM inclusion, and platform-specific update ownership before merge.
+See `docs/THIRD_PARTY_NOTICES.md`. Android bundles the official Apache-2.0 WireGuard tunnel library at an exact version. No OpenVPN, SoftEther, Windows WireGuard, Wintun, or WFP third-party packet engine is currently bundled. Any future native dependency requires pinned provenance, checksum/signature verification, vulnerability review, license compatibility review, notices, SBOM inclusion, and platform-specific update ownership before merge.
 
 ## Reporting vulnerabilities
 

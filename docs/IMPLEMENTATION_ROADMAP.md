@@ -9,8 +9,8 @@ A phase advances only when its acceptance evidence exists. Source presence alone
 | 3 | Establish real Windows VPN | transport: `IMPLEMENTED`, `BUILD VERIFIED`; lifecycle coordinator: `TEST VERIFIED`; device validation: `BLOCKED` | controlled IKEv2, SSTP, and L2TP connects; server-observed client; route/DNS evidence; clean disconnect |
 | 4 | Windows application routing | `NOT IMPLEMENTED` | signed WFP callout/redirect design and packet-capture tests by executable identity |
 | 5 | Windows domain/IP routing | `NOT IMPLEMENTED` | IPv4/IPv6 policy tests and conservative domain-classifier tests |
-| 6 | Android VPN transport | `IMPLEMENTED`, `BUILD VERIFIED` for API 30+ IKEv2; capability policy `TEST VERIFIED`; `NOT IMPLEMENTED` for API 26–29 | API 30/current physical-device tests; Android 8–10 maintained transport |
-| 7 | Android application routing | `NOT IMPLEMENTED` | real `VpnService` transport plus allowed/disallowed package tests |
+| 6 | Android VPN transport | IKEv2 API 30+: `IMPLEMENTED`, `BUILD VERIFIED`; WireGuard API 26+: `IMPLEMENTED`; capability policy `TEST VERIFIED` | API 26/30/current physical-device tests and authorized peers |
+| 7 | Android application routing | WireGuard package allow/exclude: `IMPLEMENTED`; other protocols `NOT IMPLEMENTED` | physical-device package traffic tests and lifecycle evidence |
 | 8 | Android domain/IP routing | `NOT IMPLEMENTED` | packet-forwarder policy tests on IPv4/IPv6 and encrypted-DNS limitations |
 | 9 | VPN Gate shared profiles | `IMPLEMENTED`, `TEST VERIFIED`; compatible transport connection `BLOCKED` | real compatible server connects without automating volunteer endpoints in public CI |
 | 10 | DNS protection and kill switch | `NOT IMPLEMENTED` | leak suite, crash/forced-loss/reboot tests, cleanup proof |
@@ -32,13 +32,13 @@ A phase advances only when its acceptance evidence exists. Source presence alone
 
 1. Test Windows RAS with controlled IKEv2 EAP, SSTP, and L2TP/PSK servers.
 2. Test Android `Ikev2VpnProfile` provisioning, consent denial, timeout, network loss, and disconnect on API 30 and current Android.
-3. Select maintained, license-compatible OpenVPN 3 and WireGuard backends per platform. Vendor or fetch reproducibly with checksums and license notices.
+3. Select maintained, license-compatible OpenVPN backends and a Windows WireGuard backend. Android now pins the official WireGuard tunnel library; retain checksum/license/SBOM review.
 4. Add protocol-specific integration suites; do not route these protocols through RAS or IKEv2 as substitutes.
 
 ### Routing and protection gate
 
 1. Write the Windows WFP architecture threat model. Ordinary route-table entries cannot implement per-app routing.
-2. Implement an Android `VpnService` packet transport before enabling package lists.
+2. Device-test the official Android WireGuard `VpnService` package lists; do not enable package lists for platform IKEv2 or absent transports.
 3. Implement IP policy with local/system route conflict checks and IPv6 parity.
 4. Implement a DNS proxy/classifier and explicitly test shared-CDN, DoH/DoT, QUIC, cache expiry, and private resolvers.
 5. Implement kill switch as a separately tested platform capability. Ensure transactional cleanup and startup recovery.

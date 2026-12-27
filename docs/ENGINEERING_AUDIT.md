@@ -8,7 +8,7 @@
 
 The baseline was a UI-heavy prototype and did **not** contain a functional VPN transport. Its README claimed a “complete, real, and buildable source tree,” but the repository could not build and both native packet paths discarded packets or reported success without a protocol transport. The project was therefore not safe to release or describe as a working VPN client.
 
-This branch removes the false success paths, establishes a versioned native contract, adds a genuine Windows RAS backend for full-tunnel L2TP/IPsec, IKEv2, and SSTP, and adds Android's genuine platform IKEv2 backend for API 30+. GitHub Actions run `52086392783` at commit `6b8da39` built both native targets successfully with Flutter 3.24.5. The same Windows job executed deterministic native lifecycle tests through an injected RAS API seam. The transports have `BUILD VERIFIED` evidence in addition to `IMPLEMENTED`; the Windows profile/lifecycle logic also has `TEST VERIFIED` evidence. They do not have `DEVICE VERIFIED` evidence. OpenVPN, WireGuard, SoftEther, advanced routing, and kill-switch work remain `NOT IMPLEMENTED` and are reported as unavailable rather than silently simulated.
+This branch removes the false success paths, establishes a versioned native contract, adds a genuine Windows RAS backend for full-tunnel L2TP/IPsec, IKEv2, and SSTP, Android's platform IKEv2 backend for API 30+, and the official Android WireGuard GoBackend for API 26+. Prior GitHub Actions runs built the RAS/IKEv2 targets and executed deterministic Windows lifecycle and Android policy tests. Android WireGuard source/build/device evidence is tracked independently and is never inferred from profile support. No transport has `DEVICE VERIFIED` evidence. OpenVPN, SoftEther, Windows WireGuard, domain/IP native routing, and kill-switch work remain `NOT IMPLEMENTED` and are reported as unavailable rather than silently simulated.
 
 ## Baseline inventory
 
@@ -88,7 +88,7 @@ No `.github/workflows` directory existed.
 | SSTP transport | RAS, full tunnel only | no backend | Windows: `IMPLEMENTED`, `BUILD VERIFIED`; Android: `NOT IMPLEMENTED` |
 | RAS profile/lifecycle coordinator | strategy, credentials, verification, reconnect, timeout, cleanup, restart recovery | not applicable | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` |
 | OpenVPN transport | profile/discovery model only | profile/discovery model only | `NOT IMPLEMENTED` |
-| WireGuard transport | profile model only | profile model only | `NOT IMPLEMENTED` |
+| WireGuard transport | profile model only | official tunnel GoBackend, handshake-gated state, counters | Windows: `NOT IMPLEMENTED`; Android: `IMPLEMENTED` (build/device evidence separate) |
 | SoftEther transport | VPN Gate format metadata only | no backend | `NOT IMPLEMENTED` |
 | PPTP transport | disabled by policy | disabled by policy | `NOT IMPLEMENTED` |
 
@@ -98,7 +98,7 @@ No `.github/workflows` directory existed.
 
 The pure Dart priority resolver is deterministic and its Python mirror executes successfully. That resolver is **policy logic, not packet enforcement**.
 
-- Android platform IKEv2 cannot apply `VpnService.Builder` app lists, domain rules, or custom routes. Non-full mode is rejected.
+- Android platform IKEv2 cannot apply app lists, domain rules, or custom routes. Non-full mode is rejected. Android WireGuard applies app allow/exclude lists through the official library, while shared domain/IP rules remain rejected.
 - Windows RAS integration does not yet contain a WFP redirect/callout layer. Non-full mode is rejected.
 - Domain routing has no DNS proxy/flow classifier. No native backend advertises it.
 - IP/CIDR validation exists, but no current transport advertises policy routing.
@@ -128,8 +128,8 @@ Native connectivity remains `BLOCKED` because no controlled Windows/Android devi
 
 1. Validate Windows RAS against controlled IKEv2 EAP, L2TP/PSK, and SSTP endpoints, including traffic, routes, DNS, forced loss, restart, and clean disconnect.
 2. Validate Android IKEv2 against controlled servers, including disconnect and DNS restoration.
-3. Integrate maintained OpenVPN and WireGuard transports before exposing them as connectable.
-4. Build WFP and VpnService policy-routing implementations; the pure resolver is insufficient.
+3. Integrate maintained OpenVPN and Windows WireGuard transports; device-test the official Android WireGuard transport before release.
+4. Build WFP routing and remaining Android protocol policy-routing implementations; Android WireGuard app rules do not provide domain/IP or cross-protocol enforcement.
 5. Implement and test kill-switch firewall/lockdown behavior, including crash recovery and IPv6.
 6. Add DNS proxy/leak tests and document DoH/DoT/QUIC limitations.
 7. Complete Persian accessibility/manual copy review and device UI tests.

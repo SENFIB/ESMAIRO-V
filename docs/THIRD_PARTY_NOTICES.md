@@ -13,6 +13,8 @@
 | uuid | 4.5.0 | MIT | include copyright/license notice |
 | flutter_lints | 4.0.0, development only | BSD-3-Clause | not normally shipped as runtime code |
 | AndroidX Core KTX | 1.13.1 | Apache-2.0 | include Apache 2.0 notice |
+| WireGuard Android tunnel | 1.0.20260315 | Apache-2.0 | official embeddable GoBackend; include library/native notices |
+| Android desugar JDK libraries | 2.1.5 | GPL-2.0-with-Classpath-Exception and component notices | include required notices and SBOM entries |
 | Kotlin Gradle/plugin/runtime | 1.9.22/toolchain | Apache-2.0 | include applicable notices |
 | Android Gradle Plugin | 8.1.0, build only | Apache-2.0 | build tool; retain provenance |
 | Gradle wrapper | 8.3, build only | Apache-2.0 | official wrapper JAR is committed |
@@ -22,7 +24,7 @@ The MIT `LICENSE` at repository root covers ESMAIRO V-owned source. Windows RAS,
 
 ## Deliberately not bundled
 
-No OpenVPN, WireGuard, SoftEther, Wintun, packet-forwarding, DNS-proxy, or WFP callout third-party engine is bundled. Profiles and registry metadata must not be mistaken for a distributed implementation.
+No OpenVPN, SoftEther, Wintun, DNS-proxy, or WFP callout third-party engine is bundled. Android WireGuard uses the official Apache-2.0 tunnel library; Windows WireGuard remains absent. Profiles and registry metadata for absent engines must not be mistaken for a distributed implementation.
 
 Before adding one of these engines:
 

@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.esmairo.vpnclient"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -57,6 +57,6 @@ flutter {
 dependencies {
     implementation "androidx.core:core-ktx:1.13.1"
     implementation "com.wireguard.android:tunnel:1.0.20260315"
-    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.0.3"
+    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.5"
     testImplementation "junit:junit:4.13.2"
 }

@@ -15,13 +15,13 @@ Cross-platform Flutter VPN client under active engineering for Windows 10/11 x64
 - Pure Dart priority resolver and validation for app/domain/IPv4/IPv6/CIDR/range rules.
 - Persian locale and RTL by default with localized primary feature flows; English switch available.
 - Windows native backend: RAS full tunnel for L2TP/IPsec, IKEv2 EAP, and SSTP.
-- Android native backend: platform IKEv2 on Android 11/API 30+.
+- Android native backends: official WireGuard GoBackend on Android 8/API 26+ and platform IKEv2 on Android 11/API 30+.
+- Android WireGuard application allow/exclude rules and genuine per-tunnel transfer counters; connected state waits for a WireGuard handshake.
 
 ## Not yet available
 
-- OpenVPN, WireGuard, and SoftEther packet transports.
-- Android VPN transport on API 26–29.
-- Native per-app/domain/IP policy enforcement.
+- OpenVPN and SoftEther packet transports, plus Windows WireGuard.
+- Native domain/IP policy enforcement and Windows application policy routing.
 - Audited DNS leak protection and kill switch.
 - Production signing, installer, and completed real-device matrix.
 
@@ -52,7 +52,7 @@ flutter build apk --debug
 flutter build windows --debug
 ```
 
-The official Gradle 8.3 wrapper JAR and wrapper properties are committed so Android builds do not generate build tooling at runtime. Production release still requires a committed `app/pubspec.lock`, signing identities, device validation, and installer/package review.
+The official Gradle 8.3 wrapper and `app/pubspec.lock` are committed; CI enforces the locked Flutter dependency graph. Production release still requires signing identities, device validation, and installer/package review.
 
 ## Documentation
 

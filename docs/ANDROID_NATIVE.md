@@ -2,7 +2,9 @@
 
 **Evidence vocabulary:** `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED`, `DEVICE VERIFIED`, `NOT IMPLEMENTED`, `BLOCKED`.
 
-## Implemented backend
+## Implemented backends
+
+### Platform IKEv2
 
 ESMAIRO V integrates Android's system IKEv2 client on Android 11/API 30 and newer:
 
@@ -17,34 +19,52 @@ ESMAIRO V integrates Android's system IKEv2 client on Android 11/API 30 and newe
 
 This path is `IMPLEMENTED` and has `BUILD VERIFIED` evidence. JVM policy tests are `TEST VERIFIED`. Authentication and traffic on a physical/suitable Android device are `BLOCKED`, not `DEVICE VERIFIED`.
 
+### WireGuard
+
+On Android 8/API 26 and newer, ESMAIRO V integrates `com.wireguard.android:tunnel`, the official Apache-2.0 WireGuard Android tunnel library. `WireGuardEngine`:
+
+1. validates policy before transport dispatch;
+2. obtains Android VPN consent;
+3. builds wg-quick configuration in memory from profile metadata and the private key read from secure storage;
+4. starts the library's genuine userspace `GoBackend` packet transport;
+5. reports connected only after the backend exposes a completed peer handshake;
+6. emits WireGuard peer byte totals and derived transfer rates;
+7. applies split/bypass package lists through `IncludedApplications`/`ExcludedApplications` and `VpnService.Builder`;
+8. stops on handshake timeout, native error, explicit disconnect, or finishing activity.
+
+Source integration is `IMPLEMENTED`; build evidence is recorded only after the named hosted run passes. Real handshake/traffic evidence remains `BLOCKED` until device tests run against an authorized peer.
+
 ## Supported scope
 
 | Capability | API 26–29 | API 30+ |
 |---|---|---|
+| WireGuard transport | `IMPLEMENTED` on API 26+ | `IMPLEMENTED` |
 | IKEv2 full tunnel | `NOT IMPLEMENTED` | `IMPLEMENTED`, `BUILD VERIFIED` |
 | EAP username/password | `NOT IMPLEMENTED` | `IMPLEMENTED`, `BUILD VERIFIED` |
 | PSK | `NOT IMPLEMENTED` | `IMPLEMENTED`, `BUILD VERIFIED` |
 | Certificate/KeyChain auth | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` |
-| Per-app routing | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` |
-| Domain/IP policy routing | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` |
-| Custom DNS/leak protection | `NOT IMPLEMENTED` | `NOT IMPLEMENTED`; request rejected |
-| Programmatic lockdown/kill switch | `NOT IMPLEMENTED` | `NOT IMPLEMENTED`; request rejected |
-| Tunnel byte counters | `NOT IMPLEMENTED` | `NOT IMPLEMENTED`; unrelated `TrafficStats` values are never reported |
+| Per-app routing | WireGuard: `IMPLEMENTED`; IKEv2: `NOT IMPLEMENTED` | WireGuard: `IMPLEMENTED`; IKEv2: `NOT IMPLEMENTED` |
+| Domain/IP shared policy routing | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` |
+| Custom DNS | WireGuard: `IMPLEMENTED`; IKEv2: `NOT IMPLEMENTED` | same |
+| Audited DNS leak protection | `NOT IMPLEMENTED`; request rejected | `NOT IMPLEMENTED`; request rejected |
+| Programmatic lockdown/kill switch | `NOT IMPLEMENTED`; request rejected | `NOT IMPLEMENTED`; request rejected |
+| Tunnel byte counters | WireGuard: `IMPLEMENTED`; IKEv2: `NOT IMPLEMENTED` | same |
 
-## Why there is no `VpnService` on API 26–29
+## `VpnService` boundary
 
-A `VpnService` only creates a TUN interface. It does not encrypt or forward packets. The earlier packet-reading service dropped packets and was removed. API 26–29 remains unavailable until a maintained IKEv2, OpenVPN, or WireGuard transport can actually forward packets. ESMAIRO V does not establish a TUN and call it connected.
+A bare `VpnService` only creates a TUN interface; it does not encrypt or forward packets. The earlier packet-reading service dropped packets and was removed. Android now receives a `VpnService` only through the official WireGuard tunnel library, whose GoBackend forwards packets through WireGuard. IKEv2 continues to use Android's platform `VpnManager` rather than that service.
 
 ## Native policy tests
 
 `AndroidVpnPolicyTest` runs as a host JVM suite. It verifies:
 
-- API 26–29 do not advertise platform IKEv2;
-- API 30+ does advertise IKEv2;
-- unsupported protocols and non-full modes are rejected;
-- enabled direct exceptions cannot be silently ignored;
+- API 26–29 advertise WireGuard but not platform IKEv2;
+- API 30+ advertises both WireGuard and IKEv2;
+- unsupported protocols and IKEv2 non-full modes are rejected;
+- WireGuard app-only split rules are accepted while domain/IP rules are rejected;
+- enabled IKEv2 exceptions cannot be silently ignored;
 - disabled/redundant rules are accepted safely;
-- unavailable DNS and kill-switch policies are rejected.
+- unavailable DNS-leak and kill-switch policies are rejected.
 
 These tests do not invoke Android VPN framework services and are not connectivity evidence.
 
@@ -53,7 +73,8 @@ These tests do not invoke Android VPN framework services and are not connectivit
 A controlled lab must cover at least API 30 and a current Android release with legitimate test endpoints:
 
 - consent accepted and denied;
-- EAP and PSK authentication success/failure;
+- WireGuard handshake success/failure, key mismatch, endpoint resolution, app inclusion/exclusion, and byte-counter accuracy;
+- IKEv2 EAP and PSK authentication success/failure;
 - server certificate/identity validation;
 - IPv4/IPv6 traffic and public endpoint observation;
 - DNS assignment and restoration;

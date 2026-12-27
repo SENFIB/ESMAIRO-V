@@ -10,7 +10,7 @@ Flutter UI/controllers
        v
 Platform capability/validation boundary
        +-- Windows: protocol-specific RAS backend
-       +-- Android: VpnManager/Ikev2VpnProfile (API 30+)
+       +-- Android: official WireGuard GoBackend (API 26+) or VpnManager/Ikev2VpnProfile (API 30+)
 ```
 
 A method-channel command is only command acceptance. The application becomes connected only after a native state event confirms the operating-system tunnel.
@@ -57,11 +57,13 @@ Only full tunnel and server-provided DNS are accepted. WFP policy routing and ki
 
 ## Android
 
-On API 30+, `PlatformIkev2Engine` builds an `Ikev2VpnProfile`, provisions it through `VpnManager`, handles user consent, starts it, and waits for a `ConnectivityManager` network with `TRANSPORT_VPN`. A timeout or network loss becomes a structured failure.
+On API 26+, `WireGuardEngine` uses WireGuard's official Android tunnel library and userspace `GoBackend`. It builds an in-memory wg-quick configuration from non-secret profile metadata plus the secure private key, obtains Android VPN consent, starts the genuine WireGuard packet transport, and waits for an observed peer handshake before emitting `connected`. It exposes backend tunnel byte counters and applies package allow/exclude rules through the library's `VpnService.Builder` integration.
 
-The platform profile backend does not support `VpnService.Builder` app lists or arbitrary route/DNS policy, so it accepts only full tunnel and automatic gateway DNS. A pure Kotlin policy gate has deterministic JVM tests and rejects unsupported API levels, protocols, effective direct rules, DNS protection, and kill-switch requests before framework dispatch. API 26–29 currently has no transport.
+On API 30+, `PlatformIkev2Engine` builds an `Ikev2VpnProfile`, provisions it through `VpnManager`, handles user consent, starts it, and waits for a new `ConnectivityManager` VPN network not present before startup. A timeout or loss of that verified network becomes a structured failure.
 
-The former `VpnService` packet sink was removed because creating a TUN and dropping packets is not a VPN engine.
+Platform IKEv2 accepts only full tunnel and automatic gateway DNS. WireGuard supports application rules but rejects shared domain/IP rules and programmatic lockdown. A pure Kotlin policy gate has deterministic JVM tests and rejects unsupported API levels, protocol/policy combinations, DNS leak protection, and kill-switch requests before framework dispatch.
+
+The former packet-dropping `VpnService` was removed. The only current Android `VpnService` is supplied by the official WireGuard library and forwards packets through WireGuard rather than discarding them.
 
 ## VPN Gate
 
@@ -73,11 +75,11 @@ Standard `vpn` credentials and PSK are written only for a manually confirmed VPN
 
 `SplitTunnelEngine` applies enabled rules by descending priority; first match wins. Mode fallback is full→VPN, split→direct, bypass→VPN. Input validation rejects malformed and system-critical routes.
 
-Native backends currently advertise no policy routing. Future implementation requires:
+Android WireGuard advertises application routing only. Other current protocol/platform pairs advertise no shared policy routing. Remaining implementation requires:
 
 - Windows WFP classification plus an actual redirect/compartment/tunnel path, not route-table-only app rules.
-- Android `VpnService` with a genuine protocol packet transport for package allow/exclude.
-- DNS proxy/flow correlation for conservative hostname routing.
+- Additional genuine Android protocol transports before package rules can apply beyond WireGuard.
+- Native IP-rule integration and DNS proxy/flow correlation for conservative hostname routing.
 
 ## Security
 

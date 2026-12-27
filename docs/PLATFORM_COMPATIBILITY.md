@@ -7,13 +7,13 @@ This matrix separates source, build, test, and device evidence. `BUILD VERIFIED`
 | Capability | Windows 10/11 x64 | Android 8–10 (API 26–29) | Android 11+ (API 30+) |
 |---|---|---|---|
 | Flutter UI/profile storage | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` |
-| Native VPN transport | RAS for selected protocols: `IMPLEMENTED`, `BUILD VERIFIED` | `NOT IMPLEMENTED` | platform IKEv2: `IMPLEMENTED`, `BUILD VERIFIED` |
-| Full tunnel | L2TP/IKEv2/SSTP: `IMPLEMENTED`, `BUILD VERIFIED` | `NOT IMPLEMENTED` | IKEv2: `IMPLEMENTED`, `BUILD VERIFIED` |
-| Profile/lifecycle coordination | RAS strategy, credentials, reconnect, cleanup, restart recovery: `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` | policy rejection: `TEST VERIFIED`; transport: `NOT IMPLEMENTED` | platform IKEv2 lifecycle: `IMPLEMENTED`, `BUILD VERIFIED`; capability policy: `TEST VERIFIED` |
-| Per-app routing | `NOT IMPLEMENTED`; WFP redirect/callout required | `NOT IMPLEMENTED` | `NOT IMPLEMENTED`; `PlatformVpnProfile` cannot enforce app lists |
+| Native VPN transport | RAS for selected protocols: `IMPLEMENTED`, `BUILD VERIFIED` | WireGuard GoBackend: `IMPLEMENTED` | WireGuard: `IMPLEMENTED`; platform IKEv2: `IMPLEMENTED`, `BUILD VERIFIED` |
+| Full tunnel | L2TP/IKEv2/SSTP: `IMPLEMENTED`, `BUILD VERIFIED` | WireGuard: `IMPLEMENTED` | WireGuard: `IMPLEMENTED`; IKEv2: `IMPLEMENTED`, `BUILD VERIFIED` |
+| Profile/lifecycle coordination | RAS strategy, credentials, reconnect, cleanup, restart recovery: `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` | WireGuard handshake/policy lifecycle: `IMPLEMENTED`; policy `TEST VERIFIED` | WireGuard and platform IKEv2: `IMPLEMENTED`; capability policy: `TEST VERIFIED` |
+| Per-app routing | `NOT IMPLEMENTED`; WFP redirect/callout required | WireGuard app allow/exclude: `IMPLEMENTED`; IKEv2 unavailable | WireGuard app allow/exclude: `IMPLEMENTED`; IKEv2 unavailable |
 | Domain routing | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` |
 | IP/CIDR policy routing | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` |
-| Custom DNS | `NOT IMPLEMENTED`; rejected by current backend | `NOT IMPLEMENTED` | `NOT IMPLEMENTED`; gateway DNS only |
+| Custom DNS | `NOT IMPLEMENTED`; rejected by current backend | WireGuard: `IMPLEMENTED`; leak protection not audited | WireGuard: `IMPLEMENTED`; IKEv2: gateway DNS only |
 | Kill switch | `NOT IMPLEMENTED`; rejected | `NOT IMPLEMENTED` | `NOT IMPLEMENTED`; app cannot programmatically enforce Always-on lockdown |
 | Secure secrets | `IMPLEMENTED`, `BUILD VERIFIED`; device behavior `BLOCKED` | `IMPLEMENTED`, `BUILD VERIFIED`; device behavior `BLOCKED` | `IMPLEMENTED`, `BUILD VERIFIED`; device behavior `BLOCKED` |
 
@@ -25,7 +25,7 @@ This matrix separates source, build, test, and device evidence. `BUILD VERIFIED`
 | IKEv2/IPsec | RAS: `IMPLEMENTED`, `BUILD VERIFIED` | `VpnManager` API 30+: `IMPLEMENTED`, `BUILD VERIFIED` | EAP username/password; Android PSK; certificate model pending | full tunnel only; Windows PSK is rejected; device validation `BLOCKED` |
 | SSTP | RAS: `IMPLEMENTED`, `BUILD VERIFIED` | `NOT IMPLEMENTED` | username/password | Windows full tunnel only; device validation `BLOCKED` |
 | OpenVPN | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | public `.ovpn` config and credential reference | VPN Gate profiles can be saved but connect is rejected |
-| WireGuard | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | public peer config + secure private-key reference | connect is rejected |
+| WireGuard | `NOT IMPLEMENTED` | official Android tunnel GoBackend on API 26+: `IMPLEMENTED` | interface addresses + public peer config + secure private-key reference | Android build/device evidence recorded separately; Windows rejected |
 | SoftEther VPN | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | metadata only | connect is rejected |
 | PPTP | `NOT IMPLEMENTED` by policy | `NOT IMPLEMENTED` by policy | none | obsolete security design |
 

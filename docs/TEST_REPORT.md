@@ -38,10 +38,11 @@ Local `python3 scripts/verify_repository.py`, `python3 scripts/splittunnel_engin
 
 ### Android JVM policy
 
-- API 26–29 advertise no platform IKEv2;
-- API 30+ advertises IKEv2;
-- unsupported protocols and non-full routing modes are rejected;
-- enabled direct rules cannot be silently ignored;
+- API 26–29 advertise WireGuard but no platform IKEv2;
+- API 30+ advertises WireGuard and IKEv2;
+- unsupported protocols and unsupported routing combinations are rejected;
+- WireGuard app rules are accepted while domain/IP rules are rejected;
+- enabled IKEv2 exceptions cannot be silently ignored;
 - unsupported DNS protection/custom DNS/kill switch are rejected.
 
 This suite does not call `VpnManager` and is not Android connectivity evidence.
@@ -61,15 +62,15 @@ This is lifecycle/control-flow evidence, not authentication, traffic, DNS, routi
 | IKEv2 successful connection | `BLOCKED` | `BLOCKED` | endpoint + device required |
 | L2TP/IPsec successful connection | `BLOCKED` | `NOT IMPLEMENTED` | Windows endpoint + device required |
 | SSTP successful connection | `BLOCKED` | `NOT IMPLEMENTED` | Windows endpoint + device required |
-| Android API 26–29 transport | n/a | `NOT IMPLEMENTED` | maintained transport required |
+| Android API 26–29 transport | n/a | WireGuard: `IMPLEMENTED`; IKEv2: `NOT IMPLEMENTED` | device evidence required |
 | OpenVPN | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | no transport bundled |
-| WireGuard | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | no transport bundled |
+| WireGuard | `NOT IMPLEMENTED` | `IMPLEMENTED` | Android build/device evidence tracked separately |
 | SoftEther | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | no transport bundled |
-| Per-app split tunnel | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | native enforcement required |
+| Per-app split tunnel | `NOT IMPLEMENTED` | WireGuard: `IMPLEMENTED`; IKEv2: `NOT IMPLEMENTED` | Android device traffic proof required |
 | Domain/IP/CIDR enforcement | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | native classifier required |
 | DNS leak protection | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | requests rejected |
 | Kill switch | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | requests rejected |
-| Real tunnel counters | `IMPLEMENTED`, `BUILD VERIFIED` through RAS | `NOT IMPLEMENTED` | Windows values not device-validated |
+| Real tunnel counters | `IMPLEMENTED`, `BUILD VERIFIED` through RAS | WireGuard: `IMPLEMENTED`; IKEv2: `NOT IMPLEMENTED` | values not device-validated |
 | Disconnect/route/DNS restoration | `BLOCKED` | `BLOCKED` | device snapshots required |
 | Crash/reboot/network-change recovery | `BLOCKED` | `BLOCKED` | isolated lab required |
 | VPN Gate connection | `BLOCKED` | `BLOCKED` | authorized/manual endpoint only |
@@ -83,7 +84,7 @@ No capability is `DEVICE VERIFIED`.
 - no Windows 10/11 administrator device matrix;
 - no code-signing/Android signing identities;
 - no WFP/VpnService routing implementation, DNS proxy, leak protection, or kill switch;
-- no integrated OpenVPN, WireGuard, SoftEther, or Android API 26–29 transport;
+- no integrated OpenVPN, SoftEther, Windows WireGuard, Android IKEv2 API 26–29, domain/IP classifier, or cross-protocol app-routing transport;
 - no production installer/uninstaller or completed SBOM pipeline.
 
 `.github/workflows/connectivity-validation.yml` remains an explicit disabled gate. It cannot report a synthetic pass without the named lab inputs.
