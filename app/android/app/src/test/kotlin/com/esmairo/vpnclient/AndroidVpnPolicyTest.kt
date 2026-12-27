@@ -22,6 +22,53 @@ class AndroidVpnPolicyTest {
     }
 
     @Test
+    fun platformIkev2RestorationRequiresOwnedStateOnApi33() {
+        assertTrue(PlatformIkev2StatePolicy.shouldRestoreOwnership(32, null))
+        assertFalse(PlatformIkev2StatePolicy.shouldRestoreOwnership(33, null))
+        assertFalse(
+            PlatformIkev2StatePolicy.shouldRestoreOwnership(
+                33,
+                PlatformIkev2StatePolicy.DISCONNECTED,
+            ),
+        )
+        assertTrue(
+            PlatformIkev2StatePolicy.shouldRestoreOwnership(
+                33,
+                PlatformIkev2StatePolicy.CONNECTING,
+            ),
+        )
+        assertTrue(
+            PlatformIkev2StatePolicy.shouldRestoreOwnership(
+                33,
+                PlatformIkev2StatePolicy.CONNECTED,
+            ),
+        )
+        assertTrue(
+            PlatformIkev2StatePolicy.isTerminalFailure(
+                33,
+                PlatformIkev2StatePolicy.FAILED,
+            ),
+        )
+    }
+
+    @Test
+    fun platformIkev2NetworkConfirmationUsesProfileStateWhenAvailable() {
+        assertTrue(PlatformIkev2StatePolicy.canConfirmNetwork(32, null))
+        assertFalse(
+            PlatformIkev2StatePolicy.canConfirmNetwork(
+                33,
+                PlatformIkev2StatePolicy.CONNECTING,
+            ),
+        )
+        assertTrue(
+            PlatformIkev2StatePolicy.canConfirmNetwork(
+                33,
+                PlatformIkev2StatePolicy.CONNECTED,
+            ),
+        )
+    }
+
+    @Test
     fun supportedFullTunnelPolicyIsAccepted() {
         assertNull(
             AndroidVpnPolicy.validateConnect(

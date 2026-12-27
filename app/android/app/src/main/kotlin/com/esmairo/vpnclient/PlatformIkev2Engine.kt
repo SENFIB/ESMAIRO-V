@@ -31,6 +31,7 @@ class PlatformIkev2Engine(private val activity: Activity) {
     private val ownership = activity.getSharedPreferences(OWNERSHIP_STORE, Context.MODE_PRIVATE)
     private var callback: ConnectivityManager.NetworkCallback? = null
     private var timeout: Runnable? = null
+    private var stateProbe: Runnable? = null
     private var preexistingVpnNetworks: Set<Network> = emptySet()
     private var verifiedNetwork: Network? = null
     private var pendingStart: (() -> Unit)? = null
@@ -49,11 +50,37 @@ class PlatformIkev2Engine(private val activity: Activity) {
 
     fun ownsProvisionedProfile(): Boolean = startedProvisionedProfile
 
+    private fun provisionedProfileState(): Int? {
+        if (Build.VERSION.SDK_INT < PlatformIkev2StatePolicy.MIN_PROFILE_STATE_API) return null
+        return runCatching { vpnManager?.provisionedVpnProfileState?.state }.getOrNull()
+    }
+
     private fun restoreOwnedProfile() {
         if (!supported() || !ownership.getBoolean("active", false)) return
         val id = ownership.getString("profileId", null).orEmpty()
         if (id.isBlank()) {
             ownership.edit().clear().commit()
+            return
+        }
+        val platformState = provisionedProfileState()
+        if (!PlatformIkev2StatePolicy.shouldRestoreOwnership(Build.VERSION.SDK_INT, platformState)) {
+            val restoredName = ownership.getString("profileName", "").orEmpty()
+            val restoredMode = ownership.getString("mode", "full") ?: "full"
+            clearOwnership()
+            if (PlatformIkev2StatePolicy.isTerminalFailure(Build.VERSION.SDK_INT, platformState)) {
+                emit(
+                    "failed",
+                    id,
+                    restoredName,
+                    protocol = "ikev2",
+                    mode = restoredMode,
+                    errorCode = "SERVER_UNAVAILABLE",
+                    errorComponent = "android_vpn_manager_state",
+                    errorMessage = "Android reports that the restored IKEv2 profile failed.",
+                )
+            } else {
+                emit("disconnected")
+            }
             return
         }
         currentProfileId = id
@@ -66,9 +93,8 @@ class PlatformIkev2Engine(private val activity: Activity) {
             connectivityManager.getNetworkCapabilities(network)
                 ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
         }
-        verifiedNetwork = vpnNetwork
         emit(
-            if (vpnNetwork == null) "reconnecting" else "connected",
+            "reconnecting",
             id,
             currentProfileName,
             protocol = "ikev2",
@@ -76,9 +102,17 @@ class PlatformIkev2Engine(private val activity: Activity) {
             connectedAt = connectedAt,
         )
         watchForVpnNetwork(id, currentProfileName.orEmpty(), rejectPreexisting = false)
-        if (vpnNetwork == null) {
+        if (vpnNetwork != null) {
+            verifyCandidateNetwork(
+                vpnNetwork,
+                id,
+                currentProfileName.orEmpty(),
+                rejectPreexisting = false,
+            )
+        }
+        if (verifiedNetwork == null) {
             scheduleVerificationTimeout(
-                "The restored platform IKEv2 profile did not expose a VPN network within 45 seconds.",
+                "The restored platform IKEv2 profile was not confirmed within 45 seconds.",
             )
         }
     }
@@ -243,7 +277,12 @@ class PlatformIkev2Engine(private val activity: Activity) {
         try {
             startedProvisionedProfile = true
             persistOwnership()
-            vpnManager!!.startProvisionedVpnProfile()
+            if (Build.VERSION.SDK_INT >= PlatformIkev2StatePolicy.MIN_PROFILE_STATE_API) {
+                vpnManager!!.startProvisionedVpnProfileSession()
+            } else {
+                @Suppress("DEPRECATION")
+                vpnManager!!.startProvisionedVpnProfile()
+            }
         } catch (error: SecurityException) {
             startedProvisionedProfile = false
             clearOwnership()
@@ -271,26 +310,7 @@ class PlatformIkev2Engine(private val activity: Activity) {
         callback?.let { runCatching { connectivityManager.unregisterNetworkCallback(it) } }
         callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                val caps = connectivityManager.getNetworkCapabilities(network)
-                if (startedProvisionedProfile &&
-                    network != verifiedNetwork &&
-                    (!rejectPreexisting || network !in preexistingVpnNetworks) &&
-                    caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
-                ) {
-                    verifiedNetwork = network
-                    timeout?.let(handler::removeCallbacks)
-                    timeout = null
-                    connectedAt = Instant.now().toString()
-                    persistOwnership()
-                    emit(
-                        "connected",
-                        id,
-                        name,
-                        protocol = "ikev2",
-                        mode = currentMode,
-                        connectedAt = connectedAt,
-                    )
-                }
+                verifyCandidateNetwork(network, id, name, rejectPreexisting)
             }
 
             override fun onLost(network: Network) {
@@ -323,6 +343,59 @@ class PlatformIkev2Engine(private val activity: Activity) {
                 .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
                 .build(),
             callback!!,
+        )
+    }
+
+    private fun verifyCandidateNetwork(
+        network: Network,
+        id: String,
+        name: String,
+        rejectPreexisting: Boolean,
+    ) {
+        val caps = connectivityManager.getNetworkCapabilities(network)
+        if (!startedProvisionedProfile ||
+            network == verifiedNetwork ||
+            (rejectPreexisting && network in preexistingVpnNetworks) ||
+            caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != true
+        ) {
+            return
+        }
+
+        val platformState = provisionedProfileState()
+        if (PlatformIkev2StatePolicy.isTerminalFailure(Build.VERSION.SDK_INT, platformState)) {
+            failAndStop(
+                "SERVER_UNAVAILABLE",
+                "android_vpn_manager_state",
+                "Android reported a non-recoverable IKEv2 failure.",
+            )
+            return
+        }
+        if (!PlatformIkev2StatePolicy.canConfirmNetwork(Build.VERSION.SDK_INT, platformState)) {
+            // A VPN Network callback alone does not identify the provisioning
+            // package. On API 33+, corroborate it with this app's
+            // VpnProfileState and retry while the platform is connecting.
+            stateProbe?.let(handler::removeCallbacks)
+            stateProbe = Runnable {
+                stateProbe = null
+                verifyCandidateNetwork(network, id, name, rejectPreexisting)
+            }.also { handler.postDelayed(it, PROFILE_STATE_PROBE_MS) }
+            return
+        }
+
+        stateProbe?.let(handler::removeCallbacks)
+        stateProbe = null
+        verifiedNetwork = network
+        timeout?.let(handler::removeCallbacks)
+        timeout = null
+        connectedAt = Instant.now().toString()
+        persistOwnership()
+        emit(
+            "connected",
+            id,
+            name,
+            protocol = "ikev2",
+            mode = currentMode,
+            connectedAt = connectedAt,
         )
     }
 
@@ -381,6 +454,8 @@ class PlatformIkev2Engine(private val activity: Activity) {
     private fun clearNetworkWatch() {
         timeout?.let(handler::removeCallbacks)
         timeout = null
+        stateProbe?.let(handler::removeCallbacks)
+        stateProbe = null
         callback?.let { runCatching { connectivityManager.unregisterNetworkCallback(it) } }
         callback = null
         preexistingVpnNetworks = emptySet()
@@ -455,5 +530,6 @@ class PlatformIkev2Engine(private val activity: Activity) {
         const val REQUEST_CODE = 2001
         private const val OWNERSHIP_STORE = "esmairo-native-ikev2-ownership"
         private const val VERIFY_TIMEOUT_MS = 45_000L
+        private const val PROFILE_STATE_PROBE_MS = 500L
     }
 }

@@ -7,6 +7,25 @@ data class NativePolicyFailure(
     val message: String,
 )
 
+object PlatformIkev2StatePolicy {
+    // VpnProfileState constants, kept in this framework-free policy so JVM
+    // tests can verify process-restoration decisions on every build.
+    const val DISCONNECTED = 0
+    const val CONNECTING = 1
+    const val CONNECTED = 2
+    const val FAILED = 3
+    const val MIN_PROFILE_STATE_API = 33
+
+    fun shouldRestoreOwnership(apiLevel: Int, platformState: Int?): Boolean =
+        apiLevel < MIN_PROFILE_STATE_API || platformState == CONNECTING || platformState == CONNECTED
+
+    fun canConfirmNetwork(apiLevel: Int, platformState: Int?): Boolean =
+        apiLevel < MIN_PROFILE_STATE_API || platformState == CONNECTED
+
+    fun isTerminalFailure(apiLevel: Int, platformState: Int?): Boolean =
+        apiLevel >= MIN_PROFILE_STATE_API && platformState == FAILED
+}
+
 object AndroidVpnPolicy {
     const val MIN_WIREGUARD_API = 26
     const val MIN_PLATFORM_IKEV2_API = 30
