@@ -15,6 +15,7 @@
 #include <chrono>
 #include <cstdio>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -56,14 +57,34 @@ std::string StringAt(const EncodableMap& map, const char* key) {
   return string == nullptr ? std::string() : *string;
 }
 
+std::wstring Wide(const std::string& value);
+
 bool BoolAt(const EncodableMap& map, const char* key) {
   const auto* value = Find(map, key);
   const auto* boolean = value == nullptr ? nullptr : std::get_if<bool>(value);
   return boolean != nullptr && *boolean;
 }
 
-bool HasEnabledDirectRule(const EncodableList* rules) {
-  if (rules == nullptr) return false;
+int IntAt(const EncodableMap& map, const char* key, int fallback) {
+  const auto* value = Find(map, key);
+  if (value == nullptr) return fallback;
+  if (const auto* number = std::get_if<int32_t>(value)) return *number;
+  if (const auto* number = std::get_if<int64_t>(value)) {
+    if (*number > std::numeric_limits<int>::max() ||
+        *number < std::numeric_limits<int>::min()) {
+      return fallback;
+    }
+    return static_cast<int>(*number);
+  }
+  return fallback;
+}
+
+bool EffectiveRouteRules(const EncodableList* rules, const std::string& mode,
+                         std::vector<NativeRouteRule>* native,
+                         std::string* error) {
+  native->clear();
+  if (rules == nullptr) return true;
+  const std::string default_route = mode == "split" ? "direct" : "vpn";
   for (const auto& value : *rules) {
     const auto* rule = std::get_if<EncodableMap>(&value);
     if (rule == nullptr) continue;
@@ -71,11 +92,37 @@ bool HasEnabledDirectRule(const EncodableList* rules) {
     const auto* enabled = enabled_value == nullptr
                               ? nullptr
                               : std::get_if<bool>(enabled_value);
-    if ((enabled == nullptr || *enabled) && StringAt(*rule, "route") == "direct") {
-      return true;
+    if (enabled != nullptr && !*enabled) continue;
+    const std::string route = StringAt(*rule, "route");
+    if (route == default_route) continue;
+    if (route != "vpn" && route != "direct") {
+      *error = "A routing rule contains an invalid route choice.";
+      return false;
     }
+    const std::string type = StringAt(*rule, "type");
+    if (type == "app") {
+      *error = "Windows application routing requires a signed WFP redirect callout and is not integrated.";
+      return false;
+    }
+    if (type != "domain" && type != "ipRange") {
+      *error = "A routing rule contains an invalid target type.";
+      return false;
+    }
+    const std::wstring target = Wide(StringAt(*rule, "target"));
+    if (target.empty()) {
+      *error = "A routing rule target is empty or not valid UTF-8.";
+      return false;
+    }
+    NativeRouteRule parsed;
+    parsed.type = type == "domain" ? RouteRuleType::kDomain
+                                    : RouteRuleType::kIp;
+    parsed.target = target;
+    parsed.route = route == "vpn" ? RouteChoice::kVpn
+                                    : RouteChoice::kDirect;
+    parsed.priority = IntAt(*rule, "priority", 100);
+    native->push_back(std::move(parsed));
   }
-  return false;
+  return true;
 }
 
 std::wstring Wide(const std::string& value) {
@@ -125,14 +172,33 @@ std::string RasErrorCode(DWORD code) {
       return "CONNECTION_TIMEOUT";
     case ERROR_INVALID_PARAMETER:
     case ERROR_INVALID_SIZE:
+    case ERROR_INVALID_DATA:
+    case ERROR_BUFFER_OVERFLOW:
     case ERROR_CANNOT_FIND_PHONEBOOK_ENTRY:
       return "INVALID_PROFILE";
+    case ERROR_NOT_FOUND:
+    case ERROR_NETWORK_UNREACHABLE:
+    case ERROR_OBJECT_ALREADY_EXISTS:
+      return "ROUTE_CONFIGURATION_FAILED";
     case ERROR_DEVICE_DOES_NOT_EXIST:
     case ERROR_WRONG_DEVICE_ATTACHED:
     case ERROR_INVALID_FUNCTION_FOR_ENTRY:
       return "ENGINE_NOT_AVAILABLE";
     default:
       return "TUNNEL_INITIALIZATION_FAILED";
+  }
+}
+
+std::string RasErrorComponent(DWORD code) {
+  switch (code) {
+    case ERROR_INVALID_DATA:
+    case ERROR_BUFFER_OVERFLOW:
+    case ERROR_NOT_FOUND:
+    case ERROR_NETWORK_UNREACHABLE:
+    case ERROR_OBJECT_ALREADY_EXISTS:
+      return "windows_ras_route";
+    default:
+      return "windows_ras";
   }
 }
 
@@ -266,9 +332,21 @@ class VpnPlugin : public flutter::Plugin {
           EncodableValue("l2tpIpsec"), EncodableValue("ikev2"),
           EncodableValue("sstp")});
       response[EncodableValue("appRouting")] = EncodableValue(false);
-      response[EncodableValue("domainRouting")] = EncodableValue(false);
-      response[EncodableValue("ipRouting")] = EncodableValue(false);
+      response[EncodableValue("domainRouting")] = EncodableValue(true);
+      response[EncodableValue("ipRouting")] = EncodableValue(true);
       response[EncodableValue("killSwitch")] = EncodableValue(false);
+      const EncodableMap route_capabilities{
+          {EncodableValue("appRouting"), EncodableValue(false)},
+          {EncodableValue("domainRouting"), EncodableValue(true)},
+          {EncodableValue("ipRouting"), EncodableValue(true)},
+          {EncodableValue("killSwitch"), EncodableValue(false)}};
+      response[EncodableValue("protocolCapabilities")] = EncodableValue(
+          EncodableMap{{EncodableValue("l2tpIpsec"),
+                        EncodableValue(route_capabilities)},
+                       {EncodableValue("ikev2"),
+                        EncodableValue(route_capabilities)},
+                       {EncodableValue("sstp"),
+                        EncodableValue(route_capabilities)}});
       response[EncodableValue("startupRecovery")] =
           EncodableValue(startup_recovery_ok_ ? "clean" : "failed");
       result->Success(EncodableValue(response));
@@ -358,20 +436,29 @@ class VpnPlugin : public flutter::Plugin {
                     FailureDetails("windows_method_channel", false));
       return;
     }
-    if (mode != "full") {
+    if (mode != "full" && mode != "split" && mode != "bypass") {
       busy_ = false;
       result->Error(
           "UNSUPPORTED_ROUTING_MODE",
-          "Windows RAS is integrated for full tunnel only. WFP policy routing is not ready.",
-          FailureDetails("windows_ras", false));
+          "The requested Windows routing mode is invalid.",
+          FailureDetails("windows_ras_route", false));
       return;
     }
-    if (HasEnabledDirectRule(rules)) {
+    std::vector<NativeRouteRule> route_rules;
+    std::string route_error;
+    if (!EffectiveRouteRules(rules, mode, &route_rules, &route_error)) {
       busy_ = false;
       result->Error(
-          "CAPABILITY_UNAVAILABLE",
-          "Windows RAS cannot enforce direct app, domain, or IP exceptions.",
-          FailureDetails("windows_wfp", false));
+          "CAPABILITY_UNAVAILABLE", route_error,
+          FailureDetails("windows_ras_route", false));
+      return;
+    }
+    if (mode != "full" && route_rules.empty()) {
+      busy_ = false;
+      result->Error(
+          "UNSUPPORTED_ROUTING_MODE",
+          "The selected Windows split-tunnel mode has no effective domain or IP routes.",
+          FailureDetails("windows_ras_route", false));
       return;
     }
     if (StringAt(*settings, "killSwitchMode") != "disabled") {
@@ -406,6 +493,8 @@ class VpnPlugin : public flutter::Plugin {
     config.username = Wide(StringAt(*profile, "username"));
     config.password = Wide(StringAt(*credentials, "password"));
     config.pre_shared_key = Wide(StringAt(*credentials, "preSharedKey"));
+    config.tunnel_mode = Wide(mode);
+    config.route_rules = std::move(route_rules);
     const std::string profile_id = StringAt(*profile, "id");
     const std::string profile_name = StringAt(*profile, "name");
     const std::string protocol = StringAt(*profile, "vpnType");
@@ -461,7 +550,7 @@ class VpnPlugin : public flutter::Plugin {
         state[EncodableValue("errorCode")] =
             EncodableValue(RasErrorCode(error_code));
         state[EncodableValue("errorComponent")] =
-            EncodableValue("windows_ras");
+            EncodableValue(RasErrorComponent(error_code));
         state[EncodableValue("errorMessage")] =
             EncodableValue(RasErrorMessage(error, error_code));
         state[EncodableValue("nativeErrorCode")] =

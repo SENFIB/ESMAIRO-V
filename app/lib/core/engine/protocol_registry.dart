@@ -70,9 +70,10 @@ class VpnEngineRegistry {
           minimumOs: 'Windows 10 x64',
           fullTunnel: true,
           appRouting: false,
-          ipRouting: false,
-          domainRouting: false,
-          limitation: 'Per-app and policy routing require the unfinished WFP routing layer.',
+          ipRouting: true,
+          domainRouting: true,
+          limitation:
+              'IP/CIDR/range and connect-time DNS routes are integrated. Per-app routing still requires a signed WFP redirect callout.',
         ),
         ProtocolPlatformSupport(
           platform: VpnPlatform.android,
@@ -99,8 +100,10 @@ class VpnEngineRegistry {
           minimumOs: 'Windows 10 x64',
           fullTunnel: true,
           appRouting: false,
-          ipRouting: false,
-          domainRouting: false,
+          ipRouting: true,
+          domainRouting: true,
+          limitation:
+              'IP/CIDR/range and connect-time DNS routes are integrated; per-app routing requires a signed WFP redirect callout.',
         ),
         ProtocolPlatformSupport(
           platform: VpnPlatform.android,
@@ -127,8 +130,10 @@ class VpnEngineRegistry {
           minimumOs: 'Windows 10 x64',
           fullTunnel: true,
           appRouting: false,
-          ipRouting: false,
-          domainRouting: false,
+          ipRouting: true,
+          domainRouting: true,
+          limitation:
+              'IP/CIDR/range and connect-time DNS routes are integrated; per-app routing requires a signed WFP redirect callout.',
         ),
         ProtocolPlatformSupport(
           platform: VpnPlatform.android,

@@ -140,6 +140,49 @@ class FakeRasApi final : public esmairo::RasApi {
   std::vector<std::wstring> deleted_names;
 };
 
+class FakeRouteApi final : public esmairo::RouteApi {
+ public:
+  DWORD ResolveDomain(
+      const std::wstring&,
+      std::vector<esmairo::ResolvedPrefix>*) override {
+    return ERROR_NOT_SUPPORTED;
+  }
+
+  DWORD BestDirectPath(const esmairo::ResolvedPrefix&,
+                       esmairo::RoutePath*) override {
+    return ERROR_NOT_SUPPORTED;
+  }
+
+  DWORD TunnelInterface(HRASCONN connection,
+                        NET_LUID* interface_luid) override {
+    tunnel_connection = connection;
+    interface_luid->Value = 77;
+    ++tunnel_calls;
+    return ERROR_SUCCESS;
+  }
+
+  DWORD AddRoute(const esmairo::ResolvedPrefix&,
+                 const esmairo::RoutePath& path,
+                 esmairo::OwnedRoute* route) override {
+    installed_luids.push_back(path.interface_luid.Value);
+    route->row.InterfaceIndex = ++route_token;
+    return add_result;
+  }
+
+  DWORD DeleteRoute(const esmairo::OwnedRoute& route) override {
+    deleted_tokens.push_back(route.row.InterfaceIndex);
+    return delete_result;
+  }
+
+  DWORD add_result = ERROR_SUCCESS;
+  DWORD delete_result = ERROR_SUCCESS;
+  int tunnel_calls = 0;
+  HRASCONN tunnel_connection = nullptr;
+  NET_IFINDEX route_token = 0;
+  std::vector<ULONG64> installed_luids;
+  std::vector<NET_IFINDEX> deleted_tokens;
+};
+
 int failures = 0;
 
 void Check(bool condition, const char* description) {
@@ -387,6 +430,69 @@ void TestOwnedStateRecovery() {
   }
 }
 
+void TestSplitRouteIntegrationAndCleanupOrdering() {
+  FakeRasApi ras;
+  FakeRouteApi routes;
+  ras.status_responses.push_back({ERROR_SUCCESS, RASCS_Connected});
+  ras.status_responses.push_back({ERROR_INVALID_HANDLE, RASCS_Disconnected});
+  esmairo::RasEngine engine(&ras, &routes);
+  auto config = Config(L"ikev2");
+  config.tunnel_mode = L"split";
+  esmairo::NativeRouteRule rule;
+  rule.type = esmairo::RouteRuleType::kIp;
+  rule.target = L"10.20.0.0/16";
+  rule.route = esmairo::RouteChoice::kVpn;
+  config.route_rules.push_back(rule);
+
+  Check(Connect(&engine, config), "split RAS connection succeeds");
+  Check((ras.configured_entry.dwfOptions & RASEO_RemoteDefaultGateway) == 0,
+        "split mode leaves the IPv4 default route direct");
+  Check((ras.configured_entry.dwfOptions2 &
+         RASEO2_IPv6RemoteDefaultGateway) == 0,
+        "split mode leaves the IPv6 default route direct");
+  Check(routes.tunnel_calls == 1 && routes.installed_luids.size() == 1 &&
+            routes.installed_luids[0] == 77,
+        "split prefix is installed on the verified RAS interface");
+  Check(Disconnect(&engine), "split RAS disconnect succeeds");
+  Check(routes.deleted_tokens.size() == 1,
+        "owned route is removed during disconnect");
+  Check(ras.hang_up_calls == 1,
+        "RAS tunnel is hung up after route cleanup succeeds");
+}
+
+void TestRouteCleanupFailureKeepsTunnelForRetry() {
+  FakeRasApi ras;
+  FakeRouteApi routes;
+  ras.status_responses.push_back({ERROR_SUCCESS, RASCS_Connected});
+  esmairo::RasEngine engine(&ras, &routes);
+  auto config = Config(L"ikev2");
+  config.tunnel_mode = L"split";
+  esmairo::NativeRouteRule rule;
+  rule.type = esmairo::RouteRuleType::kIp;
+  rule.target = L"2001:db8:55::/48";
+  rule.route = esmairo::RouteChoice::kVpn;
+  config.route_rules.push_back(rule);
+  Check(Connect(&engine, config),
+        "connect before route cleanup failure succeeds");
+
+  routes.delete_result = ERROR_ACCESS_DENIED;
+  DWORD code = ERROR_SUCCESS;
+  Check(!Disconnect(&engine, &code),
+        "route cleanup failure is reported before hang-up");
+  Check(code == ERROR_ACCESS_DENIED,
+        "route cleanup preserves native failure");
+  Check(engine.connected(),
+        "tunnel remains connected while route ownership is unresolved");
+  Check(ras.hang_up_calls == 0,
+        "RAS is not disconnected before route cleanup");
+
+  routes.delete_result = ERROR_SUCCESS;
+  ras.status_responses.push_back({ERROR_INVALID_HANDLE, RASCS_Disconnected});
+  Check(Disconnect(&engine), "route cleanup and disconnect can be retried");
+  Check(ras.hang_up_calls == 1,
+        "retry hangs up after deleting the route");
+}
+
 void TestDeleteRetryAndReconnect() {
   {
     FakeRasApi api;
@@ -433,6 +539,8 @@ int main() {
   TestInvalidAndFailedDialCleanup();
   TestConnectionVerificationAndDisconnectFailures();
   TestOwnedStateRecovery();
+  TestSplitRouteIntegrationAndCleanupOrdering();
+  TestRouteCleanupFailureKeepsTunnelForRetry();
   TestDeleteRetryAndReconnect();
   if (failures != 0) {
     std::cerr << failures << " native RAS lifecycle assertion(s) failed.\n";

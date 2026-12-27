@@ -129,9 +129,11 @@ RasApi* SystemRasApi() {
 
 }  // namespace
 
-RasEngine::RasEngine() : RasEngine(SystemRasApi()) {}
+RasEngine::RasEngine() : RasEngine(SystemRasApi(), nullptr) {}
 
-RasEngine::RasEngine(RasApi* api) : api_(api == nullptr ? SystemRasApi() : api) {}
+RasEngine::RasEngine(RasApi* api, RouteApi* route_api)
+    : api_(api == nullptr ? SystemRasApi() : api),
+      route_policy_(route_api) {}
 
 RasEngine::~RasEngine() {
   std::wstring ignored;
@@ -143,9 +145,16 @@ bool RasEngine::ConfigureEntry(const RasConnectConfig& config,
                                std::wstring* error, DWORD* error_code) {
   RASENTRYW entry{};
   entry.dwSize = sizeof(entry);
-  entry.dwfOptions = RASEO_RemoteDefaultGateway | RASEO_RequireEncryptedPw |
-                     RASEO_RequireDataEncryption;
-  entry.dwfOptions2 = RASEO2_Internet | RASEO2_IPv6RemoteDefaultGateway;
+  entry.dwfOptions = RASEO_RequireEncryptedPw | RASEO_RequireDataEncryption;
+  entry.dwfOptions2 = RASEO2_Internet;
+  if (config.tunnel_mode == L"full" || config.tunnel_mode == L"bypass") {
+    entry.dwfOptions |= RASEO_RemoteDefaultGateway;
+    entry.dwfOptions2 |= RASEO2_IPv6RemoteDefaultGateway;
+  } else if (config.tunnel_mode != L"split") {
+    *error_code = ERROR_INVALID_PARAMETER;
+    *error = L"The requested routing mode is invalid.";
+    return false;
+  }
   entry.dwfNetProtocols = RASNP_Ip | RASNP_Ipv6;
   entry.dwFramingProtocol = RASFP_Ppp;
   entry.dwType = RASET_Vpn;
@@ -235,7 +244,15 @@ bool RasEngine::Connect(const RasConnectConfig& config, std::wstring* error,
   if (!entry_name_.empty() && !DeleteEphemeralEntry(error, error_code)) {
     return false;
   }
-  if (!ConfigureEntry(config, error, error_code)) return false;
+  if (!route_policy_.Prepare(config.route_rules, error, error_code)) {
+    return false;
+  }
+  if (!ConfigureEntry(config, error, error_code)) {
+    std::wstring ignored;
+    DWORD ignored_code = ERROR_SUCCESS;
+    route_policy_.Cleanup(&ignored, &ignored_code);
+    return false;
+  }
 
   RASDIALPARAMSW parameters{};
   parameters.dwSize = sizeof(parameters);
@@ -257,7 +274,8 @@ bool RasEngine::Connect(const RasConnectConfig& config, std::wstring* error,
       } else {
         cleanup_error.clear();
       }
-    } else if (!DeleteEphemeralEntry(&cleanup_error, &cleanup_code)) {
+    } else if (!route_policy_.Cleanup(&cleanup_error, &cleanup_code) ||
+               !DeleteEphemeralEntry(&cleanup_error, &cleanup_code)) {
       cleanup_error = L" Cleanup also failed: " + cleanup_error;
     } else {
       cleanup_error.clear();
@@ -287,6 +305,21 @@ bool RasEngine::Connect(const RasConnectConfig& config, std::wstring* error,
     *error = primary_error + cleanup_error;
     return false;
   }
+  if (!route_policy_.Apply(connection_, error, error_code)) {
+    const DWORD primary_code = *error_code;
+    const std::wstring primary_error = *error;
+    std::wstring cleanup_error;
+    DWORD cleanup_code = ERROR_SUCCESS;
+    if (!DisconnectLocked(&cleanup_error, &cleanup_code)) {
+      cleanup_error = L" Cleanup also failed: " + cleanup_error;
+    } else {
+      cleanup_error.clear();
+    }
+    *error_code = primary_code;
+    *error = primary_error + cleanup_error;
+    return false;
+  }
+
   connected_ = true;
   *error_code = ERROR_SUCCESS;
   error->clear();
@@ -299,6 +332,9 @@ bool RasEngine::Disconnect(std::wstring* error, DWORD* error_code) {
 }
 
 bool RasEngine::DisconnectLocked(std::wstring* error, DWORD* error_code) {
+  if (!route_policy_.Cleanup(error, error_code)) {
+    return false;
+  }
   if (connection_ != nullptr) {
     DWORD result = api_->HangUp(connection_);
     bool disconnected = result == ERROR_NO_CONNECTION;
@@ -326,6 +362,7 @@ bool RasEngine::RecoverOwnedState(std::wstring* error, DWORD* error_code) {
     *error = L"Cannot recover stale RAS state while this engine is active.";
     return false;
   }
+  if (!route_policy_.Cleanup(error, error_code)) return false;
 
   std::vector<RasConnectionInfo> connections;
   DWORD result = api_->EnumerateConnections(&connections);

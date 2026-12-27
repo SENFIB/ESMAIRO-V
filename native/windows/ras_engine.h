@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 
+#include "route_policy.h"
+
 namespace esmairo {
 
 struct RasConnectConfig {
@@ -18,6 +20,8 @@ struct RasConnectConfig {
   std::wstring username;
   std::wstring password;
   std::wstring pre_shared_key;
+  std::wstring tunnel_mode = L"full";  // full | split | bypass
+  std::vector<NativeRouteRule> route_rules;
 };
 
 struct RasTransferStats {
@@ -57,7 +61,7 @@ class RasApi {
 class RasEngine {
  public:
   RasEngine();
-  explicit RasEngine(RasApi* api);
+  explicit RasEngine(RasApi* api, RouteApi* route_api = nullptr);
   ~RasEngine();
   RasEngine(const RasEngine&) = delete;
   RasEngine& operator=(const RasEngine&) = delete;
@@ -81,6 +85,7 @@ class RasEngine {
   static std::wstring ErrorMessage(DWORD code);
 
   RasApi* api_;
+  RoutePolicy route_policy_;
   HRASCONN connection_ = nullptr;
   std::atomic<bool> connected_{false};
   std::wstring entry_name_;
