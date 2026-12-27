@@ -132,6 +132,10 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Windows Release tests failed.' }
 
             $releaseDir = (Resolve-Path build/windows/x64/runner/Release).Path
+            & "$releaseDir/esmairo_v_cleanup.exe"
+            if ($LASTEXITCODE -ne 0) {
+              throw 'The recovery utility was not idempotent on a clean host.'
+            }
             $outputDir = New-Item -ItemType Directory -Force ../release/windows
             Compress-Archive -Path "$releaseDir/*" `
               -DestinationPath "$outputDir/ESMAIRO-V-windows-x64-unsigned.zip"

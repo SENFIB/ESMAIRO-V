@@ -109,6 +109,9 @@ DWORD DeleteOwned(HANDLE engine) {
   HANDLE enum_handle = nullptr;
   DWORD result =
       FwpmFilterCreateEnumHandle0(engine, &filter_template, &enum_handle);
+  // A clean machine has no ESMAIRO V provider. Treat that state as already
+  // clean so recovery and MSI uninstall remain idempotent.
+  if (result == FWP_E_PROVIDER_NOT_FOUND) return ERROR_SUCCESS;
   if (result != ERROR_SUCCESS) return result;
 
   std::vector<UINT64> ids;
