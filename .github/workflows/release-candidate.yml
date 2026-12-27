@@ -157,9 +157,14 @@ jobs:
               ../packaging/windows/Product.wxs $harvest
             if ($LASTEXITCODE -ne 0) { throw 'WiX compilation failed.' }
             $msi = "$outputDir/ESMAIRO-V-windows-x64-unsigned.msi"
-            & "$wixBin\light.exe" -nologo -sice:ICE61 -out $msi `
-              "$wixDir/Product.wixobj" "$wixDir/Harvest.wixobj"
-            if ($LASTEXITCODE -ne 0) { throw 'WiX linking failed.' }
+            $lightOutput = @(& "$wixBin\light.exe" -nologo -sice:ICE61 `
+              -out $msi "$wixDir/Product.wixobj" `
+              "$wixDir/Harvest.wixobj" 2>&1 | Tee-Object `
+              ../reports/windows-wix-light.txt)
+            if ($LASTEXITCODE -ne 0) {
+              $detail = ($lightOutput | Select-Object -Last 12) -join ' | '
+              throw "WiX linking failed: $detail"
+            }
             if (-not (Test-Path $msi)) { throw 'WiX did not produce an MSI.' }
 
             $installLog = (Resolve-Path ../reports).Path + '\\windows-msi-install.log'
