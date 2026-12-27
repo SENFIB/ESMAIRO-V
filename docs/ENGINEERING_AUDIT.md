@@ -8,7 +8,7 @@
 
 The baseline was a UI-heavy prototype and did **not** contain a functional VPN transport. Its README claimed a “complete, real, and buildable source tree,” but the repository could not build and both native packet paths discarded packets or reported success without a protocol transport. The project was therefore not safe to release or describe as a working VPN client.
 
-This branch removes the false success paths, establishes a versioned native contract, adds a genuine Windows RAS backend for L2TP/IPsec, IKEv2, and SSTP, native Windows IPv4/IPv6 domain/IP route policy, Android's platform IKEv2 backend for API 30+, and the official Android WireGuard GoBackend for API 26+. GitHub Actions builds all current native targets and executes deterministic Windows route/lifecycle and Android policy tests. No transport or route policy has `DEVICE VERIFIED` evidence. OpenVPN, SoftEther, Windows WireGuard, Windows application routing, dynamic DNS classification, and kill-switch work remain `NOT IMPLEMENTED` and are reported as unavailable rather than silently simulated.
+This branch removes false success paths and establishes a versioned native contract; Windows RAS transports for L2TP/IPsec, IKEv2, and SSTP; dual-stack domain/IP route policy; persistent WFP kill-switch and classic-DNS egress policy; Android platform IKEv2 API 30+; and official Android WireGuard GoBackend API 26+. GitHub Actions builds native targets, runs deterministic RAS/route/WFP/Android policy tests, emits unsigned APK/AAB/ZIP/MSI/SBOM artifacts, and validates clean hosted MSI install/uninstall. No transport, route, firewall, or DNS behavior is `DEVICE VERIFIED`. OpenVPN, SoftEther, Windows WireGuard, Windows application routing, Android domain routing, and dynamic DNS classification remain `NOT IMPLEMENTED` and fail closed rather than being simulated.
 
 ## Baseline inventory
 
@@ -39,7 +39,7 @@ The Windows plugin ignored all requested profile data, attempted to start a Wint
 
 The baseline installed a broad IPv4 block filter without a valid permit for the VPN server/adapter, ignored the user setting, omitted IPv6, used an invalid raw executable-path blob instead of `FwpmGetAppIdFromFileName`, and never removed filters. `AddIpRule` created an all-zero mask because parsing was omitted.
 
-**Remediation:** this code was removed. Kill switch defaults to disabled. Native backends reject a non-disabled kill-switch policy until an audited implementation exists.
+**Remediation:** the unsafe filter code was removed and replaced by an owned persistent WFP provider/sublayer with atomic dual-stack rules. Strict pre-connect permits loopback and resolved endpoint addresses before default block; connected policies permit the verified tunnel interface and explicit direct prefixes, preserve split semantics, enforce disabled address families, and optionally block classic TCP/UDP DNS port 53 off tunnel. Startup, disconnect, failure recovery, and MSI uninstall use idempotent owned-state cleanup. This is `IMPLEMENTED`, `BUILD VERIFIED`, and planner/lifecycle `TEST VERIFIED`; leak/crash/reboot behavior remains `BLOCKED` without a Windows device lab.
 
 ### C-04 — Credentials serialized in profile metadata
 
@@ -87,6 +87,7 @@ No `.github/workflows` directory existed.
 | IKEv2/IPsec transport | RAS EAP with full/split/bypass domain/IP routing | `VpnManager` API 30+, EAP/PSK, full tunnel only | Windows and Android: `IMPLEMENTED`, `BUILD VERIFIED` |
 | SSTP transport | RAS full/split/bypass domain/IP routing | no backend | Windows: `IMPLEMENTED`, `BUILD VERIFIED`; Android: `NOT IMPLEMENTED` |
 | RAS profile/lifecycle coordinator | strategy, credentials, verification, reconnect, timeout, cleanup, restart recovery | not applicable | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` |
+| Kill switch / DNS egress | persistent dual-stack WFP; classic DNS port-53 off-tunnel guard | system Always-on lockdown gate; WireGuard in-tunnel DNS constraints | `IMPLEMENTED`, `BUILD VERIFIED`, host policy `TEST VERIFIED`; device evidence `BLOCKED` |
 | OpenVPN transport | profile/discovery model only | profile/discovery model only | `NOT IMPLEMENTED` |
 | WireGuard transport | profile model only | official tunnel GoBackend, handshake-gated state, counters, app + bounded dual-stack IP routing, bounded underlay-loss/backend restart | Windows: `NOT IMPLEMENTED`; Android: `IMPLEMENTED`, `BUILD VERIFIED`; routing/retry predicates `TEST VERIFIED`; device evidence blocked |
 | SoftEther transport | VPN Gate format metadata only | no backend | `NOT IMPLEMENTED` |
@@ -103,7 +104,7 @@ The pure Dart priority resolver is deterministic and its Python mirror executes 
 - Windows domain routing resolves A/AAAA addresses once during connection preparation. It has no dynamic DNS proxy or per-flow hostname classifier; shared-CDN/private-resolver and post-connect DNS changes are not attributed.
 - Opposite VPN/direct rules with overlapping prefixes fail closed because route-table longest-prefix behavior cannot reproduce arbitrary per-flow priority.
 - Windows application rules still fail closed because no signed WFP redirect/callout layer exists.
-- There is no genuine kill switch in the branch; non-disabled policy is rejected.
+- Windows WFP protection is implemented for strict/full/split/bypass and unexpected-disconnect policy, but has no `DEVICE VERIFIED` leak/crash/reboot evidence. Android protection is accepted only when system Always-on lockdown is detected and full-tunnel constraints hold.
 
 ## Test environment and evidence
 
@@ -115,25 +116,28 @@ Executed locally during the audit:
 - `python3 scripts/splittunnel_engine.py` — `TEST VERIFIED` for the reference policy cases only.
 - `python3 scripts/verify_repository.py` — `TEST VERIFIED` for repository source contracts only.
 
-Current evidence was executed by GitHub Actions run `52110427419` for commit `9a4a66a`:
+Current source/build/test evidence is GitHub Actions run `52159737712` for commit `860127c`:
 
 - Flutter 3.24.5 analysis and unit tests — `TEST VERIFIED`.
-- Windows 2022 Flutter/C++ RAS and route-policy executable build — `BUILD VERIFIED`.
-- Injected native RAS lifecycle and domain/IP route-policy assertions under CTest, including credential-safe monitored-loss re-dial and route reinstallation with no real phonebook or route-table changes — `TEST VERIFIED`.
-- Android debug and minified unsigned release APK builds, including IKEv2 reconnect/cleanup and WireGuard dual-stack IP route algebra, underlay-loss recovery, bounded backend restart, current-attempt handshake, and cleanup hardening — `BUILD VERIFIED`; pure JVM policy tests (including IP intersection/subtraction/range rejection, retry/backoff, and handshake predicates) are `TEST VERIFIED`.
-- Windows Release build, CTest, unsigned ZIP packaging, and SHA-256 manifest — `BUILD VERIFIED`, `TEST VERIFIED`; signing and installation are not verified.
-- Deterministic CycloneDX 1.5 inventory from locked pub packages and the Android release runtime classpath — `IMPLEMENTED`, `BUILD VERIFIED`; vulnerability analysis, signature, and provenance attestation remain release work.
+- Android debug APK/Kotlin and JVM transport/routing/lockdown/retry policy tests — `BUILD VERIFIED`, `TEST VERIFIED`.
+- Windows 2022 Flutter/C++ RAS, route, WFP, and recovery build plus all CTest suites — `BUILD VERIFIED`, `TEST VERIFIED`.
 - Repository contracts and Python routing reference — `TEST VERIFIED`.
+
+Release evidence is Actions run `52160388747` for the same commit:
+
+- unsigned release APK and AAB — `BUILD VERIFIED`;
+- unsigned Windows ZIP and WiX MSI — `BUILD VERIFIED`;
+- clean-host recovery utility execution, silent MSI install, deployed-cleanup verification, silent uninstall, and removal verification — `TEST VERIFIED`;
+- deterministic CycloneDX 1.5 inventory from locked pub packages and Android runtime dependencies — `IMPLEMENTED`, `BUILD VERIFIED`.
 
 Native connectivity remains `BLOCKED` because no controlled Windows/Android device lab and VPN endpoints are available. Hosted compilation and fake-API lifecycle tests are not authentication, route, DNS, leak, or traffic evidence.
 
 ## Remaining release blockers
 
-1. Validate Windows RAS against controlled IKEv2 EAP, L2TP/PSK, and SSTP endpoints, including traffic, routes, DNS, forced loss, restart, and clean disconnect.
-2. Validate Android IKEv2 against controlled servers, including disconnect and DNS restoration.
-3. Integrate maintained OpenVPN and Windows WireGuard transports; device-test the official Android WireGuard transport before release.
-4. Build signed WFP application routing, dynamic DNS attribution if required, and remaining Android protocol policy-routing implementations; Windows route-table rules are not application routing, and Android WireGuard app/static-IP rules do not provide domain or cross-protocol enforcement.
-5. Implement and test kill-switch firewall/lockdown behavior, including crash recovery and IPv6.
-6. Add DNS proxy/leak tests and document DoH/DoT/QUIC limitations.
-7. Complete Persian accessibility/manual copy review and device UI tests.
-8. Add release signing, Windows installer/uninstaller, and SBOM signature/provenance review; the lockfile, generated dependency SBOM, and direct third-party notices now exist.
+1. Run authorized Windows RAS and Android IKEv2/WireGuard endpoint/device matrices, including authentication, traffic, routes, DNS, forced loss, process death, reboot, and restoration.
+2. Integrate maintained OpenVPN and Windows WireGuard transports; integrate SoftEther only with accepted ownership/licensing/security design.
+3. Build a signed Windows per-app redirect/callout + forwarding path and Android domain-classification path if those requirements remain; route entries are not app routing.
+4. Device-test the implemented Windows WFP and Android system-lockdown protection, including IPv4/IPv6, crash, reboot, sleep, network changes, and active uninstall.
+5. Add leak testing and any required encrypted-DNS controls; current Windows policy is explicitly limited to classic TCP/UDP port 53.
+6. Complete Persian/English accessibility/manual device review.
+7. Add production Android/AuthentiCode identities, signature verification, provenance/vulnerability review, and clean upgrade/downgrade/rollback matrices. The unsigned MSI lifecycle and SBOM pipeline are already hosted-test verified.

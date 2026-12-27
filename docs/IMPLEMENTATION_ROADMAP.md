@@ -1,62 +1,61 @@
-# ESMAIRO V Implementation Roadmap
+# ESMAIRO V Implementation and Evidence Roadmap
 
-A phase advances only when its acceptance evidence exists. Source presence alone establishes at most `IMPLEMENTED`.
+A phase advances only when its named evidence exists. Source presence establishes at most `IMPLEMENTED`.
 
-| Phase | Scope | Current evidence | Exit evidence required |
+| Phase | Scope | Current evidence | Remaining exit evidence |
 |---:|---|---|---|
-| 1 | Repository audit | `IMPLEMENTED`, `TEST VERIFIED` | engineering audit, roadmap, compatibility matrix, and repository-contract checks |
-| 2 | Repair Windows native build | `IMPLEMENTED`, `BUILD VERIFIED` | satisfied by Windows 2022 Actions build `52086392783` |
-| 3 | Establish real Windows VPN | transport and domain/IP route policy: `IMPLEMENTED`, `BUILD VERIFIED`; lifecycle/route host logic: `TEST VERIFIED`; device validation: `BLOCKED` | controlled IKEv2, SSTP, and L2TP connects; server-observed client; route/DNS evidence; clean disconnect |
-| 4 | Windows application routing | `NOT IMPLEMENTED` | signed WFP callout/redirect design and packet-capture tests by executable identity |
-| 5 | Windows domain/IP routing | connect-time domain snapshot and IPv4/IPv6 IP/CIDR/range routes: `IMPLEMENTED`, `BUILD VERIFIED`, host logic `TEST VERIFIED`; dynamic DNS/device proof `BLOCKED` | Windows device route/traffic/reconnect/cleanup tests; dynamic DNS classifier only if product requirements exceed snapshot semantics |
-| 6 | Android VPN transport | IKEv2 API 30+ and WireGuard API 26+: `IMPLEMENTED`, `BUILD VERIFIED`; capability policy `TEST VERIFIED` | API 26/30/current physical-device tests and authorized peers |
-| 7 | Android application routing | WireGuard package allow/exclude: `IMPLEMENTED`; other protocols `NOT IMPLEMENTED` | physical-device package traffic tests and lifecycle evidence |
-| 8 | Android domain/IP routing | WireGuard static IPv4/IPv6 host/CIDR/range routing: `IMPLEMENTED`, `BUILD VERIFIED`, policy `TEST VERIFIED`; domain routing and IKEv2 policy routes: `NOT IMPLEMENTED` | device traffic/route proof; packet-forwarder/domain policy and encrypted-DNS limitations |
-| 9 | VPN Gate shared profiles | `IMPLEMENTED`, `TEST VERIFIED`; compatible transport connection `BLOCKED` | real compatible server connects without automating volunteer endpoints in public CI |
-| 10 | DNS protection and kill switch | `NOT IMPLEMENTED` | leak suite, crash/forced-loss/reboot tests, cleanup proof |
-| 11 | Complete Flutter UI/localization scope | Persian RTL default and primary feature copy `IMPLEMENTED`; accessibility/device review `BLOCKED` | complete error-copy review, accessibility/golden/device tests |
-| 12 | Integration and release | unsigned minified APK, Windows Release ZIP, and dependency-derived CycloneDX SBOM: `IMPLEMENTED`, `BUILD VERIFIED`; direct license inventory `IMPLEMENTED`; production release `BLOCKED` | signed APK/AAB, signed Windows installer, validated signing/provenance, full device matrix |
+| 1 | Audit/contracts | `IMPLEMENTED`, `TEST VERIFIED` | maintain contracts as capabilities change |
+| 2 | Windows build | `IMPLEMENTED`, `BUILD VERIFIED` | satisfied on Windows 2022 CI |
+| 3 | Windows RAS transport | IKEv2/L2TP/SSTP `IMPLEMENTED`, `BUILD VERIFIED`; lifecycle `TEST VERIFIED` | controlled Windows 10/11 endpoint/device matrix |
+| 4 | Windows application routing | `NOT IMPLEMENTED` | signed redirect/callout + forwarding design and per-executable packet proof |
+| 5 | Windows domain/IP routes | `IMPLEMENTED`, `BUILD VERIFIED`, host `TEST VERIFIED` | live traffic/reconnect/cleanup proof; dynamic classifier only if snapshot semantics are insufficient |
+| 6 | Android transport | WireGuard API 26+ and IKEv2 API 30+ `IMPLEMENTED`, `BUILD VERIFIED`; policy `TEST VERIFIED` | physical-device/authorized-peer matrix |
+| 7 | Android app routing | WireGuard `IMPLEMENTED`, `BUILD VERIFIED`; IKEv2 `NOT IMPLEMENTED` | package traffic proof |
+| 8 | Android domain/IP routing | WireGuard static IP `IMPLEMENTED`, `BUILD VERIFIED`, policy `TEST VERIFIED`; domain/IKEv2 policy routes `NOT IMPLEMENTED` | device proof or a separately reviewed packet-forwarder/classifier architecture |
+| 9 | VPN Gate profiles | discovery/profile management `IMPLEMENTED`, `TEST VERIFIED`; connection `BLOCKED` by transport/device availability | authorized manual endpoint evidence |
+| 10 | Protection | Windows WFP + Android system-lockdown gate `IMPLEMENTED`, `BUILD VERIFIED`, host-policy `TEST VERIFIED` | crash/reboot/network-change/leak device suites |
+| 11 | Flutter/localization | Persian RTL default + English selector `IMPLEMENTED`, `BUILD VERIFIED`, shared tests `TEST VERIFIED` | accessibility/golden/manual device review |
+| 12 | Packaging | unsigned APK/AAB/ZIP/MSI/SBOM `BUILD VERIFIED`; hosted MSI lifecycle `TEST VERIFIED` | signatures, provenance/vulnerability review, upgrade matrix, device release gate |
 
-## Immediate work queue
+## Completed build and package gates
 
-### Build gate
+- GitHub Actions run `52159737712` passed repository contracts, Flutter analysis/tests, Android build/JVM tests, and Windows build/RAS-route-WFP CTest for commit `860127c`.
+- GitHub Actions run `52160388747` produced unsigned APK, AAB, Windows ZIP, WiX MSI, checksums, validation logs, and a CycloneDX SBOM.
+- The same release run executed the recovery utility on a clean host, silently installed the MSI, verified cleanup-utility deployment, silently uninstalled, and verified removal.
+- Release dispatch avoids duplicate debug jobs; release jobs perform their own analysis/tests and packaging.
+- A self-hosted connectivity workflow plus Windows/Android evidence harnesses are `IMPLEMENTED` but remain `BLOCKED` without authorized lab inputs.
 
-1. `BUILD VERIFIED` — Windows Flutter runner, C++ RAS plugin, route-policy engine, Android backends, Flutter application, minified unsigned APK, Windows unsigned Release ZIP, and release CycloneDX SBOM in Actions run `52110427419`.
-2. `TEST VERIFIED` — injected Windows RAS profile/lifecycle and route-policy assertions, including credential-safe monitored-loss re-dial, route reinstallation, rollback, durable ownership recovery, cleanup retry, IPv4/IPv6/range parsing, and connect-time DNS snapshots, in the same run.
-3. `BUILD VERIFIED` — Android debug APK, platform IKEv2, and WireGuard source in the same run.
-4. `TEST VERIFIED` — Android JVM policy, Flutter analysis/unit tests, and repository-contract checks in the same run.
-5. `app/pubspec.lock` is committed and CI resolves it with `--enforce-lockfile`.
-6. Continue recording logs as CI artifacts; never convert a failed native job into an allowed failure.
+## Remaining technically independent work
 
-### Transport gate
+### Transport
 
-1. Test Windows RAS with controlled IKEv2 EAP, SSTP, and L2TP/PSK servers.
-2. Test Android `Ikev2VpnProfile` provisioning, consent denial, timeout, network loss, and disconnect on API 30 and current Android.
-3. Select maintained, license-compatible OpenVPN backends and a Windows WireGuard backend. Android now pins the official WireGuard tunnel library; retain checksum/license/SBOM review.
-4. Add protocol-specific integration suites; do not route these protocols through RAS or IKEv2 as substitutes.
+1. Integrate separately maintained, license-compatible OpenVPN backends; profile import alone is not support.
+2. Integrate Windows WireGuard with pinned provenance, service/adapter ownership, recovery, and tests.
+3. Integrate SoftEther only if a maintained redistributable client architecture and licensing/security review are accepted.
+4. Add Android certificate/KeyChain IKEv2 and API 26–29 IKEv2 only with legitimate platform/backend support.
 
-### Routing and protection gate
+These items require substantial new third-party transport ownership and are not substituted through RAS, WireGuard, or profile metadata.
 
-1. Write the Windows WFP architecture threat model. Ordinary route-table entries cannot implement per-app routing.
-2. Device-test the official Android WireGuard `VpnService` package lists; do not enable package lists for platform IKEv2 or absent transports.
-3. Device-validate the implemented Windows IP policy, including IPv4/IPv6 parity, route conflicts, reconnect, remote loss, and cleanup.
-4. Decide whether connect-time domain snapshots satisfy the product contract; otherwise implement a DNS proxy/classifier and explicitly test shared-CDN, DoH/DoT, QUIC, cache expiry, and private resolvers.
-5. Implement kill switch as a separately tested platform capability. Ensure transactional cleanup and startup recovery.
+### Routing and protection
 
-### Product/release gate
+1. Windows per-app routing requires a signed WFP redirect/callout and forwarding path; ordinary route entries or ALE permit/block rules cannot redirect an executable.
+2. Android domain routing requires an actual packet/DNS classification design and explicit handling of DoH/DoT, QUIC, shared CDNs, cache expiry, and private resolvers.
+3. Device-test Windows WFP strict/unexpected-disconnect behavior across crash, reboot, sleep, network transitions, IPv4/IPv6, and active uninstall.
+4. Device-test Android Always-on lockdown and WireGuard/IKEv2 behavior across OEMs; the app cannot programmatically enable the system setting.
+5. Extend DNS protection only with honest scope: current Windows policy covers classic TCP/UDP 53, not arbitrary encrypted DNS.
 
-1. Complete Persian error-copy/accessibility review and add localization/golden/device tests; primary feature flows are localized.
-2. Add profile-scoped DNS/routing/kill-switch settings and migration.
-3. Add VPN Gate profile rename/edit UI and fresh latency probes that are clearly distinguished from published ping.
-4. Add Windows application discovery/icons after WFP support exists.
-5. Add Android app icons and package visibility Play-policy documentation.
-6. Build signed release pipelines, installer/uninstaller, upgrade tests, SBOM signature/provenance validation, and third-party notices.
+### Release
 
-## Acceptance test policy
+1. Run authorized Windows and Android connectivity matrices and archive snapshots from `.github/workflows/connectivity-validation.yml`.
+2. Add organization-owned Android and Authenticode signing identities, timestamping, signature verification, and protected release environments.
+3. Validate MSI upgrade/downgrade/rollback, active-tunnel uninstall, reboot, and clean Windows 10/11 behavior.
+4. Review/sign the SBOM, add provenance attestations, vulnerability triage, publisher/SmartScreen planning, and a security contact.
+5. Complete Persian/English accessibility and manual device UI review.
 
-- Capability evidence uses only `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED`, `DEVICE VERIFIED`, `NOT IMPLEMENTED`, and `BLOCKED`.
-- `BUILD VERIFIED`, `TEST VERIFIED`, or `DEVICE VERIFIED` requires a command log or device artifact from the named platform.
-- `IMPLEMENTED` without execution is not `BUILD VERIFIED`, `TEST VERIFIED`, or `DEVICE VERIFIED`.
-- An API returning success is not connection proof; `DEVICE VERIFIED` requires an OS-confirmed tunnel plus traffic observation.
-- Connectivity secrets belong only in the protected device-lab secret store.
-- Public CI must not connect to arbitrary VPN Gate volunteers as an automated test.
+## Acceptance policy
+
+- Only `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED`, `DEVICE VERIFIED`, `NOT IMPLEMENTED`, and `BLOCKED` are evidence states.
+- Compile, host tests, package install, and device traffic are different evidence classes.
+- `DEVICE VERIFIED` requires an OS-confirmed tunnel plus authorized traffic/DNS/route observations; it cannot be inferred from mocks or CI compilation.
+- Connectivity secrets belong only in the protected lab secret store.
+- Public CI must never automate arbitrary VPN Gate volunteers.

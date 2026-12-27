@@ -2,78 +2,80 @@
 
 ## Release posture
 
-ESMAIRO V is **not production-ready**. Native transports have build evidence, but no transport has `DEVICE VERIFIED` connectivity, route, DNS, leak, or restoration evidence. DNS leak protection and kill switch are `NOT IMPLEMENTED` and requested policies are rejected.
+ESMAIRO V is **not production-ready**. Native transports, policy planners, recovery logic, unsigned packages, and hosted MSI install/uninstall have build/test evidence, but no transport, route, firewall, DNS, leak, crash, reboot, or restoration behavior is `DEVICE VERIFIED`. Production signatures and authorized device-lab evidence are unavailable.
 
 ## Assets and trust boundaries
 
-Protected assets include passwords, PSKs, WireGuard private keys, profile identity, tunnel state, routing policy, and diagnostic output. The primary boundaries are:
-
-- persisted metadata versus platform secure storage;
-- Flutter/Dart versus native Kotlin/C++;
-- application versus operating-system VPN APIs;
-- untrusted imported JSON/VPN Gate data versus validated profiles;
-- command acceptance versus OS-confirmed connected state.
+Protected assets include passwords, PSKs, WireGuard private keys, profile identity, tunnel state, routing/firewall policy, and diagnostics. Primary boundaries are persisted metadata versus platform secure storage, Flutter versus native code, application versus operating-system VPN APIs, untrusted imports versus validated models, and command acceptance versus OS-confirmed tunnel state.
 
 ## Implemented controls
 
 ### Secret handling
 
-- Profile JSON and export schemas contain no password, PSK, or WireGuard private key.
-- Production secrets use `flutter_secure_storage` through `SecretStore`.
-- Legacy plaintext keys are migrated into secure storage and metadata is rewritten.
-- Only secrets compatible with the selected protocol/authentication method are retained or sent to native code.
-- Protocol/authentication changes delete incompatible secret entries.
-- Windows password/PSK working buffers are zeroed after use. Monitored-loss recovery re-dials the existing ephemeral RAS entry through Windows-managed credentials and retains only non-secret route rules in process memory.
-- Android WireGuard retains the parsed native `Config` only while a tunnel may reconnect; successful stop releases the reference, and configuration/private keys are never logged or persisted by the engine.
-- Diagnostic messages redact common credential assignments, authorization headers, and private-key blocks before persistence; legacy persisted logs are sanitized during load.
+- Profile/export JSON excludes passwords, PSKs, WireGuard private keys, and private certificates.
+- Secrets use `flutter_secure_storage`; legacy plaintext fields are migrated and metadata rewritten.
+- Profile mutation snapshots metadata/secrets and rolls both back when secure-storage or preferences persistence fails.
+- Protocol/auth changes delete incompatible secret records.
+- Windows secret buffers are zeroed after use. Reconnect uses the ephemeral RAS entry's Windows-managed credentials rather than retaining plaintext.
+- Android WireGuard retains parsed native configuration only while recovery may need it; it is released after successful stop.
+- Logs redact credential assignments, authorization values, and private-key blocks before persistence; legacy logs are sanitized during load.
 
 ### Capability and lifecycle integrity
 
-- Unsupported protocol, routing, DNS, and kill-switch requests fail closed.
-- Effective direct split-routing exceptions cannot be silently ignored in full-tunnel mode.
-- Only an OS-confirmed RAS state, Android platform `TRANSPORT_VPN` network, or current-attempt WireGuard peer handshake can produce `connected`.
-- PPTP is disabled because its security is obsolete.
-- Android does not request `QUERY_ALL_PACKAGES` and disables application-data backup so secure-storage material is not copied through the app backup channel.
-- Windows recovery only enumerates/deletes ESMAIRO V-owned `ESMAIRO-V-` RAS resources.
+- Unsupported transports and policy combinations fail closed; no transport substitution is allowed.
+- Only RAS connected state, an Android `TRANSPORT_VPN` network, or a current-attempt WireGuard handshake can emit `connected`.
+- PPTP remains disabled.
+- Android avoids `QUERY_ALL_PACKAGES` and disables app-data backup.
+- Windows cleanup enumerates only ESMAIRO V-owned WFP provider/sublayer/filters, exact journaled routes, and `ESMAIRO-V-` RAS entries.
+- Persistent Windows WFP state is atomically replaced and survives process failure; explicit disconnect and the elevated cleanup utility remove owned state.
+- WFP cleanup treats an absent provider/never-match enumeration as an idempotent clean state; release CI executes the utility on a clean Windows host.
+
+### Routing and protection boundaries
+
+- Windows RAS route policy supports bounded dual-stack host/CIDR/range and connect-time domain snapshots with exact ownership journals and rollback.
+- Windows strict and unexpected-disconnect protection uses IPv4/IPv6 WFP filters with endpoint, loopback, tunnel-interface, direct-prefix, and selected-prefix conditions.
+- Windows DNS protection covers classic TCP/UDP port 53 off-tunnel egress only. It is not represented as DoH/DoT/private-resolver protection.
+- Android protection requires system Always-on VPN lockdown already enabled by the user. The app detects but cannot silently enable this system policy.
+- Android protected mode is restricted to full tunnel without direct exceptions; WireGuard requires default routes for enabled families and an in-tunnel DNS address when DNS protection is requested.
+- Windows per-application routing and Android domain routing remain unavailable rather than being approximated with unrelated route entries.
 
 ### Input and persistence controls
 
 - Hosts, ports, protocols, authentication types, CIDRs, ranges, names, and OpenVPN private-material references are validated.
-- Repository mutation is serialized and uses an OS lock plus persisted-state reload for safe naming.
-- Import isolates malformed items and rejects unsupported future schemas and duplicate identities/names.
-- VPN Gate parsing has response limits and validates fields before profile creation.
+- Profile mutation is serialized and uses an OS lock plus persisted-state reload for safe naming.
+- Imports isolate malformed items and reject future schemas, duplicate identities, and duplicate names.
+- VPN Gate parsing is size-bounded and validates fields before profile creation.
 
 ## Known security gaps
 
-| Gap | State | Current safe behavior |
+| Gap | State | Safe behavior |
 |---|---|---|
-| Kill switch/firewall lockdown | `NOT IMPLEMENTED` | non-disabled request rejected |
-| DNS leak protection/custom DNS | `NOT IMPLEMENTED` | request rejected by current native backends |
-| Per-app/domain/IP enforcement | Windows RAS domain/IP route policy plus Android WireGuard app and static dual-stack IP rules: `IMPLEMENTED`, `BUILD VERIFIED`; Windows app rules and Android domain rules: `NOT IMPLEMENTED` | unsupported/mixed combinations rejected; Windows domain semantics are a connect-time address snapshot; Android IP policy is bounded `AllowedIPs` algebra |
-| Android API 26–29 IKEv2 transport | `NOT IMPLEMENTED` | WireGuard is available; IKEv2 is rejected below API 30 |
-| OpenVPN/SoftEther and Windows WireGuard | `NOT IMPLEMENTED` | connect rejected; no protocol substitution |
-| Android WireGuard device validation | `BLOCKED` | connected waits for a native handshake; no device claim |
+| Windows WFP kill switch | `IMPLEMENTED`, `BUILD VERIFIED`, planner/lifecycle `TEST VERIFIED`; device proof `BLOCKED` | fail closed when interface/endpoint discovery fails; no `DEVICE VERIFIED` claim |
+| Android lockdown gate | `IMPLEMENTED`, `BUILD VERIFIED`, policy `TEST VERIFIED`; device proof `BLOCKED` | protection rejected unless system lockdown is detected and tunnel is full |
+| DNS protection | Windows classic DNS and Android locked WireGuard DNS are `IMPLEMENTED`; leak suite `BLOCKED` | no DoH/DoT/private-resolver claim; unsupported combinations rejected |
+| Custom DNS | Android WireGuard `IMPLEMENTED`; Windows and Android IKEv2 `NOT IMPLEMENTED` | unsupported assignment rejected or gateway DNS used explicitly |
+| Per-app/domain/IP enforcement | Windows domain/IP + Android WireGuard app/static-IP `IMPLEMENTED`; Windows app and Android domain `NOT IMPLEMENTED` | unsupported/mixed combinations rejected |
+| OpenVPN/SoftEther/Windows WireGuard | `NOT IMPLEMENTED` | connect rejected; profiles are not transport claims |
 | Android certificate/KeyChain IKEv2 | `NOT IMPLEMENTED` | certificate auth rejected |
-| Real-device route/DNS cleanup proof | `BLOCKED` | no device claim |
-| Binary signing and installer trust | `BLOCKED` | only unsigned development/release-candidate artifacts |
+| Device connectivity/restoration | `BLOCKED` | no device claim |
+| Binary signing/trust | `BLOCKED` | artifacts are explicitly unsigned candidates |
 
 ## Threats requiring device validation
 
-- DNS or IPv6 escape during connect/reconnect/disconnect.
-- Firewall gaps during process crash, service death, reboot, sleep, and network changes.
-- Captive portal and hostile local-network behavior.
-- Server identity/certificate mismatch and downgrade resistance.
-- RAS phonebook/credential lifetime and restoration on supported Windows versions.
-- Android OEM behavior around `VpnManager` provisioning and background lifecycle.
+- IPv4/IPv6 or DNS escape during connect, reconnect, disconnect, and route transitions;
+- firewall gaps during process crash, service death, reboot, sleep, and network changes;
+- captive portals and hostile local networks;
+- server certificate/identity mismatch and downgrade resistance;
+- RAS phonebook/credential lifetime across Windows versions;
+- Android OEM behavior for `VpnManager`, GoBackend, Always-on lockdown, and background lifecycle;
+- clean upgrade/downgrade and uninstall while an owned tunnel/firewall policy is active.
 
-## Logging and incident data
+## Packaging and supply chain
 
-Logs are bounded, structured, and intended for local diagnostics. They must never include credentials or private keys. Host names, server addresses, profile names, timestamps, and native error codes can still be sensitive metadata; users should review exported logs before sharing them.
+The release workflow emits unsigned APK, AAB, Windows ZIP, WiX MSI, SHA-256 manifests, logs, and a CycloneDX 1.5 dependency SBOM. CI silently installs and uninstalls the MSI on a disposable hosted Windows machine and verifies cleanup-utility deployment/removal. This is `TEST VERIFIED` packaging evidence, not publisher trust, production signing, SmartScreen reputation, vulnerability attestation, or a clean-device matrix.
 
-## Dependency and license review
+See `docs/THIRD_PARTY_NOTICES.md`. Android pins the official Apache-2.0 WireGuard tunnel library. No OpenVPN, SoftEther, Windows WireGuard, Wintun, DNS-proxy, or WFP third-party packet engine is bundled.
 
-See `docs/THIRD_PARTY_NOTICES.md`. Android bundles the official Apache-2.0 WireGuard tunnel library at an exact version. No OpenVPN, SoftEther, Windows WireGuard, Wintun, or WFP third-party packet engine is currently bundled. Any future native dependency requires pinned provenance, checksum/signature verification, vulnerability review, license compatibility review, notices, SBOM inclusion, and platform-specific update ownership before merge.
+## Logging and reporting
 
-## Reporting vulnerabilities
-
-Do not place credentials, private profiles, or exploitable device details in a public issue. Until a private security contact is published by the repository owner, provide a minimal non-sensitive report and request a private channel. A production release must define and publish a supported security-reporting address and response policy.
+Logs are bounded and structured but can contain sensitive metadata such as hosts, profile names, timestamps, and native error codes. Users should review exports before sharing. Do not publish credentials or exploitable device details. A production release must publish a private security-reporting address and response policy.

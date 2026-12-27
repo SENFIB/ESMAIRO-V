@@ -1,47 +1,66 @@
 # Platform Compatibility
 
-This matrix separates source, build, test, and device evidence. `BUILD VERIFIED` is not a connectivity-test result.
+This matrix separates source, build, host-test, and device evidence. `BUILD VERIFIED` is not connectivity evidence.
 
 ## Operating systems
 
 | Capability | Windows 10/11 x64 | Android 8–10 (API 26–29) | Android 11+ (API 30+) |
 |---|---|---|---|
-| Flutter UI/profile storage | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` |
-| Native VPN transport | RAS for selected protocols: `IMPLEMENTED`, `BUILD VERIFIED` | WireGuard GoBackend: `IMPLEMENTED`, `BUILD VERIFIED` | WireGuard and platform IKEv2: `IMPLEMENTED`, `BUILD VERIFIED` |
-| Full/split/bypass tunnel modes | L2TP/IKEv2/SSTP: full plus domain/IP route-table split/bypass `IMPLEMENTED`, `BUILD VERIFIED` | WireGuard: full plus per-app or static-IP split/bypass `IMPLEMENTED`, `BUILD VERIFIED` | WireGuard: full plus per-app or static-IP split/bypass; IKEv2: full only |
-| Profile/lifecycle coordination | RAS strategy, credentials, reconnect, cleanup, restart recovery: `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` | WireGuard underlay-loss/backend restart: `IMPLEMENTED`, `BUILD VERIFIED`; retry policy `TEST VERIFIED` | WireGuard underlay-loss/backend restart and platform IKEv2 reconnect: `IMPLEMENTED`, `BUILD VERIFIED`; pure retry/capability policy `TEST VERIFIED` |
-| Per-app routing | `NOT IMPLEMENTED`; WFP redirect/callout required | WireGuard app allow/exclude: `IMPLEMENTED`; IKEv2 unavailable | WireGuard app allow/exclude: `IMPLEMENTED`; IKEv2 unavailable |
-| Domain routing | connect-time A/AAAA route snapshot: `IMPLEMENTED`, `BUILD VERIFIED`, host logic `TEST VERIFIED`; device evidence `BLOCKED` | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` |
-| IP/CIDR/range policy routing | native IPv4/IPv6 IP Helper routes: `IMPLEMENTED`, `BUILD VERIFIED`, host logic `TEST VERIFIED`; device evidence `BLOCKED` | WireGuard `AllowedIPs` intersection/subtraction: `IMPLEMENTED`, `BUILD VERIFIED`, policy `TEST VERIFIED`; device evidence `BLOCKED` | WireGuard: same; platform IKEv2: `NOT IMPLEMENTED` |
-| Custom DNS | `NOT IMPLEMENTED`; rejected by current backend | WireGuard: `IMPLEMENTED`; leak protection not audited | WireGuard: `IMPLEMENTED`; IKEv2: gateway DNS only |
-| Kill switch | `NOT IMPLEMENTED`; rejected | `NOT IMPLEMENTED` | `NOT IMPLEMENTED`; app cannot programmatically enforce Always-on lockdown |
-| Secure secrets | `IMPLEMENTED`, `BUILD VERIFIED`; device behavior `BLOCKED` | `IMPLEMENTED`, `BUILD VERIFIED`; device behavior `BLOCKED` | `IMPLEMENTED`, `BUILD VERIFIED`; device behavior `BLOCKED` |
+| Flutter UI/profile storage | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` | same | same |
+| Native VPN transport | RAS: `IMPLEMENTED`, `BUILD VERIFIED` | WireGuard: `IMPLEMENTED`, `BUILD VERIFIED` | WireGuard + platform IKEv2: `IMPLEMENTED`, `BUILD VERIFIED` |
+| Full/split/bypass modes | RAS L2TP/IKEv2/SSTP full + domain/IP split/bypass | WireGuard full + per-app or static-IP split/bypass | WireGuard same; IKEv2 full only |
+| Lifecycle/recovery | RAS reconnect, cleanup, route/WFP recovery: `IMPLEMENTED`, `BUILD VERIFIED`, host `TEST VERIFIED` | WireGuard bounded recovery: `IMPLEMENTED`, `BUILD VERIFIED`, policy `TEST VERIFIED` | WireGuard + IKEv2 recovery: `IMPLEMENTED`, `BUILD VERIFIED`, policy `TEST VERIFIED` |
+| Per-app routing | `NOT IMPLEMENTED`; route tables/WFP permit-block filters cannot redirect applications | WireGuard package allow/exclude `IMPLEMENTED`, `BUILD VERIFIED` | WireGuard only; IKEv2 `NOT IMPLEMENTED` |
+| Domain routing | connect-time A/AAAA route snapshot `IMPLEMENTED`, `BUILD VERIFIED`, host `TEST VERIFIED` | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` |
+| IP/CIDR/range routing | native dual-stack routes `IMPLEMENTED`, `BUILD VERIFIED`, host `TEST VERIFIED` | WireGuard `AllowedIPs` algebra `IMPLEMENTED`, `BUILD VERIFIED`, policy `TEST VERIFIED` | WireGuard same; IKEv2 `NOT IMPLEMENTED` |
+| Custom DNS assignment | `NOT IMPLEMENTED` | WireGuard `IMPLEMENTED` | WireGuard `IMPLEMENTED`; IKEv2 gateway DNS only |
+| DNS protection | classic TCP/UDP 53 off-tunnel WFP policy `IMPLEMENTED`, `BUILD VERIFIED`, planner `TEST VERIFIED` | WireGuard in-tunnel DNS requires Android system lockdown: `IMPLEMENTED`, `BUILD VERIFIED`, policy `TEST VERIFIED` | same; IKEv2 uses gateway DNS and system lockdown gate |
+| Kill switch | persistent WFP strict/unexpected-disconnect policy `IMPLEMENTED`, `BUILD VERIFIED`, planner/lifecycle `TEST VERIFIED` | Android Always-on + “Block connections without VPN” is required and detected; full tunnel only | same |
+| Secure secrets | `IMPLEMENTED`, `BUILD VERIFIED` | `IMPLEMENTED`, `BUILD VERIFIED` | `IMPLEMENTED`, `BUILD VERIFIED` |
+| Device evidence | `BLOCKED` | `BLOCKED` | `BLOCKED` |
+
+Windows DNS protection is intentionally described as **classic DNS egress protection**, not a DoH/DoT guarantee. Android protection is system-owned lockdown, not a claim that the app can programmatically enable lockdown.
 
 ## Protocol registry
 
-| Protocol | Windows backend/status | Android backend/status | Authentication currently modeled | Limitations |
+| Protocol | Windows backend/status | Android backend/status | Authentication modeled | Limitations |
 |---|---|---|---|---|
-| L2TP/IPsec | RAS: `IMPLEMENTED`, `BUILD VERIFIED` | `NOT IMPLEMENTED` | username/password + PSK | Windows full/split/bypass domain/IP routes; device validation `BLOCKED` |
-| IKEv2/IPsec | RAS: `IMPLEMENTED`, `BUILD VERIFIED` | `VpnManager` API 30+: `IMPLEMENTED`, `BUILD VERIFIED` | EAP username/password; Android PSK; certificate model pending | Windows full/split/bypass domain/IP routes; Android full only; Windows PSK rejected; device validation `BLOCKED` |
-| SSTP | RAS: `IMPLEMENTED`, `BUILD VERIFIED` | `NOT IMPLEMENTED` | username/password | Windows full/split/bypass domain/IP routes; device validation `BLOCKED` |
-| OpenVPN | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | public `.ovpn` config and credential reference | VPN Gate profiles can be saved but connect is rejected |
-| WireGuard | `NOT IMPLEMENTED` | official Android tunnel GoBackend on API 26+: `IMPLEMENTED`, `BUILD VERIFIED` | interface addresses + public peer config + secure private-key reference | app + static dual-stack IP policy; domain/mixed split selectors rejected; Android device evidence blocked; Windows rejected |
-| SoftEther VPN | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | metadata only | connect is rejected |
+| L2TP/IPsec | RAS `IMPLEMENTED`, `BUILD VERIFIED` | `NOT IMPLEMENTED` | username/password + PSK | Windows domain/IP routing; device validation `BLOCKED` |
+| IKEv2/IPsec | RAS `IMPLEMENTED`, `BUILD VERIFIED` | `VpnManager` API 30+ `IMPLEMENTED`, `BUILD VERIFIED` | EAP username/password; Android PSK | Android full only; certificate/KeyChain pending; device validation `BLOCKED` |
+| SSTP | RAS `IMPLEMENTED`, `BUILD VERIFIED` | `NOT IMPLEMENTED` | username/password | Windows domain/IP routing; device validation `BLOCKED` |
+| OpenVPN | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | public `.ovpn` metadata + secure credential reference | profiles can be saved; connect rejected |
+| WireGuard | `NOT IMPLEMENTED` | official GoBackend API 26+ `IMPLEMENTED`, `BUILD VERIFIED` | public peer config + secure private-key reference | app/static dual-stack IP policy; domain/mixed selectors rejected |
+| SoftEther VPN | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | metadata only | connect rejected |
 | PPTP | `NOT IMPLEMENTED` by policy | `NOT IMPLEMENTED` by policy | none | obsolete security design |
+
+## Protection semantics
+
+### Windows
+
+- Strict mode resolves and permits the outer endpoint before dialing, permits loopback, then blocks remaining IPv4/IPv6 egress until a verified tunnel exists.
+- Connected full/bypass policies permit the verified tunnel interface and explicit direct prefixes before the default block. Split mode blocks selected VPN prefixes when they attempt to leave outside the tunnel while leaving unrelated direct traffic available.
+- Unexpected-disconnect filters are persistent; explicit disconnect removes owned filters. Recovery/uninstall removes only ESMAIRO V provider, sublayer, filters, routes, and `ESMAIRO-V-` RAS entries.
+- DNS protection permits TCP/UDP port 53 only on the verified tunnel interface and blocks classic port-53 egress elsewhere. It does not identify arbitrary DoH, DoT, QUIC, or application-private resolvers.
+
+### Android
+
+- ESMAIRO V does not claim to enable lockdown itself. The user must select the app as Android Always-on VPN and enable “Block connections without VPN.”
+- The native channel reads system lockdown state at connect time and fails closed when protection is requested but inactive.
+- Protection is accepted only for a full tunnel without direct exceptions. WireGuard additionally requires a default route for each enabled address family; DNS protection requires an in-tunnel DNS server.
+- Framework callback and OEM behavior remain `BLOCKED` pending device validation.
 
 ## VPN Gate
 
-- Official discovery endpoint: `https://www.vpngate.net/api/iphone/` at application runtime.
-- The parser displays only data returned by that endpoint. Published ping is shown as published latency, not as a fresh measurement.
-- OpenVPN is listed only when a valid Base64 configuration exists in the row.
-- SoftEther is listed because the official API enumerates SoftEther VPN Gate relay servers; no embedded SoftEther transport is currently available.
-- OpenVPN profiles containing the official `auth-user-pass` directive receive username/password `vpn` in secure storage. Manual L2TP can apply `vpn` / `vpn` and PSK `vpn` only when the user explicitly marks the address as a documented standard VPN Gate server.
-- On Windows, such an L2TP profile can use the RAS backend. On Android it is rejected because no L2TP transport is integrated.
+- Runtime discovery uses the official `https://www.vpngate.net/api/iphone/` endpoint.
+- Published ping is labeled as published metadata, not a fresh measurement.
+- OpenVPN is listed only when valid Base64 configuration is present; SoftEther remains metadata because no transport is bundled.
+- Contextual `vpn` credentials are placed in secure storage only for documented compatible profiles.
+- Windows VPN Gate L2TP can use RAS; Android L2TP and all OpenVPN/SoftEther connections are rejected.
 
 ## Domain-routing limitations
 
-Windows RAS advertises a bounded connect-time domain-routing mode: it resolves A/AAAA records before dial and installs host routes for that snapshot. It does not monitor TTL/cache changes or classify later flows by hostname. Shared CDN addresses, encrypted DNS, ECH, QUIC, and applications with private resolvers prevent a general promise of perfect hostname attribution; current semantics necessarily route the resolved shared address and are documented rather than presented as tenant-level attribution. Opposite overlapping VPN/direct prefixes fail closed.
+Windows domain rules resolve A/AAAA records before dial and install routes for that snapshot. They do not monitor TTL changes or classify later flows by hostname. Shared CDNs, encrypted DNS, ECH, QUIC, and private resolvers prevent tenant-level attribution. Opposite overlapping VPN/direct prefixes fail closed.
 
 ## Build versus runtime
 
-A successful Flutter analysis does not prove Kotlin or C++ compiles. A successful APK/EXE build does not prove authentication, routes, DNS, or leak protection. Injected RAS lifecycle tests and Android JVM policy tests verify deterministic host logic but do not call a real VPN endpoint. Device results are reported separately in `docs/TEST_REPORT.md`.
+Successful analysis, APK/EXE/MSI generation, host CTest, and silent hosted MSI install/uninstall do not prove authentication, packet routing, DNS/leak behavior, or restoration on a user device. Device results remain separate in `docs/TEST_REPORT.md`.

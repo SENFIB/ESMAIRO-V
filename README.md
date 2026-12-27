@@ -2,7 +2,7 @@
 
 Cross-platform Flutter VPN client under active engineering for Windows 10/11 x64 and Android 8+.
 
-> **Current release status: not production-ready.** The repository refuses unsupported protocols and removes the previous false connection paths. Windows RAS, Windows domain/IP route policy, Android platform IKEv2, and Android WireGuard builds pass hosted CI; deterministic host tests cover their policy/lifecycle logic, but no native transport or route policy has real-device connectivity evidence.
+> **Current release status: not production-ready.** Unsupported protocols fail closed. Hosted CI builds Windows RAS/routes/WFP, Android IKEv2/WireGuard, unsigned APK/AAB/ZIP/MSI packages, and an SBOM; deterministic tests and clean hosted MSI install/uninstall pass. No transport, route, firewall, DNS, or leak behavior is `DEVICE VERIFIED`, and production signatures are unavailable.
 
 ## Current capabilities
 
@@ -16,14 +16,17 @@ Cross-platform Flutter VPN client under active engineering for Windows 10/11 x64
 - Persian locale and RTL by default with localized primary feature flows; English switch available.
 - Windows native backend: RAS for L2TP/IPsec, IKEv2 EAP, and SSTP, with full/split/bypass domain and IP/CIDR/range route-table policy.
 - Android native backends: official WireGuard GoBackend on Android 8/API 26+ and platform IKEv2 on Android 11/API 30+.
-- Android WireGuard application allow/exclude rules and genuine per-tunnel transfer counters; connected state waits for a WireGuard handshake.
+- Android WireGuard application allow/exclude rules and genuine per-tunnel transfer counters; connected state waits for a current-attempt handshake.
+- Windows persistent dual-stack WFP strict/unexpected-disconnect protection and bounded classic DNS port-53 egress control.
+- Android protection gate for user-enabled system Always-on VPN lockdown, restricted to full tunnels without direct exceptions.
+- Unsigned Android APK/AAB and Windows ZIP/WiX MSI release candidates, checksums, CycloneDX SBOM, and hosted clean MSI lifecycle validation.
 
 ## Not yet available
 
 - OpenVPN and SoftEther packet transports, plus Windows WireGuard.
-- Windows per-application routing and Android domain/IP policy enforcement. Windows domain rules currently use a connect-time DNS snapshot, not dynamic hostname/flow classification.
-- Audited DNS leak protection and kill switch.
-- Production signing, installer, and completed real-device matrix.
+- Windows per-application routing, Android domain routing, and Android IKEv2 policy routes. Windows domain rules use a connect-time DNS snapshot, not dynamic hostname/flow classification.
+- DoH/DoT/private-resolver protection and real-device leak/crash/reboot proof; Windows protection currently covers WFP egress and classic TCP/UDP DNS only.
+- Production signing, upgrade/downgrade validation, and the real-device matrix.
 
 The UI does not silently replace any of these with another protocol.
 
@@ -52,7 +55,7 @@ flutter build apk --debug
 flutter build windows --debug
 ```
 
-The official Gradle 8.3 wrapper and `app/pubspec.lock` are committed; CI enforces the locked Flutter dependency graph. Production release still requires signing identities, device validation, and installer/package review.
+The official Gradle 8.3 wrapper and `app/pubspec.lock` are committed; CI enforces the locked Flutter dependency graph. Production release still requires signing identities, authorized device validation, and upgrade/security/provenance review.
 
 ## Documentation
 

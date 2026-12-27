@@ -9,7 +9,7 @@ Flutter UI/controllers
        | profile metadata + ephemeral credentials
        v
 Platform capability/validation boundary
-       +-- Windows: protocol-specific RAS backend
+       +-- Windows: protocol-specific RAS + IP Helper routes + owned WFP policy
        +-- Android: official WireGuard GoBackend (API 26+) or VpnManager/Ikev2VpnProfile (API 30+)
 ```
 
@@ -53,7 +53,9 @@ Every command except the initial capability query carries `interfaceVersion: 1`.
 
 The engine sets credentials, calls synchronous `RasDialW` on a worker, verifies `RASCS_Connected`, obtains `RasGetConnectionStatistics`, hangs up, and deletes the entry. Password/PSK buffers are zeroed after use. A statistics failure enters `reconnecting` when automatic reconnect is enabled; the plugin permits three re-dials after 1/2/4-second delays. When it is disabled, monitoring failure proceeds directly to structured failure and cleanup. `RasEngine::Reconnect` removes active owned routes, tears down the stale handle, re-dials the existing ephemeral entry using credentials retained by Windows RAS rather than plaintext process buffers, re-resolves policy targets, and reinstalls routes transactionally. Exhaustion performs full cleanup and emits a structured failure.
 
-RAS accepts full, split, and bypass modes for native domain/IP/CIDR/range route-table rules. Before dialing, `RoutePolicy` validates targets, resolves domain addresses, and snapshots direct paths. After `RASCS_Connected`, it identifies the RAS interface and transactionally installs IPv4/IPv6 routes through IP Helper; partial failure rolls back, and disconnect removes owned routes before hanging up. Exact non-secret route ownership is journaled in the current-user registry before each route mutation. Startup replays that journal and removes stale rows before hanging up stale ESMAIRO V RAS connections; failed deletion remains journaled for retry. Domain resolution is a connect-time DNS snapshot, not continuous DNS/flow classification. Per-application routing still requires a signed WFP design, and kill-switch/custom-DNS protection requests remain rejected.
+RAS accepts full, split, and bypass modes for native domain/IP/CIDR/range route-table rules. Before dialing, `RoutePolicy` validates targets, resolves domains, and snapshots direct paths. After `RASCS_Connected`, it identifies the RAS interface and transactionally installs IPv4/IPv6 routes through IP Helper; partial failure rolls back, and disconnect removes owned routes before hang-up. Exact non-secret ownership is journaled before mutation; startup removes stale rows before stale RAS teardown and retains failures for retry. Domain resolution is a connect-time snapshot, not continuous classification.
+
+`WfpPolicy` owns a persistent provider, sublayer, and dual-stack filters. Strict pre-connect permits loopback and resolved endpoint prefixes before default block. Connected full/bypass permits endpoint, verified tunnel interface, and explicit direct prefixes; split blocks selected VPN prefixes when they attempt off-tunnel egress. DNS protection permits classic TCP/UDP port 53 only on the verified tunnel interface. Replacement is transactional; startup, explicit disconnect, and `esmairo_v_cleanup.exe` remove only owned state. The cleanup utility is integrated into MSI uninstall and treats absent provider state as idempotently clean. Per-application routing still requires a signed redirect/callout plus forwarding path, and Windows custom DNS assignment is not implemented.
 
 ## Android
 
@@ -61,7 +63,9 @@ On API 26+, `WireGuardEngine` uses WireGuard's official Android tunnel library a
 
 On API 30+, `PlatformIkev2Engine` builds an `Ikev2VpnProfile`, provisions it through `VpnManager`, handles user consent, starts it, and waits for a new `ConnectivityManager` VPN network not present before startup. Loss of the verified network enters `reconnecting` while Android keeps the provisioned profile active; a replacement VPN network restores `connected`, while a 45-second timeout fails and stops the profile. Stop failures are reported and retained for cleanup retry instead of emitting a false disconnected state.
 
-Platform IKEv2 accepts only full tunnel and automatic gateway DNS. WireGuard supports application rules plus IPv4/IPv6 host, CIDR, and inclusive range rules, while rejecting domain rules and programmatic lockdown. Split-mode VPN IP inclusions are intersected with the peer's cryptokey routes; full/bypass direct exceptions are subtracted into a bounded prefix set. Mixed app+IP split inclusions and overlapping opposite-choice rules fail closed because Android's package and destination selectors cannot preserve the shared OR/priority semantics. A pure Kotlin policy gate has deterministic JVM tests and rejects unsupported API levels, protocol/policy combinations, DNS leak protection, and kill-switch requests before framework dispatch.
+Platform IKEv2 accepts only full tunnel and gateway DNS. WireGuard supports application rules plus IPv4/IPv6 host, CIDR, and inclusive range rules while rejecting domains. Split VPN inclusions are intersected with peer cryptokey routes; full/bypass exceptions are subtracted into a bounded prefix set. Mixed app+IP split inclusions and overlapping opposite-choice rules fail closed.
+
+Android kill-switch/DNS protection requests require ESMAIRO V to be detected as the system Always-on VPN with “Block connections without VPN” active. The app does not claim to enable this setting. Protection is restricted to full tunnel without direct exceptions; WireGuard also requires default routes for enabled families and an in-tunnel DNS server. Pure Kotlin tests cover these predicates, but framework/OEM behavior remains device-blocked.
 
 The former packet-dropping `VpnService` was removed. The only current Android `VpnService` is supplied by the official WireGuard library and forwards packets through WireGuard rather than discarding them.
 
@@ -89,11 +93,11 @@ Android WireGuard advertises application and static IP routing, but not domain r
 - Secrets live behind `SecretStore` (`flutter_secure_storage` in production).
 - Export/import excludes secrets and preserves profile identity.
 - Native calls receive only protocol-compatible credentials for connection establishment.
-- Capability preflight prevents current backends from silently ignoring effective routing or kill-switch policy.
+- Capability preflight prevents backends from silently ignoring effective routing or protection policy.
 - Persistent logs redact credential assignments, authorization values, and private-key blocks, including legacy entries loaded from storage.
 - Unsupported protocol or security capability is an explicit error.
 - PPTP is disabled by policy.
-- Kill switch defaults off until a tested native firewall implementation exists.
+- Windows WFP and Android system-lockdown protection default off and activate only after their platform prerequisites are verified; neither has device leak evidence.
 
 ## Build/test separation
 
