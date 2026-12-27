@@ -44,13 +44,14 @@ Local `python3 scripts/verify_repository.py`, `python3 scripts/splittunnel_engin
 - API 26–29 advertise WireGuard but no platform IKEv2;
 - API 30+ advertises WireGuard and IKEv2;
 - unsupported protocols and unsupported routing combinations are rejected;
-- WireGuard app rules are accepted while domain/IP rules are rejected;
+- WireGuard app rules and dual-stack host/CIDR/range rules are accepted while domain rules are rejected;
+- WireGuard range expansion, split intersection, full/bypass prefix subtraction, disjoint/malformed rejection, and opposite-choice overlap rejection;
 - enabled IKEv2 exceptions cannot be silently ignored;
 - unsupported DNS protection/custom DNS/kill switch are rejected;
 - WireGuard reconnect attempts are bounded with 1/2/4-second backoff;
 - stale handshakes from before the current WireGuard attempt are rejected.
 
-This suite does not call `VpnManager` or `GoBackend` and is not Android lifecycle or connectivity evidence. The compiled Android implementation now enters `reconnecting` after loss of its verified IKEv2 network, accepts a replacement VPN network within 45 seconds, fails/stops on timeout, requires a WireGuard handshake from the current start/restart attempt, and reports native stop failures for retry. WireGuard also monitors non-VPN underlay availability and performs at most three backend restarts with deterministic 1/2/4-second backoff. The pure retry/handshake predicates are `TEST VERIFIED`; Android callbacks and backend operations are `BUILD VERIFIED` only, not `TEST VERIFIED` or `DEVICE VERIFIED`.
+This suite does not call `VpnManager` or `GoBackend` and is not Android lifecycle or connectivity evidence. The compiled Android implementation now enters `reconnecting` after loss of its verified IKEv2 network, accepts a replacement VPN network within 45 seconds, fails/stops on timeout, requires a WireGuard handshake from the current start/restart attempt, and reports native stop failures for retry. WireGuard also monitors non-VPN underlay availability and, when automatic reconnect is enabled, performs at most three backend restarts with deterministic 1/2/4-second backoff; WireGuard, platform IKEv2, and Windows RAS fail/clean up without native retries when that policy is disabled. The pure routing/retry/handshake predicates are `TEST VERIFIED`; Android callbacks and backend operations are `BUILD VERIFIED` only, not `TEST VERIFIED` or `DEVICE VERIFIED`.
 
 ### Windows native CTest
 
@@ -74,7 +75,8 @@ This is deterministic lifecycle/control-flow evidence, not authentication, actua
 | WireGuard | `NOT IMPLEMENTED` | `IMPLEMENTED`, `BUILD VERIFIED` | Android device evidence remains blocked |
 | SoftEther | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | no transport bundled |
 | Per-app split tunnel | `NOT IMPLEMENTED` | WireGuard: `IMPLEMENTED`; IKEv2: `NOT IMPLEMENTED` | Android device traffic proof required |
-| Domain/IP/CIDR/range enforcement | `IMPLEMENTED`, `BUILD VERIFIED`, host logic `TEST VERIFIED` | `NOT IMPLEMENTED` | Windows device route/traffic proof required; domains are connect-time snapshots |
+| Domain enforcement | `IMPLEMENTED`, `BUILD VERIFIED`, host logic `TEST VERIFIED` | `NOT IMPLEMENTED` | Windows device route/traffic proof required; domains are connect-time snapshots |
+| IP/CIDR/range enforcement | `IMPLEMENTED`, `BUILD VERIFIED`, host logic `TEST VERIFIED` | WireGuard: `IMPLEMENTED`, `BUILD VERIFIED`, policy `TEST VERIFIED`; IKEv2: `NOT IMPLEMENTED` | device route/traffic proof required |
 | DNS leak protection | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | requests rejected |
 | Kill switch | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | requests rejected |
 | Real tunnel counters | `IMPLEMENTED`, `BUILD VERIFIED` through RAS | WireGuard: `IMPLEMENTED`; IKEv2: `NOT IMPLEMENTED` | values not device-validated |
@@ -90,7 +92,7 @@ No capability is `DEVICE VERIFIED`.
 - no physical/suitable Android API 30/current device matrix;
 - no Windows 10/11 administrator device matrix;
 - no code-signing/Android signing identities;
-- no Windows WFP application routing, Android domain/IP routing, dynamic DNS proxy/classifier, leak protection, or kill switch;
+- no Windows WFP application routing, Android domain routing, dynamic DNS proxy/classifier, leak protection, or kill switch;
 - no integrated OpenVPN, SoftEther, Windows WireGuard, Android IKEv2 API 26–29, or cross-protocol app-routing transport;
 - no production installer/uninstaller or completed SBOM pipeline.
 

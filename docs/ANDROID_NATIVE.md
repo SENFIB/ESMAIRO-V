@@ -30,9 +30,11 @@ On Android 8/API 26 and newer, ESMAIRO V integrates `com.wireguard.android:tunne
 5. reports connected only after the backend exposes a completed peer handshake whose timestamp belongs to the current start or restart attempt;
 6. emits WireGuard peer byte totals and derived transfer rates;
 7. applies split/bypass package lists through `IncludedApplications`/`ExcludedApplications` and `VpnService.Builder`;
-8. monitors usable non-VPN networks: complete underlay loss emits `reconnecting`, and network return restarts the backend;
-9. applies a bounded three-attempt 1/2/4-second restart policy after underlay return or unexpected backend `DOWN`, requiring a fresh handshake within 45 seconds;
-10. cancels network monitors/timeouts on explicit disconnect, releases the retained in-memory `Config` after successful stop, and reports backend stop failure for retry rather than claiming disconnection.
+8. applies IPv4/IPv6 host, CIDR, and inclusive range rules through peer `AllowedIPs`: split inclusions are intersected with configured cryptokey routes, while full/bypass direct exceptions are subtracted into at most 512 prefixes;
+9. rejects domain rules, mixed app+IP split inclusions, malformed ranges, disjoint split inclusions, and overlapping opposite-choice routes rather than changing policy semantics;
+10. monitors usable non-VPN networks: complete underlay loss emits `reconnecting`, and network return restarts the backend when automatic reconnect is enabled;
+11. applies a bounded three-attempt 1/2/4-second restart policy after underlay return or unexpected backend `DOWN`, requiring a fresh handshake within 45 seconds; when automatic reconnect is disabled, loss fails and cleans up without those retries;
+12. cancels network monitors/timeouts on explicit disconnect, releases the retained in-memory `Config` after successful stop, and reports backend stop failure for retry rather than claiming disconnection.
 
 Source integration and lifecycle hardening are `IMPLEMENTED` and `BUILD VERIFIED` by GitHub Actions run `52105734730`. The retry budget/backoff and handshake-attempt predicates are JVM `TEST VERIFIED`; Android framework callbacks, backend restart, cleanup, handshake, and traffic behavior are not covered by those JVM tests. Real device evidence remains `BLOCKED` until tests run against authorized peers.
 
@@ -46,7 +48,8 @@ Source integration and lifecycle hardening are `IMPLEMENTED` and `BUILD VERIFIED
 | PSK | `NOT IMPLEMENTED` | `IMPLEMENTED`, `BUILD VERIFIED` |
 | Certificate/KeyChain auth | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` |
 | Per-app routing | WireGuard: `IMPLEMENTED`; IKEv2: `NOT IMPLEMENTED` | WireGuard: `IMPLEMENTED`; IKEv2: `NOT IMPLEMENTED` |
-| Domain/IP shared policy routing | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` |
+| Static IP shared policy routing | WireGuard: `IMPLEMENTED`, `BUILD VERIFIED`, policy `TEST VERIFIED`; IKEv2: `NOT IMPLEMENTED` | same |
+| Domain routing | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` |
 | Custom DNS | WireGuard: `IMPLEMENTED`; IKEv2: `NOT IMPLEMENTED` | same |
 | Audited DNS leak protection | `NOT IMPLEMENTED`; request rejected | `NOT IMPLEMENTED`; request rejected |
 | Programmatic lockdown/kill switch | `NOT IMPLEMENTED`; request rejected | `NOT IMPLEMENTED`; request rejected |
@@ -63,7 +66,9 @@ A bare `VpnService` only creates a TUN interface; it does not encrypt or forward
 - API 26–29 advertise WireGuard but not platform IKEv2;
 - API 30+ advertises both WireGuard and IKEv2;
 - unsupported protocols and IKEv2 non-full modes are rejected;
-- WireGuard app-only split rules are accepted while domain/IP rules are rejected;
+- WireGuard app rules and dual-stack host/CIDR/range rules are accepted while domain rules are rejected;
+- IP range-to-prefix conversion, split intersection, full/bypass subtraction, malformed/disjoint policy rejection, and bounded prefix output;
+- mixed app+IP split inclusions and overlapping opposite-choice routes fail closed;
 - enabled IKEv2 exceptions cannot be silently ignored;
 - disabled/redundant rules are accepted safely;
 - unavailable DNS-leak and kill-switch policies are rejected;

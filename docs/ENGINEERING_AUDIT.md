@@ -88,7 +88,7 @@ No `.github/workflows` directory existed.
 | SSTP transport | RAS full/split/bypass domain/IP routing | no backend | Windows: `IMPLEMENTED`, `BUILD VERIFIED`; Android: `NOT IMPLEMENTED` |
 | RAS profile/lifecycle coordinator | strategy, credentials, verification, reconnect, timeout, cleanup, restart recovery | not applicable | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` |
 | OpenVPN transport | profile/discovery model only | profile/discovery model only | `NOT IMPLEMENTED` |
-| WireGuard transport | profile model only | official tunnel GoBackend, handshake-gated state, counters, bounded underlay-loss/backend restart | Windows: `NOT IMPLEMENTED`; Android: `IMPLEMENTED`, `BUILD VERIFIED`; retry predicates `TEST VERIFIED`; device evidence blocked |
+| WireGuard transport | profile model only | official tunnel GoBackend, handshake-gated state, counters, app + bounded dual-stack IP routing, bounded underlay-loss/backend restart | Windows: `NOT IMPLEMENTED`; Android: `IMPLEMENTED`, `BUILD VERIFIED`; routing/retry predicates `TEST VERIFIED`; device evidence blocked |
 | SoftEther transport | VPN Gate format metadata only | no backend | `NOT IMPLEMENTED` |
 | PPTP transport | disabled by policy | disabled by policy | `NOT IMPLEMENTED` |
 
@@ -98,7 +98,7 @@ No `.github/workflows` directory existed.
 
 The pure Dart priority resolver is deterministic and its Python mirror executes successfully. That resolver is **policy logic, not packet enforcement**.
 
-- Android platform IKEv2 cannot apply app lists, domain rules, or custom routes. Non-full mode is rejected. Android WireGuard applies app allow/exclude lists through the official library, while shared domain/IP rules remain rejected.
+- Android platform IKEv2 cannot apply app lists, domain rules, or custom routes. Non-full mode is rejected. Android WireGuard applies app allow/exclude lists through the official library and static dual-stack host/CIDR/range rules through bounded `AllowedIPs` intersection/subtraction. Domain rules, mixed app+IP split inclusions, and overlapping opposite-choice rules remain rejected.
 - Windows RAS has native route-table enforcement for domain and IP/CIDR/range rules in full, split, and bypass modes. It snapshots direct routes before dialing, journals exact route ownership before mutation, installs VPN routes only after identifying the connected RAS interface, rolls back partial installation, removes owned routes before hang-up, and retries journaled stale-route cleanup before stale RAS teardown on restart.
 - Windows domain routing resolves A/AAAA addresses once during connection preparation. It has no dynamic DNS proxy or per-flow hostname classifier; shared-CDN/private-resolver and post-connect DNS changes are not attributed.
 - Opposite VPN/direct rules with overlapping prefixes fail closed because route-table longest-prefix behavior cannot reproduce arbitrary per-flow priority.
@@ -120,7 +120,7 @@ Current evidence was executed by GitHub Actions run `52105734730` for commit `3d
 - Flutter 3.24.5 analysis and unit tests — `TEST VERIFIED`.
 - Windows 2022 Flutter/C++ RAS and route-policy executable build — `BUILD VERIFIED`.
 - Injected native RAS lifecycle and domain/IP route-policy assertions under CTest, including credential-safe monitored-loss re-dial and route reinstallation with no real phonebook or route-table changes — `TEST VERIFIED`.
-- Android debug and minified unsigned release APK builds, including IKEv2 reconnect/cleanup and WireGuard underlay-loss recovery, bounded backend restart, current-attempt handshake, and cleanup hardening — `BUILD VERIFIED`; pure JVM policy tests (including retry/backoff and handshake predicates) are `TEST VERIFIED`.
+- Android debug and minified unsigned release APK builds, including IKEv2 reconnect/cleanup and WireGuard dual-stack IP route algebra, underlay-loss recovery, bounded backend restart, current-attempt handshake, and cleanup hardening — `BUILD VERIFIED`; pure JVM policy tests (including IP intersection/subtraction/range rejection, retry/backoff, and handshake predicates) are `TEST VERIFIED`.
 - Windows Release build, CTest, unsigned ZIP packaging, and SHA-256 manifest — `BUILD VERIFIED`, `TEST VERIFIED`; signing and installation are not verified.
 - Deterministic CycloneDX 1.5 inventory from locked pub packages and the Android release runtime classpath — `IMPLEMENTED`, `BUILD VERIFIED`; vulnerability analysis, signature, and provenance attestation remain release work.
 - Repository contracts and Python routing reference — `TEST VERIFIED`.
@@ -132,7 +132,7 @@ Native connectivity remains `BLOCKED` because no controlled Windows/Android devi
 1. Validate Windows RAS against controlled IKEv2 EAP, L2TP/PSK, and SSTP endpoints, including traffic, routes, DNS, forced loss, restart, and clean disconnect.
 2. Validate Android IKEv2 against controlled servers, including disconnect and DNS restoration.
 3. Integrate maintained OpenVPN and Windows WireGuard transports; device-test the official Android WireGuard transport before release.
-4. Build signed WFP application routing, dynamic DNS attribution if required, and remaining Android protocol policy-routing implementations; Windows route-table rules are not application routing, and Android WireGuard app rules do not provide domain/IP or cross-protocol enforcement.
+4. Build signed WFP application routing, dynamic DNS attribution if required, and remaining Android protocol policy-routing implementations; Windows route-table rules are not application routing, and Android WireGuard app/static-IP rules do not provide domain or cross-protocol enforcement.
 5. Implement and test kill-switch firewall/lockdown behavior, including crash recovery and IPv6.
 6. Add DNS proxy/leak tests and document DoH/DoT/QUIC limitations.
 7. Complete Persian accessibility/manual copy review and device UI tests.

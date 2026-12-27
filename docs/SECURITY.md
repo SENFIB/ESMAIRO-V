@@ -49,7 +49,7 @@ Protected assets include passwords, PSKs, WireGuard private keys, profile identi
 |---|---|---|
 | Kill switch/firewall lockdown | `NOT IMPLEMENTED` | non-disabled request rejected |
 | DNS leak protection/custom DNS | `NOT IMPLEMENTED` | request rejected by current native backends |
-| Per-app/domain/IP enforcement | Windows RAS domain/IP route policy and Android WireGuard app rules: `IMPLEMENTED`, `BUILD VERIFIED`; Windows app rules and Android domain/IP: `NOT IMPLEMENTED` | unsupported combinations rejected; Windows domain semantics are a connect-time address snapshot |
+| Per-app/domain/IP enforcement | Windows RAS domain/IP route policy plus Android WireGuard app and static dual-stack IP rules: `IMPLEMENTED`, `BUILD VERIFIED`; Windows app rules and Android domain rules: `NOT IMPLEMENTED` | unsupported/mixed combinations rejected; Windows domain semantics are a connect-time address snapshot; Android IP policy is bounded `AllowedIPs` algebra |
 | Android API 26–29 IKEv2 transport | `NOT IMPLEMENTED` | WireGuard is available; IKEv2 is rejected below API 30 |
 | OpenVPN/SoftEther and Windows WireGuard | `NOT IMPLEMENTED` | connect rejected; no protocol substitution |
 | Android WireGuard device validation | `BLOCKED` | connected waits for a native handshake; no device claim |

@@ -11,7 +11,7 @@ A phase advances only when its acceptance evidence exists. Source presence alone
 | 5 | Windows domain/IP routing | connect-time domain snapshot and IPv4/IPv6 IP/CIDR/range routes: `IMPLEMENTED`, `BUILD VERIFIED`, host logic `TEST VERIFIED`; dynamic DNS/device proof `BLOCKED` | Windows device route/traffic/reconnect/cleanup tests; dynamic DNS classifier only if product requirements exceed snapshot semantics |
 | 6 | Android VPN transport | IKEv2 API 30+ and WireGuard API 26+: `IMPLEMENTED`, `BUILD VERIFIED`; capability policy `TEST VERIFIED` | API 26/30/current physical-device tests and authorized peers |
 | 7 | Android application routing | WireGuard package allow/exclude: `IMPLEMENTED`; other protocols `NOT IMPLEMENTED` | physical-device package traffic tests and lifecycle evidence |
-| 8 | Android domain/IP routing | `NOT IMPLEMENTED` | packet-forwarder policy tests on IPv4/IPv6 and encrypted-DNS limitations |
+| 8 | Android domain/IP routing | WireGuard static IPv4/IPv6 host/CIDR/range routing: `IMPLEMENTED`, `BUILD VERIFIED`, policy `TEST VERIFIED`; domain routing and IKEv2 policy routes: `NOT IMPLEMENTED` | device traffic/route proof; packet-forwarder/domain policy and encrypted-DNS limitations |
 | 9 | VPN Gate shared profiles | `IMPLEMENTED`, `TEST VERIFIED`; compatible transport connection `BLOCKED` | real compatible server connects without automating volunteer endpoints in public CI |
 | 10 | DNS protection and kill switch | `NOT IMPLEMENTED` | leak suite, crash/forced-loss/reboot tests, cleanup proof |
 | 11 | Complete Flutter UI/localization scope | Persian RTL default and primary feature copy `IMPLEMENTED`; accessibility/device review `BLOCKED` | complete error-copy review, accessibility/golden/device tests |

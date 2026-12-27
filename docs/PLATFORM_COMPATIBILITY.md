@@ -8,11 +8,11 @@ This matrix separates source, build, test, and device evidence. `BUILD VERIFIED`
 |---|---|---|---|
 | Flutter UI/profile storage | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` |
 | Native VPN transport | RAS for selected protocols: `IMPLEMENTED`, `BUILD VERIFIED` | WireGuard GoBackend: `IMPLEMENTED`, `BUILD VERIFIED` | WireGuard and platform IKEv2: `IMPLEMENTED`, `BUILD VERIFIED` |
-| Full/split/bypass tunnel modes | L2TP/IKEv2/SSTP: full plus domain/IP route-table split/bypass `IMPLEMENTED`, `BUILD VERIFIED` | WireGuard: full plus per-app split/bypass `IMPLEMENTED`, `BUILD VERIFIED` | WireGuard: full plus per-app split/bypass; IKEv2: full only |
+| Full/split/bypass tunnel modes | L2TP/IKEv2/SSTP: full plus domain/IP route-table split/bypass `IMPLEMENTED`, `BUILD VERIFIED` | WireGuard: full plus per-app or static-IP split/bypass `IMPLEMENTED`, `BUILD VERIFIED` | WireGuard: full plus per-app or static-IP split/bypass; IKEv2: full only |
 | Profile/lifecycle coordination | RAS strategy, credentials, reconnect, cleanup, restart recovery: `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` | WireGuard underlay-loss/backend restart: `IMPLEMENTED`, `BUILD VERIFIED`; retry policy `TEST VERIFIED` | WireGuard underlay-loss/backend restart and platform IKEv2 reconnect: `IMPLEMENTED`, `BUILD VERIFIED`; pure retry/capability policy `TEST VERIFIED` |
 | Per-app routing | `NOT IMPLEMENTED`; WFP redirect/callout required | WireGuard app allow/exclude: `IMPLEMENTED`; IKEv2 unavailable | WireGuard app allow/exclude: `IMPLEMENTED`; IKEv2 unavailable |
 | Domain routing | connect-time A/AAAA route snapshot: `IMPLEMENTED`, `BUILD VERIFIED`, host logic `TEST VERIFIED`; device evidence `BLOCKED` | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` |
-| IP/CIDR/range policy routing | native IPv4/IPv6 IP Helper routes: `IMPLEMENTED`, `BUILD VERIFIED`, host logic `TEST VERIFIED`; device evidence `BLOCKED` | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` |
+| IP/CIDR/range policy routing | native IPv4/IPv6 IP Helper routes: `IMPLEMENTED`, `BUILD VERIFIED`, host logic `TEST VERIFIED`; device evidence `BLOCKED` | WireGuard `AllowedIPs` intersection/subtraction: `IMPLEMENTED`, `BUILD VERIFIED`, policy `TEST VERIFIED`; device evidence `BLOCKED` | WireGuard: same; platform IKEv2: `NOT IMPLEMENTED` |
 | Custom DNS | `NOT IMPLEMENTED`; rejected by current backend | WireGuard: `IMPLEMENTED`; leak protection not audited | WireGuard: `IMPLEMENTED`; IKEv2: gateway DNS only |
 | Kill switch | `NOT IMPLEMENTED`; rejected | `NOT IMPLEMENTED` | `NOT IMPLEMENTED`; app cannot programmatically enforce Always-on lockdown |
 | Secure secrets | `IMPLEMENTED`, `BUILD VERIFIED`; device behavior `BLOCKED` | `IMPLEMENTED`, `BUILD VERIFIED`; device behavior `BLOCKED` | `IMPLEMENTED`, `BUILD VERIFIED`; device behavior `BLOCKED` |
@@ -25,7 +25,7 @@ This matrix separates source, build, test, and device evidence. `BUILD VERIFIED`
 | IKEv2/IPsec | RAS: `IMPLEMENTED`, `BUILD VERIFIED` | `VpnManager` API 30+: `IMPLEMENTED`, `BUILD VERIFIED` | EAP username/password; Android PSK; certificate model pending | Windows full/split/bypass domain/IP routes; Android full only; Windows PSK rejected; device validation `BLOCKED` |
 | SSTP | RAS: `IMPLEMENTED`, `BUILD VERIFIED` | `NOT IMPLEMENTED` | username/password | Windows full/split/bypass domain/IP routes; device validation `BLOCKED` |
 | OpenVPN | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | public `.ovpn` config and credential reference | VPN Gate profiles can be saved but connect is rejected |
-| WireGuard | `NOT IMPLEMENTED` | official Android tunnel GoBackend on API 26+: `IMPLEMENTED`, `BUILD VERIFIED` | interface addresses + public peer config + secure private-key reference | Android device evidence blocked; Windows rejected |
+| WireGuard | `NOT IMPLEMENTED` | official Android tunnel GoBackend on API 26+: `IMPLEMENTED`, `BUILD VERIFIED` | interface addresses + public peer config + secure private-key reference | app + static dual-stack IP policy; domain/mixed split selectors rejected; Android device evidence blocked; Windows rejected |
 | SoftEther VPN | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | metadata only | connect is rejected |
 | PPTP | `NOT IMPLEMENTED` by policy | `NOT IMPLEMENTED` by policy | none | obsolete security design |
 

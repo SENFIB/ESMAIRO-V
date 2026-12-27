@@ -196,10 +196,10 @@ class VpnEngineRegistry {
           minimumOs: 'Android 8 (API 26)',
           fullTunnel: true,
           appRouting: true,
-          ipRouting: false,
+          ipRouting: true,
           domainRouting: false,
           limitation:
-              'App allow/exclude rules are supported; shared domain/IP rules and programmatic lockdown are rejected.',
+              'App allow/exclude and IPv4/IPv6 host/CIDR/range rules are supported; domain rules and programmatic lockdown are rejected.',
         ),
       ],
     ),
