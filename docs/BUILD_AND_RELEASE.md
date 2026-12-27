@@ -76,9 +76,9 @@ The zip is portable/unsigned. A production release requires:
 
 ## CI artifacts
 
-`.github/workflows/ci.yml` builds debug targets and runs deterministic tests. Its `release_candidate` dispatch input calls `.github/workflows/release-candidate.yml`, an unsigned packaging harness that emits checksums and clearly named artifacts. The harness is also directly dispatchable after it exists on the default branch. Actions run `52102302763` `BUILD VERIFIED` the minified unsigned Android APK and Windows Release ZIP paths and executed the Windows Release CTest suite. Neither workflow signs binaries or performs VPN connectivity.
+`.github/workflows/ci.yml` builds debug targets and runs deterministic tests. Its `release_candidate` dispatch input calls `.github/workflows/release-candidate.yml`, an unsigned packaging harness that emits checksums and clearly named artifacts. The harness is also directly dispatchable after it exists on the default branch. It derives a deterministic CycloneDX 1.5 SBOM from checksummed `pubspec.lock` packages and Gradle `releaseRuntimeClasspath`, then publishes the JSON plus a SHA-256 manifest. Actions run `52103186010` `BUILD VERIFIED` the minified unsigned Android APK, Windows Release ZIP, and `ESMAIRO-V-sbom` artifact paths and executed the Windows Release CTest suite. Neither workflow signs binaries or performs VPN connectivity.
 
-Artifact checksums should be generated with SHA-256 and retained with the workflow run. Production artifacts must additionally carry verifiable platform signatures and an SBOM.
+Artifact checksums should be generated with SHA-256 and retained with the workflow run. Production artifacts must additionally carry verifiable platform signatures; the generated SBOM must be reviewed, signed/attested, and archived with provenance.
 
 ## Production release checklist
 

@@ -115,13 +115,14 @@ Executed locally during the audit:
 - `python3 scripts/splittunnel_engine.py` — `TEST VERIFIED` for the reference policy cases only.
 - `python3 scripts/verify_repository.py` — `TEST VERIFIED` for repository source contracts only.
 
-Current evidence was executed by GitHub Actions run `52102302763` for commit `afa5232`:
+Current evidence was executed by GitHub Actions run `52103186010` for commit `02e0296`:
 
 - Flutter 3.24.5 analysis and unit tests — `TEST VERIFIED`.
 - Windows 2022 Flutter/C++ RAS and route-policy executable build — `BUILD VERIFIED`.
 - Injected native RAS lifecycle and domain/IP route-policy assertions under CTest, with no real phonebook or route-table changes — `TEST VERIFIED`.
 - Android debug and minified unsigned release APK builds, including IKEv2 reconnect/cleanup and WireGuard current-attempt handshake/cleanup hardening — `BUILD VERIFIED`; pure JVM policy tests are `TEST VERIFIED`.
 - Windows Release build, CTest, unsigned ZIP packaging, and SHA-256 manifest — `BUILD VERIFIED`, `TEST VERIFIED`; signing and installation are not verified.
+- Deterministic CycloneDX 1.5 inventory from locked pub packages and the Android release runtime classpath — `IMPLEMENTED`, `BUILD VERIFIED`; vulnerability analysis, signature, and provenance attestation remain release work.
 - Repository contracts and Python routing reference — `TEST VERIFIED`.
 
 Native connectivity remains `BLOCKED` because no controlled Windows/Android device lab and VPN endpoints are available. Hosted compilation and fake-API lifecycle tests are not authentication, route, DNS, leak, or traffic evidence.
@@ -135,4 +136,4 @@ Native connectivity remains `BLOCKED` because no controlled Windows/Android devi
 5. Implement and test kill-switch firewall/lockdown behavior, including crash recovery and IPv6.
 6. Add DNS proxy/leak tests and document DoH/DoT/QUIC limitations.
 7. Complete Persian accessibility/manual copy review and device UI tests.
-8. Add release signing, Windows installer/uninstaller, generated SBOM, and a committed generated lockfile; direct third-party notices are now inventoried.
+8. Add release signing, Windows installer/uninstaller, and SBOM signature/provenance review; the lockfile, generated dependency SBOM, and direct third-party notices now exist.

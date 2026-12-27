@@ -32,7 +32,7 @@ On Android 8/API 26 and newer, ESMAIRO V integrates `com.wireguard.android:tunne
 7. applies split/bypass package lists through `IncludedApplications`/`ExcludedApplications` and `VpnService.Builder`;
 8. stops on handshake timeout, native error, explicit disconnect, or finishing activity, and reports a backend stop failure for retry rather than claiming disconnection.
 
-Source integration and the lifecycle hardening are `IMPLEMENTED` and `BUILD VERIFIED` by GitHub Actions run `52102302763`. JVM policy behavior is `TEST VERIFIED`; framework reconnect, cleanup, handshake, and traffic behavior is not covered by those JVM tests. Real device evidence remains `BLOCKED` until tests run against authorized peers.
+Source integration and the lifecycle hardening are `IMPLEMENTED` and `BUILD VERIFIED` by GitHub Actions run `52103186010`. JVM policy behavior is `TEST VERIFIED`; framework reconnect, cleanup, handshake, and traffic behavior is not covered by those JVM tests. Real device evidence remains `BLOCKED` until tests run against authorized peers.
 
 ## Supported scope
 
