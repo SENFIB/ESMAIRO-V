@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace esmairo {
 
@@ -24,6 +25,11 @@ struct RasTransferStats {
   uint64_t sent = 0;
 };
 
+struct RasConnectionInfo {
+  HRASCONN handle = nullptr;
+  std::wstring entry_name;
+};
+
 // Narrow Win32 seam used by RasEngine. Production delegates to Rasapi32; native
 // tests inject a deterministic fake and never create a real phonebook entry.
 class RasApi {
@@ -39,6 +45,9 @@ class RasApi {
   virtual DWORD GetConnectStatus(HRASCONN connection,
                                  RASCONNSTATUSW* status) = 0;
   virtual DWORD HangUp(HRASCONN connection) = 0;
+  virtual DWORD EnumerateConnections(
+      std::vector<RasConnectionInfo>* connections) = 0;
+  virtual DWORD EnumerateEntries(std::vector<std::wstring>* entry_names) = 0;
   virtual DWORD DeleteEntry(const wchar_t* entry_name) = 0;
   virtual DWORD GetConnectionStatistics(HRASCONN connection,
                                         RAS_STATS* stats) = 0;
@@ -56,6 +65,7 @@ class RasEngine {
   bool Connect(const RasConnectConfig& config, std::wstring* error,
                DWORD* error_code);
   bool Disconnect(std::wstring* error, DWORD* error_code);
+  bool RecoverOwnedState(std::wstring* error, DWORD* error_code);
   bool GetStats(RasTransferStats* stats, std::wstring* error,
                 DWORD* error_code) const;
   bool connected() const { return connected_.load(); }
@@ -64,6 +74,8 @@ class RasEngine {
   bool ConfigureEntry(const RasConnectConfig& config, std::wstring* error,
                       DWORD* error_code);
   bool DisconnectLocked(std::wstring* error, DWORD* error_code);
+  bool WaitForDisconnected(HRASCONN connection, std::wstring* error,
+                           DWORD* error_code);
   bool DeleteEphemeralEntry(std::wstring* error, DWORD* error_code);
   void AppendCleanupFailure(std::wstring* error);
   static std::wstring ErrorMessage(DWORD code);

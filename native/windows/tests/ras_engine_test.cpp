@@ -66,9 +66,21 @@ class FakeRasApi final : public esmairo::RasApi {
     return response.result;
   }
 
-  DWORD HangUp(HRASCONN) override {
+  DWORD HangUp(HRASCONN connection) override {
+    hung_up_handles.push_back(connection);
     ++hang_up_calls;
     return hang_up_result;
+  }
+
+  DWORD EnumerateConnections(
+      std::vector<esmairo::RasConnectionInfo>* connections) override {
+    *connections = enumerated_connections;
+    return enumerate_connections_result;
+  }
+
+  DWORD EnumerateEntries(std::vector<std::wstring>* entry_names) override {
+    *entry_names = enumerated_entries;
+    return enumerate_entries_result;
   }
 
   DWORD DeleteEntry(const wchar_t* entry_name) override {
@@ -99,6 +111,10 @@ class FakeRasApi final : public esmairo::RasApi {
   std::deque<StatusResponse> status_responses;
   StatusResponse default_status{ERROR_INVALID_HANDLE, RASCS_Disconnected};
   DWORD hang_up_result = ERROR_SUCCESS;
+  DWORD enumerate_connections_result = ERROR_SUCCESS;
+  DWORD enumerate_entries_result = ERROR_SUCCESS;
+  std::vector<esmairo::RasConnectionInfo> enumerated_connections;
+  std::vector<std::wstring> enumerated_entries;
   DWORD delete_result = ERROR_SUCCESS;
   std::deque<DWORD> delete_results;
   DWORD stats_result = ERROR_SUCCESS;
@@ -120,6 +136,7 @@ class FakeRasApi final : public esmairo::RasApi {
   std::wstring dial_entry;
   std::wstring dial_user;
   std::wstring dial_password;
+  std::vector<HRASCONN> hung_up_handles;
   std::vector<std::wstring> deleted_names;
 };
 
@@ -331,6 +348,45 @@ void TestConnectionVerificationAndDisconnectFailures() {
   }
 }
 
+void TestOwnedStateRecovery() {
+  {
+    FakeRasApi api;
+    const HRASCONN owned =
+        reinterpret_cast<HRASCONN>(static_cast<UINT_PTR>(10));
+    const HRASCONN unrelated =
+        reinterpret_cast<HRASCONN>(static_cast<UINT_PTR>(11));
+    api.enumerated_connections = {
+        {owned, L"ESMAIRO-V-stale"},
+        {unrelated, L"User VPN"},
+    };
+    api.enumerated_entries = {L"ESMAIRO-V-stale", L"User VPN"};
+    api.status_responses.push_back(
+        {ERROR_INVALID_HANDLE, RASCS_Disconnected});
+    esmairo::RasEngine engine(&api);
+    std::wstring error;
+    DWORD code = ERROR_SUCCESS;
+    Check(engine.RecoverOwnedState(&error, &code),
+          "startup recovery succeeds");
+    Check(api.hung_up_handles.size() == 1 &&
+              api.hung_up_handles[0] == owned,
+          "startup recovery hangs up only owned connections");
+    Check(api.deleted_names.size() == 1 &&
+              api.deleted_names[0] == L"ESMAIRO-V-stale",
+          "startup recovery deletes only owned entries");
+  }
+  {
+    FakeRasApi api;
+    api.enumerate_connections_result = ERROR_ACCESS_DENIED;
+    esmairo::RasEngine engine(&api);
+    std::wstring error;
+    DWORD code = ERROR_SUCCESS;
+    Check(!engine.RecoverOwnedState(&error, &code),
+          "startup enumeration failure is reported");
+    Check(code == ERROR_ACCESS_DENIED,
+          "startup recovery preserves enumeration error code");
+  }
+}
+
 void TestDeleteRetryAndReconnect() {
   {
     FakeRasApi api;
@@ -376,6 +432,7 @@ int main() {
   TestProtocolSpecificProfiles();
   TestInvalidAndFailedDialCleanup();
   TestConnectionVerificationAndDisconnectFailures();
+  TestOwnedStateRecovery();
   TestDeleteRetryAndReconnect();
   if (failures != 0) {
     std::cerr << failures << " native RAS lifecycle assertion(s) failed.\n";

@@ -47,6 +47,7 @@ class ConnectionStateMachine {
     ConnectionStatus.disconnected: {
       ConnectionStatus.initializing,
       ConnectionStatus.connecting,
+      ConnectionStatus.failed,
     },
     ConnectionStatus.initializing: {
       ConnectionStatus.waitingForPermission,

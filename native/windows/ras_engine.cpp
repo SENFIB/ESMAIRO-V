@@ -64,6 +64,52 @@ class WindowsRasApi final : public RasApi {
 
   DWORD HangUp(HRASCONN connection) override { return RasHangUpW(connection); }
 
+  DWORD EnumerateConnections(
+      std::vector<RasConnectionInfo>* connections) override {
+    connections->clear();
+    DWORD size = sizeof(RASCONNW);
+    DWORD count = 0;
+    std::vector<unsigned char> storage(size);
+    auto* native = reinterpret_cast<RASCONNW*>(storage.data());
+    native[0].dwSize = sizeof(RASCONNW);
+    DWORD result = RasEnumConnectionsW(native, &size, &count);
+    if (result == ERROR_BUFFER_TOO_SMALL) {
+      storage.resize(size);
+      native = reinterpret_cast<RASCONNW*>(storage.data());
+      native[0].dwSize = sizeof(RASCONNW);
+      result = RasEnumConnectionsW(native, &size, &count);
+    }
+    if (result != ERROR_SUCCESS) return result;
+    connections->reserve(count);
+    for (DWORD index = 0; index < count; ++index) {
+      connections->push_back({native[index].hrasconn,
+                              std::wstring(native[index].szEntryName)});
+    }
+    return ERROR_SUCCESS;
+  }
+
+  DWORD EnumerateEntries(std::vector<std::wstring>* entry_names) override {
+    entry_names->clear();
+    DWORD size = sizeof(RASENTRYNAMEW);
+    DWORD count = 0;
+    std::vector<unsigned char> storage(size);
+    auto* native = reinterpret_cast<RASENTRYNAMEW*>(storage.data());
+    native[0].dwSize = sizeof(RASENTRYNAMEW);
+    DWORD result = RasEnumEntriesW(nullptr, nullptr, native, &size, &count);
+    if (result == ERROR_BUFFER_TOO_SMALL) {
+      storage.resize(size);
+      native = reinterpret_cast<RASENTRYNAMEW*>(storage.data());
+      native[0].dwSize = sizeof(RASENTRYNAMEW);
+      result = RasEnumEntriesW(nullptr, nullptr, native, &size, &count);
+    }
+    if (result != ERROR_SUCCESS) return result;
+    entry_names->reserve(count);
+    for (DWORD index = 0; index < count; ++index) {
+      entry_names->emplace_back(native[index].szEntryName);
+    }
+    return ERROR_SUCCESS;
+  }
+
   DWORD DeleteEntry(const wchar_t* entry_name) override {
     return RasDeleteEntryW(nullptr, entry_name);
   }
@@ -262,27 +308,8 @@ bool RasEngine::DisconnectLocked(std::wstring* error, DWORD* error_code) {
       return false;
     }
 
-    RASCONNSTATUSW status{};
-    status.dwSize = sizeof(status);
-    for (int attempt = 0;
-         !disconnected && attempt < kDisconnectPollAttempts; ++attempt) {
-      result = api_->GetConnectStatus(connection_, &status);
-      if (result == ERROR_INVALID_HANDLE || result == ERROR_NO_CONNECTION ||
-          (result == ERROR_SUCCESS &&
-           status.rasconnstate == RASCS_Disconnected)) {
-        disconnected = true;
-        break;
-      }
-      if (result != ERROR_SUCCESS) {
-        *error_code = result;
-        *error = ErrorMessage(result);
-        return false;
-      }
-      api_->SleepFor(kDisconnectPollDelayMs);
-    }
-    if (!disconnected) {
-      *error_code = ERROR_TIMEOUT;
-      *error = L"Timed out waiting for Windows RAS to disconnect.";
+    if (!disconnected &&
+        !WaitForDisconnected(connection_, error, error_code)) {
       return false;
     }
     connection_ = nullptr;
@@ -290,6 +317,81 @@ bool RasEngine::DisconnectLocked(std::wstring* error, DWORD* error_code) {
 
   connected_ = false;
   return DeleteEphemeralEntry(error, error_code);
+}
+
+bool RasEngine::RecoverOwnedState(std::wstring* error, DWORD* error_code) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  if (connection_ != nullptr || connected_) {
+    *error_code = ERROR_ALREADY_EXISTS;
+    *error = L"Cannot recover stale RAS state while this engine is active.";
+    return false;
+  }
+
+  std::vector<RasConnectionInfo> connections;
+  DWORD result = api_->EnumerateConnections(&connections);
+  if (result != ERROR_SUCCESS) {
+    *error_code = result;
+    *error = ErrorMessage(result);
+    return false;
+  }
+  for (const auto& connection : connections) {
+    if (connection.entry_name.rfind(L"ESMAIRO-V-", 0) != 0) continue;
+    result = api_->HangUp(connection.handle);
+    if (result != ERROR_SUCCESS && result != ERROR_NO_CONNECTION) {
+      *error_code = result;
+      *error = ErrorMessage(result);
+      return false;
+    }
+    if (result == ERROR_SUCCESS &&
+        !WaitForDisconnected(connection.handle, error, error_code)) {
+      return false;
+    }
+  }
+
+  std::vector<std::wstring> entry_names;
+  result = api_->EnumerateEntries(&entry_names);
+  if (result != ERROR_SUCCESS) {
+    *error_code = result;
+    *error = ErrorMessage(result);
+    return false;
+  }
+  for (const auto& entry_name : entry_names) {
+    if (entry_name.rfind(L"ESMAIRO-V-", 0) != 0) continue;
+    result = api_->DeleteEntry(entry_name.c_str());
+    if (result != ERROR_SUCCESS &&
+        result != ERROR_CANNOT_FIND_PHONEBOOK_ENTRY) {
+      *error_code = result;
+      *error = ErrorMessage(result);
+      return false;
+    }
+  }
+  entry_name_.clear();
+  *error_code = ERROR_SUCCESS;
+  error->clear();
+  return true;
+}
+
+bool RasEngine::WaitForDisconnected(HRASCONN connection, std::wstring* error,
+                                    DWORD* error_code) {
+  RASCONNSTATUSW status{};
+  status.dwSize = sizeof(status);
+  for (int attempt = 0; attempt < kDisconnectPollAttempts; ++attempt) {
+    const DWORD result = api_->GetConnectStatus(connection, &status);
+    if (result == ERROR_INVALID_HANDLE || result == ERROR_NO_CONNECTION ||
+        (result == ERROR_SUCCESS &&
+         status.rasconnstate == RASCS_Disconnected)) {
+      return true;
+    }
+    if (result != ERROR_SUCCESS) {
+      *error_code = result;
+      *error = ErrorMessage(result);
+      return false;
+    }
+    api_->SleepFor(kDisconnectPollDelayMs);
+  }
+  *error_code = ERROR_TIMEOUT;
+  *error = L"Timed out waiting for Windows RAS to disconnect.";
+  return false;
 }
 
 bool RasEngine::GetStats(RasTransferStats* stats, std::wstring* error,

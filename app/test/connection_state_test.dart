@@ -23,6 +23,16 @@ void main() {
     }
   });
 
+  test('lifecycle accepts a native startup recovery failure', () {
+    expect(
+      ConnectionStateMachine.canTransition(
+        ConnectionStatus.disconnected,
+        ConnectionStatus.failed,
+      ),
+      isTrue,
+    );
+  });
+
   test('lifecycle rejects UI-only success', () {
     expect(
       ConnectionStateMachine.canTransition(

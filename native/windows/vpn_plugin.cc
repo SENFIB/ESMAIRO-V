@@ -14,6 +14,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -121,19 +122,19 @@ std::string RasErrorMessage(const std::wstring& message, DWORD code) {
 
 class SinkHandler : public flutter::StreamHandler<EncodableValue> {
  public:
+  using InitialEvent = std::function<EncodableMap()>;
+
   explicit SinkHandler(std::unique_ptr<flutter::EventSink<EncodableValue>>* sink,
-                       bool emit_initial_state)
-      : sink_(sink), emit_initial_state_(emit_initial_state) {}
+                       InitialEvent initial_event = nullptr)
+      : sink_(sink), initial_event_(std::move(initial_event)) {}
 
  protected:
   std::unique_ptr<flutter::StreamHandlerError<EncodableValue>> OnListenInternal(
       const EncodableValue*,
       std::unique_ptr<flutter::EventSink<EncodableValue>>&& events) override {
     *sink_ = std::move(events);
-    if (emit_initial_state_) {
-      EncodableMap initial;
-      initial[EncodableValue("status")] = EncodableValue("disconnected");
-      (*sink_)->Success(EncodableValue(initial));
+    if (initial_event_ != nullptr) {
+      (*sink_)->Success(EncodableValue(initial_event_()));
     }
     return nullptr;
   }
@@ -146,7 +147,7 @@ class SinkHandler : public flutter::StreamHandler<EncodableValue> {
 
  private:
   std::unique_ptr<flutter::EventSink<EncodableValue>>* sink_;
-  bool emit_initial_state_;
+  InitialEvent initial_event_;
 };
 
 }  // namespace
@@ -173,14 +174,14 @@ class VpnPlugin : public flutter::Plugin {
     state_channel_ = std::make_unique<flutter::EventChannel<EncodableValue>>(
         registrar_->messenger(), "esmairo_v/vpn/state",
         &flutter::StandardMethodCodec::GetInstance());
-    state_channel_->SetStreamHandler(
-        std::make_unique<SinkHandler>(&state_sink_, true));
+    state_channel_->SetStreamHandler(std::make_unique<SinkHandler>(
+        &state_sink_, [this]() { return InitialState(); }));
 
     stats_channel_ = std::make_unique<flutter::EventChannel<EncodableValue>>(
         registrar_->messenger(), "esmairo_v/vpn/stats",
         &flutter::StandardMethodCodec::GetInstance());
     stats_channel_->SetStreamHandler(
-        std::make_unique<SinkHandler>(&stats_sink_, false));
+        std::make_unique<SinkHandler>(&stats_sink_));
 
     if (registrar_->GetView() != nullptr) {
       window_ = registrar_->GetView()->GetNativeWindow();
@@ -198,6 +199,9 @@ class VpnPlugin : public flutter::Plugin {
             return std::nullopt;
           });
     }
+
+    startup_recovery_ok_ = engine_.RecoverOwnedState(
+        &startup_recovery_error_, &startup_recovery_code_);
   }
 
   ~VpnPlugin() override {
@@ -212,6 +216,21 @@ class VpnPlugin : public flutter::Plugin {
   }
 
  private:
+  EncodableMap InitialState() const {
+    if (startup_recovery_ok_) return State("disconnected");
+    EncodableMap state;
+    state[EncodableValue("status")] = EncodableValue("failed");
+    state[EncodableValue("errorCode")] =
+        EncodableValue(RasErrorCode(startup_recovery_code_));
+    state[EncodableValue("errorComponent")] =
+        EncodableValue("windows_ras_recovery");
+    state[EncodableValue("errorMessage")] = EncodableValue(
+        RasErrorMessage(startup_recovery_error_, startup_recovery_code_));
+    state[EncodableValue("nativeErrorCode")] =
+        EncodableValue(static_cast<int64_t>(startup_recovery_code_));
+    return state;
+  }
+
   void HandleMethodCall(
       const flutter::MethodCall<EncodableValue>& call,
       std::unique_ptr<flutter::MethodResult<EncodableValue>> result) {
@@ -230,6 +249,8 @@ class VpnPlugin : public flutter::Plugin {
       response[EncodableValue("domainRouting")] = EncodableValue(false);
       response[EncodableValue("ipRouting")] = EncodableValue(false);
       response[EncodableValue("killSwitch")] = EncodableValue(false);
+      response[EncodableValue("startupRecovery")] =
+          EncodableValue(startup_recovery_ok_ ? "clean" : "failed");
       result->Success(EncodableValue(response));
       return;
     }
@@ -294,6 +315,16 @@ class VpnPlugin : public flutter::Plugin {
       result->Error("INVALID_STATE_TRANSITION",
                     "A Windows RAS tunnel is already connected.",
                     FailureDetails("windows_ras", false));
+      return;
+    }
+    startup_recovery_ok_ = engine_.RecoverOwnedState(
+        &startup_recovery_error_, &startup_recovery_code_);
+    if (!startup_recovery_ok_) {
+      busy_ = false;
+      result->Error(
+          RasErrorCode(startup_recovery_code_),
+          RasErrorMessage(startup_recovery_error_, startup_recovery_code_),
+          FailureDetails("windows_ras_recovery", true));
       return;
     }
     const EncodableMap* profile = AsMap(Find(*arguments, "profile"));
@@ -607,6 +638,9 @@ class VpnPlugin : public flutter::Plugin {
   std::unique_ptr<flutter::EventSink<EncodableValue>> state_sink_;
   std::unique_ptr<flutter::EventSink<EncodableValue>> stats_sink_;
   RasEngine engine_;
+  bool startup_recovery_ok_ = true;
+  std::wstring startup_recovery_error_;
+  DWORD startup_recovery_code_ = ERROR_SUCCESS;
   HWND window_ = nullptr;
   int window_proc_id_ = -1;
   std::thread worker_;
