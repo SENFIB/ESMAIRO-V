@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:esmairo_v/core/engine/vpn_error.dart';
 import 'package:esmairo_v/core/models/network_settings.dart';
@@ -17,6 +18,64 @@ const noRouting = NativeCapabilities(
 );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('connect refreshes volatile native capabilities', () async {
+    const channel = MethodChannel('esmairo_v/vpn');
+    var capabilityCalls = 0;
+    var connectCalls = 0;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'getCapabilities') {
+        capabilityCalls++;
+        return {
+          'interfaceVersion': 1,
+          'platform': 'android',
+          'osVersion': 'API 34',
+          'protocols': ['ikev2'],
+          'appRouting': false,
+          'domainRouting': false,
+          'ipRouting': false,
+          'killSwitch': capabilityCalls > 1,
+          'dnsProtection': capabilityCalls > 1,
+        };
+      }
+      if (call.method == 'connect') {
+        connectCalls++;
+        return null;
+      }
+      throw PlatformException(code: 'UNEXPECTED_METHOD');
+    });
+    addTearDown(() => TestDefaultBinaryMessengerBinding
+        .instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null));
+
+    final bridge = NativeVpnBridge();
+    final initial = await bridge.capabilities();
+    expect(initial.killSwitch, isFalse);
+
+    final profile = VpnProfile.create(
+      name: 'Refresh test',
+      server: 'vpn.example.com',
+      vpnType: VpnType.ikev2,
+      username: 'user',
+      ikev2: const Ikev2Config(),
+    );
+    await bridge.connect(
+      profile: profile,
+      credentials: const {'password': 'not-persisted'},
+      rules: const [],
+      mode: TunnelMode.full,
+      settings: const NetworkSettings(
+        killSwitchMode: KillSwitchMode.strict,
+        dnsLeakProtection: true,
+      ),
+    );
+
+    expect(capabilityCalls, 2);
+    expect(connectCalls, 1);
+  });
+
   test('full tunnel permits redundant VPN rules', () {
     NativeCapabilityPreflight.ensureSupported(
       capabilities: noRouting,

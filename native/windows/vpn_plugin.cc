@@ -296,17 +296,7 @@ class VpnPlugin : public flutter::Plugin {
           });
     }
 
-    std::wstring wfp_error;
-    DWORD wfp_code = ERROR_SUCCESS;
-    const bool wfp_ok = protection_.Recover(&wfp_error, &wfp_code);
-    const bool ras_ok = engine_.RecoverOwnedState(
-        &startup_recovery_error_, &startup_recovery_code_);
-    startup_recovery_ok_ = wfp_ok && ras_ok;
-    if (!wfp_ok) {
-      startup_recovery_error_ = L"Could not remove stale WFP protection: " +
-                                wfp_error;
-      startup_recovery_code_ = wfp_code;
-    }
+    RecoverNativeState();
   }
 
   ~VpnPlugin() override {
@@ -323,6 +313,35 @@ class VpnPlugin : public flutter::Plugin {
   }
 
  private:
+  bool RecoverNativeState() {
+    startup_recovery_error_.clear();
+    startup_recovery_code_ = ERROR_SUCCESS;
+    startup_recovery_component_ = "windows_ras_recovery";
+
+    // Persistent WFP policy may be the only barrier preventing stale routes or
+    // RAS state from leaking traffic. Keep it installed until route/RAS cleanup
+    // succeeds, then remove the owned filters as the final recovery step.
+    if (!engine_.RecoverOwnedState(
+            &startup_recovery_error_, &startup_recovery_code_)) {
+      startup_recovery_ok_ = false;
+      return false;
+    }
+
+    std::wstring wfp_error;
+    DWORD wfp_code = ERROR_SUCCESS;
+    if (!protection_.Recover(&wfp_error, &wfp_code)) {
+      startup_recovery_error_ = L"Could not remove stale WFP protection: " +
+                                wfp_error;
+      startup_recovery_code_ = wfp_code;
+      startup_recovery_component_ = "windows_wfp_recovery";
+      startup_recovery_ok_ = false;
+      return false;
+    }
+
+    startup_recovery_ok_ = true;
+    return true;
+  }
+
   EncodableMap InitialState() const {
     if (startup_recovery_ok_) return State("disconnected");
     EncodableMap state;
@@ -330,7 +349,7 @@ class VpnPlugin : public flutter::Plugin {
     state[EncodableValue("errorCode")] =
         EncodableValue(RasErrorCode(startup_recovery_code_));
     state[EncodableValue("errorComponent")] =
-        EncodableValue("windows_native_recovery");
+        EncodableValue(startup_recovery_component_);
     state[EncodableValue("errorMessage")] = EncodableValue(
         RasErrorMessage(startup_recovery_error_, startup_recovery_code_));
     state[EncodableValue("nativeErrorCode")] =
@@ -444,18 +463,12 @@ class VpnPlugin : public flutter::Plugin {
                     FailureDetails("windows_ras", false));
       return;
     }
-    startup_recovery_ok_ = protection_.Recover(
-        &startup_recovery_error_, &startup_recovery_code_);
-    if (startup_recovery_ok_) {
-      startup_recovery_ok_ = engine_.RecoverOwnedState(
-          &startup_recovery_error_, &startup_recovery_code_);
-    }
-    if (!startup_recovery_ok_) {
+    if (!RecoverNativeState()) {
       busy_ = false;
       result->Error(
           RasErrorCode(startup_recovery_code_),
           RasErrorMessage(startup_recovery_error_, startup_recovery_code_),
-          FailureDetails("windows_ras_recovery", true));
+          FailureDetails(startup_recovery_component_, true));
       return;
     }
     const EncodableMap* profile = AsMap(Find(*arguments, "profile"));
@@ -973,6 +986,7 @@ class VpnPlugin : public flutter::Plugin {
   bool startup_recovery_ok_ = true;
   std::wstring startup_recovery_error_;
   DWORD startup_recovery_code_ = ERROR_SUCCESS;
+  std::string startup_recovery_component_ = "windows_native_recovery";
   HWND window_ = nullptr;
   int window_proc_id_ = -1;
   std::thread worker_;

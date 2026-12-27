@@ -175,7 +175,10 @@ class NativeVpnBridge {
         message: issues.first.message,
       );
     }
-    final native = await capabilities();
+    // Capabilities can change while the app is open (notably Android
+    // Always-on lockdown and optional native dependencies). Never authorize a
+    // connection from a stale capability snapshot.
+    final native = await capabilities(refresh: true);
     if (!native.protocols.contains(profile.vpnType)) {
       throw VpnFailure(
         code: VpnErrorCode.engineNotAvailable,

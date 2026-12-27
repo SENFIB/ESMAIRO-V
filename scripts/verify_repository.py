@@ -75,6 +75,14 @@ registry = (ROOT / "app/lib/core/engine/protocol_registry.dart").read_text(encod
 if "PPTP is cryptographically obsolete" not in registry:
     failures.append("protocol registry does not document disabled PPTP")
 
+windows_plugin = (ROOT / "native/windows/vpn_plugin.cc").read_text(encoding="utf-8")
+recovery = windows_plugin[
+    windows_plugin.index("bool RecoverNativeState()") :
+    windows_plugin.index("EncodableMap InitialState()")
+]
+if recovery.index("engine_.RecoverOwnedState") > recovery.index("protection_.Recover"):
+    failures.append("Windows startup recovery removes WFP before RAS/routes")
+
 if failures:
     print("REPOSITORY CONTRACT CHECKS FAILED")
     for failure in failures:
