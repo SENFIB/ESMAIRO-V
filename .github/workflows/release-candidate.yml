@@ -120,34 +120,92 @@ jobs:
         working-directory: app
         run: |
           $ErrorActionPreference = 'Stop'
-          flutter config --enable-windows-desktop
-          flutter pub get --enforce-lockfile
-          flutter build windows --release
-          ctest --test-dir build/windows/x64 -C Release --output-on-failure --no-tests=error
+          New-Item -ItemType Directory -Force ../reports | Out-Null
+          Start-Transcript -Path ../reports/windows-release-candidate.txt -Force
+          try {
+            flutter config --enable-windows-desktop
+            flutter pub get --enforce-lockfile
+            flutter build windows --release
+            if ($LASTEXITCODE -ne 0) { throw 'Windows Release build failed.' }
+            ctest --test-dir build/windows/x64 -C Release `
+              --output-on-failure --no-tests=error
+            if ($LASTEXITCODE -ne 0) { throw 'Windows Release tests failed.' }
 
-          $releaseDir = (Resolve-Path build/windows/x64/runner/Release).Path
-          $outputDir = New-Item -ItemType Directory -Force ../release/windows
-          Compress-Archive -Path "$releaseDir/*" `
-            -DestinationPath "$outputDir/ESMAIRO-V-windows-x64-unsigned.zip"
+            $releaseDir = (Resolve-Path build/windows/x64/runner/Release).Path
+            $outputDir = New-Item -ItemType Directory -Force ../release/windows
+            Compress-Archive -Path "$releaseDir/*" `
+              -DestinationPath "$outputDir/ESMAIRO-V-windows-x64-unsigned.zip"
 
-          $wixDir = New-Item -ItemType Directory -Force build/windows/wix
-          $harvest = "$wixDir/Harvest.wxs"
-          & heat.exe dir $releaseDir -nologo -cg ApplicationFiles `
-            -dr INSTALLFOLDER -srd -sfrag -gg -var var.ReleaseDir `
-            -out $harvest
-          if ($LASTEXITCODE -ne 0) { throw 'WiX harvesting failed.' }
-          & candle.exe -nologo -arch x64 "-dReleaseDir=$releaseDir" `
-            -out "$wixDir/" ../packaging/windows/Product.wxs $harvest
-          if ($LASTEXITCODE -ne 0) { throw 'WiX compilation failed.' }
-          & light.exe -nologo -sice:ICE61 `
-            -out "$outputDir/ESMAIRO-V-windows-x64-unsigned.msi" `
-            "$wixDir/Product.wixobj" "$wixDir/Harvest.wixobj"
-          if ($LASTEXITCODE -ne 0) { throw 'WiX linking failed.' }
+            $wixBin = @(
+              (Get-Command heat.exe -ErrorAction SilentlyContinue | `
+                Select-Object -ExpandProperty Source -First 1 | Split-Path),
+              "${env:ProgramFiles(x86)}\WiX Toolset v3.14\bin",
+              "${env:ProgramFiles(x86)}\WiX Toolset v3.11\bin"
+            ) | Where-Object { $_ -and (Test-Path "$_\heat.exe") } | `
+              Select-Object -First 1
+            if (-not $wixBin) { throw 'WiX Toolset v3 was not found.' }
+            Write-Host "Using WiX from $wixBin"
 
-          Get-ChildItem $outputDir -File -Exclude SHA256SUMS.txt | ForEach-Object {
-            $hash = Get-FileHash $_.FullName -Algorithm SHA256
-            "$($hash.Hash.ToLower())  $($_.Name)"
-          } | Set-Content "$outputDir/SHA256SUMS.txt"
+            $wixDir = New-Item -ItemType Directory -Force build/windows/wix
+            $harvest = "$wixDir/Harvest.wxs"
+            & "$wixBin\heat.exe" dir $releaseDir -nologo `
+              -cg ApplicationFiles -dr INSTALLFOLDER -srd -sfrag -gg `
+              -var var.ReleaseDir -out $harvest
+            if ($LASTEXITCODE -ne 0) { throw 'WiX harvesting failed.' }
+            & "$wixBin\candle.exe" -nologo -arch x64 `
+              "-dReleaseDir=$releaseDir" -out "$wixDir\" `
+              ../packaging/windows/Product.wxs $harvest
+            if ($LASTEXITCODE -ne 0) { throw 'WiX compilation failed.' }
+            $msi = "$outputDir/ESMAIRO-V-windows-x64-unsigned.msi"
+            & "$wixBin\light.exe" -nologo -sice:ICE61 -out $msi `
+              "$wixDir/Product.wixobj" "$wixDir/Harvest.wixobj"
+            if ($LASTEXITCODE -ne 0) { throw 'WiX linking failed.' }
+            if (-not (Test-Path $msi)) { throw 'WiX did not produce an MSI.' }
+
+            $installLog = (Resolve-Path ../reports).Path + '\\windows-msi-install.log'
+            $uninstallLog = (Resolve-Path ../reports).Path + '\\windows-msi-uninstall.log'
+            $install = Start-Process msiexec.exe -Wait -PassThru -ArgumentList @(
+              '/i', (Resolve-Path $msi).Path, '/qn', '/norestart',
+              '/l*v', $installLog
+            )
+            if ($install.ExitCode -notin @(0, 3010)) {
+              throw "MSI clean install failed with exit code $($install.ExitCode)."
+            }
+            $installedCleanup = Join-Path $env:ProgramFiles `
+              'ESMAIRO V\esmairo_v_cleanup.exe'
+            if (-not (Test-Path $installedCleanup)) {
+              throw 'MSI installation did not deploy the cleanup utility.'
+            }
+            $uninstall = Start-Process msiexec.exe -Wait -PassThru `
+              -ArgumentList @('/x', (Resolve-Path $msi).Path, '/qn',
+                '/norestart', '/l*v', $uninstallLog)
+            if ($uninstall.ExitCode -notin @(0, 3010)) {
+              throw "MSI clean uninstall failed with exit code $($uninstall.ExitCode)."
+            }
+            if (Test-Path $installedCleanup) {
+              throw 'MSI uninstall left the cleanup utility installed.'
+            }
+
+            Get-ChildItem $outputDir -File -Exclude SHA256SUMS.txt | `
+              ForEach-Object {
+                $hash = Get-FileHash $_.FullName -Algorithm SHA256
+                "$($hash.Hash.ToLower())  $($_.Name)"
+              } | Set-Content "$outputDir/SHA256SUMS.txt"
+          } finally {
+            Stop-Transcript
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows-release-candidate-report
+          path: reports/windows-*.txt
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows-msi-validation-logs
+          path: reports/windows-msi-*.log
+          if-no-files-found: warn
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ESMAIRO-V-windows-x64-unsigned
