@@ -32,6 +32,7 @@ class WireGuardEngine(private val activity: Activity) {
     private var waitingForNetwork = false
     private var recoveryTimeout: Runnable? = null
     private var restartAttempts = 0
+    private var autoReconnect = true
     private var currentProfileId: String? = null
     private var currentProfileName: String? = null
     private var currentMode = "full"
@@ -51,7 +52,15 @@ class WireGuardEngine(private val activity: Activity) {
             if (newState != Tunnel.State.DOWN) return
             handler.post {
                 if (!intentionalDisconnect && currentProfileId != null) {
-                    beginRestart("The WireGuard tunnel stopped unexpectedly.")
+                    if (autoReconnect) {
+                        beginRestart("The WireGuard tunnel stopped unexpectedly.")
+                    } else {
+                        failAndStop(
+                            "SERVER_UNAVAILABLE",
+                            "android_wireguard",
+                            "The WireGuard tunnel stopped and automatic reconnect is disabled.",
+                        )
+                    }
                 }
             }
         }
@@ -99,6 +108,7 @@ class WireGuardEngine(private val activity: Activity) {
         previousTx = 0
         previousStatsAt = 0
         restartAttempts = 0
+        autoReconnect = settings["autoReconnect"] as? Boolean ?: true
         waitingForNetwork = false
         clearRecoveryTimeout()
         emit("initializing", protocol = "wireguard")
@@ -245,6 +255,14 @@ class WireGuardEngine(private val activity: Activity) {
                         currentProfileId == null ||
                         intentionalDisconnect
                     ) return@post
+                    if (!autoReconnect) {
+                        failAndStop(
+                            "SERVER_UNAVAILABLE",
+                            "android_wireguard_network",
+                            "The underlying network was lost and automatic reconnect is disabled.",
+                        )
+                        return@post
+                    }
                     waitingForNetwork = true
                     connected = false
                     generation++ // Cancel the active statistics/handshake poll.

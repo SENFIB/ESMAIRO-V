@@ -539,6 +539,12 @@ class VpnPlugin : public flutter::Plugin {
     current_profile_name_ = profile_name;
     current_protocol_ = protocol;
     current_mode_ = mode;
+    const auto* auto_reconnect_value = Find(*settings, "autoReconnect");
+    const auto* auto_reconnect = auto_reconnect_value == nullptr
+                                     ? nullptr
+                                     : std::get_if<bool>(auto_reconnect_value);
+    current_auto_reconnect_ =
+        auto_reconnect == nullptr ? true : *auto_reconnect;
     QueueState(State("connecting"));
     if (worker_.joinable()) worker_.join();
     worker_ = std::thread([this, config = std::move(config)]() mutable {
@@ -675,6 +681,32 @@ class VpnPlugin : public flutter::Plugin {
     if (!engine_.GetStats(&stats, &error, &error_code)) {
       KillTimer(window_, kStatsTimer);
       if (busy_.exchange(true)) return;
+      if (!current_auto_reconnect_) {
+        auto state = State("failed");
+        state[EncodableValue("errorCode")] =
+            EncodableValue(RasErrorCode(error_code));
+        state[EncodableValue("errorComponent")] =
+            EncodableValue("windows_ras_monitor");
+        state[EncodableValue("errorMessage")] = EncodableValue(
+            RasErrorMessage(error, error_code) +
+            " Automatic reconnect is disabled.");
+        state[EncodableValue("nativeErrorCode")] =
+            EncodableValue(static_cast<int64_t>(error_code));
+        if (worker_.joinable()) worker_.join();
+        worker_ = std::thread([this, state = std::move(state)]() mutable {
+          std::wstring cleanup_error;
+          DWORD cleanup_code = ERROR_SUCCESS;
+          if (!engine_.Disconnect(&cleanup_error, &cleanup_code)) {
+            const std::string message = StringAt(state, "errorMessage") +
+                " Cleanup also failed: " +
+                RasErrorMessage(cleanup_error, cleanup_code);
+            state[EncodableValue("errorMessage")] = EncodableValue(message);
+          }
+          QueueState(std::move(state));
+          busy_ = false;
+        });
+        return;
+      }
       QueueState(State("reconnecting"));
       if (worker_.joinable()) worker_.join();
       worker_ = std::thread(
@@ -787,6 +819,7 @@ class VpnPlugin : public flutter::Plugin {
   std::string current_profile_name_;
   std::string current_protocol_;
   std::string current_mode_ = "full";
+  bool current_auto_reconnect_ = true;
   uint64_t last_received_ = 0;
   uint64_t last_sent_ = 0;
   std::chrono::steady_clock::time_point last_stats_time_ =
