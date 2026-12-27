@@ -1,30 +1,31 @@
 # ESMAIRO V Implementation Roadmap
 
-A phase is marked complete only after its acceptance evidence exists. Source code alone is not a pass.
+A phase advances only when its acceptance evidence exists. Source presence alone establishes at most `IMPLEMENTED`.
 
-| Phase | Scope | Current status | Exit evidence required |
+| Phase | Scope | Current evidence | Exit evidence required |
 |---:|---|---|---|
-| 1 | Repository audit | **Complete** | engineering audit, roadmap, and compatibility matrix checked in |
-| 2 | Repair Windows native build | **Implemented; unverified** | clean Windows CI build of Flutter runner and C++ RAS plugin |
-| 3 | Establish real Windows VPN | **Implemented; device validation pending** | controlled IKEv2, SSTP, and L2TP connects; server-observed client; route/DNS evidence; clean disconnect |
-| 4 | Windows application routing | **Not implemented** | signed WFP callout/redirect design and packet-capture tests by executable identity |
-| 5 | Windows domain/IP routing | **Not implemented** | IPv4/IPv6 policy tests and conservative domain-classifier tests |
-| 6 | Android VPN transport | **API 30+ IKEv2 implemented; build/device validation pending** | API 30/34 physical-device tests; Android 8–10 backend decision |
-| 7 | Android application routing | **Not implemented** | real `VpnService` transport plus allowed/disallowed package tests |
-| 8 | Android domain/IP routing | **Not implemented** | packet-forwarder policy tests on IPv4/IPv6 and encrypted-DNS limitations |
-| 9 | VPN Gate shared profiles | **Implemented in shared layer; transport validation pending** | discovery parser/unit tests, naming race tests, real compatible server connects |
-| 10 | DNS protection and kill switch | **Not implemented** | leak suite, crash/forced-loss/reboot tests, cleanup proof |
-| 11 | Flutter UI integration | **In progress** | all sections functional, complete Persian/English copy, accessibility/golden tests |
-| 12 | Integration and release | **Not started** | signed APK, Windows installer, SBOM/licenses, full device matrix |
+| 1 | Repository audit | `IMPLEMENTED`, `TEST VERIFIED` | engineering audit, roadmap, compatibility matrix, and repository-contract checks |
+| 2 | Repair Windows native build | `IMPLEMENTED`, `BUILD VERIFIED` | satisfied by Windows 2022 Actions build `52084577080` |
+| 3 | Establish real Windows VPN | `IMPLEMENTED`, `BUILD VERIFIED` | native lifecycle tests plus controlled IKEv2, SSTP, and L2TP connects; server-observed client; route/DNS evidence; clean disconnect |
+| 4 | Windows application routing | `NOT IMPLEMENTED` | signed WFP callout/redirect design and packet-capture tests by executable identity |
+| 5 | Windows domain/IP routing | `NOT IMPLEMENTED` | IPv4/IPv6 policy tests and conservative domain-classifier tests |
+| 6 | Android VPN transport | `IMPLEMENTED`, `BUILD VERIFIED` for API 30+ IKEv2; `NOT IMPLEMENTED` for API 26–29 | API 30/34 physical-device tests; Android 8–10 backend decision |
+| 7 | Android application routing | `NOT IMPLEMENTED` | real `VpnService` transport plus allowed/disallowed package tests |
+| 8 | Android domain/IP routing | `NOT IMPLEMENTED` | packet-forwarder policy tests on IPv4/IPv6 and encrypted-DNS limitations |
+| 9 | VPN Gate shared profiles | `IMPLEMENTED`, `TEST VERIFIED`; compatible transport connection `BLOCKED` | real compatible server connects without automating volunteer endpoints in public CI |
+| 10 | DNS protection and kill switch | `NOT IMPLEMENTED` | leak suite, crash/forced-loss/reboot tests, cleanup proof |
+| 11 | Complete Flutter UI/localization scope | `NOT IMPLEMENTED` | all sections functional, complete Persian/English copy, accessibility/golden tests |
+| 12 | Integration and release | `NOT IMPLEMENTED` | signed APK, Windows installer, SBOM/licenses, full device matrix |
 
 ## Immediate work queue
 
 ### Build gate
 
-1. Run the new Windows CI job; resolve MSVC/Windows SDK issues without weakening warnings.
-2. Run Flutter analysis/unit tests and Android Kotlin compilation.
-3. Generate and commit `app/pubspec.lock` from the pinned Flutter SDK.
-4. Record logs as CI artifacts; never convert a failed native job into an allowed failure.
+1. `BUILD VERIFIED` — Windows Flutter runner and C++ RAS plugin on Windows 2022 in Actions run `52084577080`.
+2. `BUILD VERIFIED` — Android debug APK and Kotlin platform-IKEv2 source in the same run.
+3. `TEST VERIFIED` — Flutter analysis/unit tests and repository-contract checks in the same run.
+4. Generate and commit `app/pubspec.lock` from the pinned Flutter SDK.
+5. Continue recording logs as CI artifacts; never convert a failed native job into an allowed failure.
 
 ### Transport gate
 
@@ -52,8 +53,9 @@ A phase is marked complete only after its acceptance evidence exists. Source cod
 
 ## Acceptance test policy
 
-- `PASS` requires a command log or real-device artifact from the named platform.
-- `IMPLEMENTED` without execution is not `PASS`.
-- An API returning success is not connection proof; an OS-confirmed tunnel plus traffic observation is required.
+- Capability evidence uses only `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED`, `DEVICE VERIFIED`, `NOT IMPLEMENTED`, and `BLOCKED`.
+- `BUILD VERIFIED`, `TEST VERIFIED`, or `DEVICE VERIFIED` requires a command log or device artifact from the named platform.
+- `IMPLEMENTED` without execution is not `BUILD VERIFIED`, `TEST VERIFIED`, or `DEVICE VERIFIED`.
+- An API returning success is not connection proof; `DEVICE VERIFIED` requires an OS-confirmed tunnel plus traffic observation.
 - Connectivity secrets belong only in the protected device-lab secret store.
 - Public CI must not connect to arbitrary VPN Gate volunteers as an automated test.

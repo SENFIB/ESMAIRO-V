@@ -1,32 +1,32 @@
 # Platform Compatibility
 
-This matrix describes code that is present in the repository. “Integrated” is not a connectivity-test result.
+This matrix separates source, build, test, and device evidence. `BUILD VERIFIED` is not a connectivity-test result.
 
 ## Operating systems
 
 | Capability | Windows 10/11 x64 | Android 8–10 (API 26–29) | Android 11+ (API 30+) |
 |---|---|---|---|
-| Flutter UI/profile storage | expected; build pending CI | expected; build pending CI | expected; build pending CI |
-| Native VPN transport | Windows RAS for selected protocols | none integrated | Android platform IKEv2 |
-| Full tunnel | RAS: L2TP/IKEv2/SSTP | unavailable | IKEv2 only |
-| Per-app routing | unavailable; WFP redirect/callout required | unavailable | unavailable with `PlatformVpnProfile`; requires `VpnService` transport |
-| Domain routing | unavailable | unavailable | unavailable |
-| IP/CIDR policy routing | unavailable | unavailable | unavailable |
-| Custom DNS | rejected by current backend | unavailable | rejected by current backend; gateway DNS only |
-| Kill switch | unavailable/rejected | unavailable | app cannot programmatically enforce Always-on lockdown; rejected |
-| Secure secrets | `flutter_secure_storage` Windows backend; build test pending | Android secure backend; build test pending | Android secure backend; build test pending |
+| Flutter UI/profile storage | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` | `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED` |
+| Native VPN transport | RAS for selected protocols: `IMPLEMENTED`, `BUILD VERIFIED` | `NOT IMPLEMENTED` | platform IKEv2: `IMPLEMENTED`, `BUILD VERIFIED` |
+| Full tunnel | L2TP/IKEv2/SSTP: `IMPLEMENTED`, `BUILD VERIFIED` | `NOT IMPLEMENTED` | IKEv2: `IMPLEMENTED`, `BUILD VERIFIED` |
+| Per-app routing | `NOT IMPLEMENTED`; WFP redirect/callout required | `NOT IMPLEMENTED` | `NOT IMPLEMENTED`; `PlatformVpnProfile` cannot enforce app lists |
+| Domain routing | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` |
+| IP/CIDR policy routing | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` |
+| Custom DNS | `NOT IMPLEMENTED`; rejected by current backend | `NOT IMPLEMENTED` | `NOT IMPLEMENTED`; gateway DNS only |
+| Kill switch | `NOT IMPLEMENTED`; rejected | `NOT IMPLEMENTED` | `NOT IMPLEMENTED`; app cannot programmatically enforce Always-on lockdown |
+| Secure secrets | `IMPLEMENTED`, `BUILD VERIFIED`; device behavior `BLOCKED` | `IMPLEMENTED`, `BUILD VERIFIED`; device behavior `BLOCKED` | `IMPLEMENTED`, `BUILD VERIFIED`; device behavior `BLOCKED` |
 
 ## Protocol registry
 
 | Protocol | Windows backend/status | Android backend/status | Authentication currently modeled | Limitations |
 |---|---|---|---|---|
-| L2TP/IPsec | Windows RAS, integrated source | unavailable | username/password + PSK | Windows full tunnel only; device test pending |
-| IKEv2/IPsec | Windows RAS, integrated source | `VpnManager` + `Ikev2VpnProfile`, API 30+ | EAP username/password; Android PSK; certificate model pending | full tunnel only; Windows PSK is rejected |
-| SSTP | Windows RAS, integrated source | unavailable | username/password | Windows full tunnel only |
-| OpenVPN | no transport | no transport | public `.ovpn` config and credential reference | VPN Gate profiles can be saved but connect is rejected |
-| WireGuard | no WireGuardNT backend | no WireGuard tunnel library | public peer config + secure private-key reference | connect is rejected |
-| SoftEther VPN | no client integration | no maintained embedded client integrated | metadata only | connect is rejected |
-| PPTP | disabled | disabled | none | obsolete security design |
+| L2TP/IPsec | RAS: `IMPLEMENTED`, `BUILD VERIFIED` | `NOT IMPLEMENTED` | username/password + PSK | Windows full tunnel only; device validation `BLOCKED` |
+| IKEv2/IPsec | RAS: `IMPLEMENTED`, `BUILD VERIFIED` | `VpnManager` API 30+: `IMPLEMENTED`, `BUILD VERIFIED` | EAP username/password; Android PSK; certificate model pending | full tunnel only; Windows PSK is rejected; device validation `BLOCKED` |
+| SSTP | RAS: `IMPLEMENTED`, `BUILD VERIFIED` | `NOT IMPLEMENTED` | username/password | Windows full tunnel only; device validation `BLOCKED` |
+| OpenVPN | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | public `.ovpn` config and credential reference | VPN Gate profiles can be saved but connect is rejected |
+| WireGuard | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | public peer config + secure private-key reference | connect is rejected |
+| SoftEther VPN | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | metadata only | connect is rejected |
+| PPTP | `NOT IMPLEMENTED` by policy | `NOT IMPLEMENTED` by policy | none | obsolete security design |
 
 ## VPN Gate
 

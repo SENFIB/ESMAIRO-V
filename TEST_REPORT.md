@@ -1,70 +1,67 @@
 # ESMAIRO V Test and Validation Report
 
 **Updated:** 2026-12-27
-**Rule:** only executed tests are marked PASS.
 
-Legend: **PASS** executed successfully · **FAIL** executed and failed · **NOT RUN** no evidence yet.
+**Evidence vocabulary:** `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED`, `DEVICE VERIFIED`, `NOT IMPLEMENTED`, `BLOCKED`.
 
-## Audit environment
+## Environments
 
-Linux sandbox with Python 3.11.2. The environment has no Flutter/Dart, Java/Android SDK, CMake/MSVC/Windows SDK, Android device, Windows administrator session, or controlled VPN server.
+The local Linux sandbox provides Python 3.11 but does not provide Flutter/Dart, Java/Android SDK, CMake/MSVC/Windows SDK, an Android device, a Windows administrator session, or controlled VPN endpoints.
 
-## Executed in this worktree
+GitHub Actions provides pinned Flutter 3.24.5 Linux/Windows workers, Android tooling, and a Windows 2022 MSVC/Windows SDK worker. It can establish build and unit-test evidence; it is not a VPN device lab.
 
-| Test | Result | Command/evidence |
+## Executed evidence
+
+| Scope | Evidence state | Command or artifact |
 |---|---|---|
-| Python split-policy reference | PASS | `python3 scripts/splittunnel_engine.py` |
-| Repository static contracts | PASS after audit docs created | `python3 scripts/verify_repository.py` |
-| Flutter analysis | NOT RUN | Flutter executable unavailable |
-| Flutter unit tests | NOT RUN | Flutter executable unavailable |
-| Android Kotlin/APK build | NOT RUN | Java/Android/Flutter unavailable |
-| Windows C++/Flutter build | NOT RUN | Windows/MSVC/Flutter unavailable |
+| Python split-policy reference | `TEST VERIFIED` | local `python3 scripts/splittunnel_engine.py` and Actions run `52084577080` |
+| Repository source contracts | `TEST VERIFIED` | local `python3 scripts/verify_repository.py` and Actions run `52084577080` |
+| Flutter static analysis | `TEST VERIFIED` | Flutter 3.24.5 `flutter analyze`, Actions job `161048981998` |
+| Flutter unit tests | `TEST VERIFIED` | Flutter 3.24.5 `flutter test --reporter expanded`, Actions job `161048981998` |
+| Android Kotlin/debug APK build | `BUILD VERIFIED` | Actions job `161048981905` |
+| Windows Flutter/C++ RAS executable build | `BUILD VERIFIED` | Actions job `161048981946` |
 
-The static contract check verifies source relationships; it is not build or connectivity evidence.
+All four jobs in Actions run `52084577080` completed successfully at commit `d3faae4`. The Windows job compiled and linked the RAS engine and plugin into the runner; the Android job compiled the platform-IKEv2 Kotlin source into a debug APK.
 
-## Unit tests present but not executed locally
+The source-contract and policy-reference checks are not native transport evidence. The Windows and Android builds are not authentication, traffic, route, DNS, leak, recovery, cleanup, or real-device evidence.
 
-- Routing priority, domain/subdomain matching, IPv4/IPv6 CIDR and range behavior, invalid prefix fail-closed behavior.
+## Flutter test coverage that executed
+
+- Routing priority, domain/subdomain matching, IPv4/IPv6 CIDR and range behavior, and invalid-prefix fail-closed behavior.
 - Profile metadata secret exclusion and stable identity.
-- VPN Gate concurrent sequential naming, deletion reuse, exact custom-name preservation, duplicate rejection, restart persistence, and contextual default credentials.
-- VPN Gate CSV format detection and malformed payload handling.
+- VPN Gate serialized naming, deletion reuse, exact custom-name preservation, duplicate rejection, restart persistence, contextual default credentials, CSV format detection, and malformed payload handling.
 - Connection state-machine valid and invalid transitions.
 
-These become PASS only if the Flutter CI job executes successfully.
+These areas are `TEST VERIFIED` at the shared Dart layer. They do not establish native policy enforcement.
 
 ## Native acceptance matrix
 
-| Acceptance test | Windows | Android | Notes |
+| Capability | Windows evidence | Android evidence | Notes |
 |---|---|---|---|
-| Native project builds | NOT RUN | NOT RUN | separate CI jobs added |
-| IKEv2 successful connection | NOT RUN | NOT RUN | controlled server/device required |
-| L2TP/IPsec successful connection | NOT RUN | unavailable | Windows RAS only |
-| SSTP successful connection | NOT RUN | unavailable | Windows RAS only |
-| OpenVPN successful connection | unavailable | unavailable | no backend integrated |
-| WireGuard successful connection | unavailable | unavailable | no backend integrated |
-| SoftEther successful connection | unavailable | unavailable | no backend integrated |
-| Verified disconnect/restoration | NOT RUN | NOT RUN | requires route/DNS snapshots |
-| Full tunnel IPv4/IPv6 | NOT RUN | NOT RUN | source accepts full mode only |
-| Per-app split tunnel | unavailable | unavailable | no native enforcement |
-| Domain routing | unavailable | unavailable | no classifier/proxy |
-| IP/CIDR routing | unavailable | unavailable | no native enforcement |
-| DNS leak protection | unavailable | unavailable | not advertised by native backend |
-| Kill switch | unavailable | unavailable | non-disabled policy is rejected |
-| Reconnection/network change | NOT RUN | NOT RUN | no pass claim |
-| Crash/reboot cleanup | NOT RUN | NOT RUN | device lab required |
-| VPN Gate compatible connection | NOT RUN | NOT RUN | volunteer servers are not public-CI test targets |
+| Native project build | `BUILD VERIFIED` | `BUILD VERIFIED` | Actions run `52084577080` |
+| IKEv2 successful connection | `BLOCKED` | `BLOCKED` | controlled endpoint and device required |
+| L2TP/IPsec successful connection | `BLOCKED` | `NOT IMPLEMENTED` | Windows RAS only |
+| SSTP successful connection | `BLOCKED` | `NOT IMPLEMENTED` | Windows RAS only |
+| OpenVPN successful connection | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | no transport integrated |
+| WireGuard successful connection | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | no transport integrated |
+| SoftEther successful connection | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | no transport integrated |
+| Verified disconnect/restoration | `BLOCKED` | `BLOCKED` | requires device route/DNS snapshots |
+| Full-tunnel IPv4/IPv6 traffic | `BLOCKED` | `BLOCKED` | source accepts full mode only |
+| Per-app split tunnel | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | no native enforcement |
+| Domain routing | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | no classifier/proxy |
+| IP/CIDR routing | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | no native enforcement |
+| DNS leak protection | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | rejected by both current backends |
+| Kill switch | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | non-disabled policy is rejected |
+| Reconnection/network change | `BLOCKED` | `BLOCKED` | native device evidence unavailable |
+| Crash/reboot cleanup | `BLOCKED` | `BLOCKED` | isolated device lab required |
+| VPN Gate compatible connection | `BLOCKED` | `BLOCKED` | public CI must not automate volunteer endpoints |
+
+No capability is currently `DEVICE VERIFIED`.
 
 ## Why the baseline results were corrected
 
-The previous report called a profile round-trip and other Dart tests PASS even though no Dart SDK was available and one test was logically impossible. It also described incomplete WFP/Wintun paths as real implementations. This report removes those unsupported claims.
+The previous report claimed tests without an executed Dart toolchain and described incomplete WFP/Wintun paths as real implementations. This report records only reproducible local or hosted evidence and keeps device-only claims `BLOCKED`.
 
-## CI reports
+## CI artifacts
 
-`.github/workflows/ci.yml` creates separate artifacts for:
-
-1. repository/static policy,
-2. Flutter analysis/tests,
-3. Android native build,
-4. Windows native build.
-
-The real-device workflow remains intentionally disabled until an isolated self-hosted lab and test harness exist; it cannot emit a fake connectivity pass.
+`.github/workflows/ci.yml` publishes separate reports for repository contracts, Flutter analysis/tests, Android native build, and Windows native build. `.github/workflows/connectivity-validation.yml` remains an explicit device-lab gate; it cannot emit synthetic connectivity evidence without an isolated self-hosted lab and controlled endpoints.
