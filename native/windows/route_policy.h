@@ -1,6 +1,7 @@
 #pragma once
 
 #include <winsock2.h>
+#include <ws2ipdef.h>
 #include <windows.h>
 #include <ras.h>
 

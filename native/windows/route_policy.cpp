@@ -1,8 +1,7 @@
 #include "route_policy.h"
 
-#include <winternl.h>
+#include <ws2ipdef.h>
 #include <iphlpapi.h>
-#include <netioapi.h>
 #include <raserror.h>
 #include <ws2tcpip.h>
 
