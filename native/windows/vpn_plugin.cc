@@ -532,9 +532,12 @@ class VpnPlugin : public flutter::Plugin {
     output << "destination\tmask\tgateway\tmetric\n";
     for (DWORD index = 0; index < table->dwNumEntries; ++index) {
       const auto& row = table->table[index];
-      IN_ADDR destination{row.dwForwardDest};
-      IN_ADDR mask{row.dwForwardMask};
-      IN_ADDR gateway{row.dwForwardNextHop};
+      IN_ADDR destination{};
+      IN_ADDR mask{};
+      IN_ADDR gateway{};
+      destination.S_un.S_addr = row.dwForwardDest;
+      mask.S_un.S_addr = row.dwForwardMask;
+      gateway.S_un.S_addr = row.dwForwardNextHop;
       char destination_text[INET_ADDRSTRLEN]{};
       char mask_text[INET_ADDRSTRLEN]{};
       char gateway_text[INET_ADDRSTRLEN]{};

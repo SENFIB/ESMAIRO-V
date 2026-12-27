@@ -50,6 +50,21 @@ jobs:
         run: |
           set -o pipefail
           flutter test --reporter expanded 2>&1 | tee ../reports/flutter-tests.txt
+      - name: Surface Flutter diagnostics
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          reports = [Path('reports/flutter-analyze.txt'), Path('reports/flutter-tests.txt')]
+          lines = [line for report in reports if report.exists()
+                   for line in report.read_text(errors='replace').splitlines()]
+          diagnostic = [line for line in lines if any(
+              token in line.lower()
+              for token in ('error', 'warning', 'failed', 'exception', 'issue')
+          )][-40:] or lines[-40:]
+          message = '\n'.join(diagnostic).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          print(f'::error title=Flutter verification failed::{message}')
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -119,7 +134,7 @@ jobs:
           if ($buildExitCode -ne 0) {
             $lines = Get-Content ../reports/windows-build.txt
             $diagnostic = @($lines | Where-Object {
-              $_ -match '(?i)(error|fatal|failed|exception|undefined)'
+              $_ -match '(?i)(error|warning|fatal|failed|exception|undefined)'
             } | Select-Object -Last 30)
             if ($diagnostic.Count -eq 0) {
               $diagnostic = @($lines | Select-Object -Last 30)

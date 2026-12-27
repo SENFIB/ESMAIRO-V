@@ -34,6 +34,7 @@ target_link_libraries(${BINARY_NAME} PRIVATE
   flutter
   flutter_wrapper_app
   dwmapi.lib
+  shell32.lib
   rasapi32.lib
   iphlpapi.lib
   ws2_32.lib
