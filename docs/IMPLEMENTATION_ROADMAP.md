@@ -15,13 +15,13 @@ A phase advances only when its acceptance evidence exists. Source presence alone
 | 9 | VPN Gate shared profiles | `IMPLEMENTED`, `TEST VERIFIED`; compatible transport connection `BLOCKED` | real compatible server connects without automating volunteer endpoints in public CI |
 | 10 | DNS protection and kill switch | `NOT IMPLEMENTED` | leak suite, crash/forced-loss/reboot tests, cleanup proof |
 | 11 | Complete Flutter UI/localization scope | Persian RTL default and primary feature copy `IMPLEMENTED`; accessibility/device review `BLOCKED` | complete error-copy review, accessibility/golden/device tests |
-| 12 | Integration and release | unsigned packaging harness and direct license inventory `IMPLEMENTED`; production release `BLOCKED` | signed APK/AAB, signed Windows installer, generated SBOM, full device matrix |
+| 12 | Integration and release | unsigned minified APK and Windows Release ZIP packaging: `IMPLEMENTED`, `BUILD VERIFIED`; direct license inventory `IMPLEMENTED`; production release `BLOCKED` | signed APK/AAB, signed Windows installer, generated SBOM, full device matrix |
 
 ## Immediate work queue
 
 ### Build gate
 
-1. `BUILD VERIFIED` — Windows Flutter runner, C++ RAS plugin, route-policy engine, Android backends, and Flutter application in Actions run `52100120184`.
+1. `BUILD VERIFIED` — Windows Flutter runner, C++ RAS plugin, route-policy engine, Android backends, Flutter application, minified unsigned APK, and Windows unsigned Release ZIP in Actions run `52102302763`.
 2. `TEST VERIFIED` — injected Windows RAS profile/lifecycle and route-policy assertions, including reconnect, rollback, durable ownership recovery, cleanup retry, IPv4/IPv6/range parsing, and connect-time DNS snapshots, in the same run.
 3. `BUILD VERIFIED` — Android debug APK, platform IKEv2, and WireGuard source in the same run.
 4. `TEST VERIFIED` — Android JVM policy, Flutter analysis/unit tests, and repository-contract checks in the same run.

@@ -1,7 +1,7 @@
 # ESMAIRO V Test and Validation Report
 
 **Updated:** 2026-12-27  
-**Latest fully successful evidence run at time of this report:** [GitHub Actions 52100120184](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52100120184), commit `1ca32ce`.
+**Latest fully successful evidence run at time of this report:** [GitHub Actions 52102302763](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52102302763), commit `afa5232`.
 
 **Evidence vocabulary:** `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED`, `DEVICE VERIFIED`, `NOT IMPLEMENTED`, `BLOCKED`.
 
@@ -9,20 +9,22 @@
 
 The local Linux workspace provides Python but not Flutter/Dart, Java/Android SDK, MSVC/Windows SDK, a physical Android device, a Windows administrator device, signing identities, or controlled VPN endpoints.
 
-Hosted GitHub Actions provides pinned Flutter 3.24.5 workers, Android tooling, and Windows 2022/MSVC. It establishes build and deterministic host-test evidence only. It is not a VPN device lab.
+Hosted GitHub Actions provides pinned Flutter 3.24.5 workers, Android tooling, and Windows 2022/MSVC. It establishes debug/release build and deterministic host-test evidence only. It is not a VPN device lab. Release artifacts are unsigned engineering candidates, not production packages.
 
 ## Executed evidence
 
 | Scope | Evidence state | Run/job |
 |---|---|---|
-| Repository contracts and Python routing reference | `TEST VERIFIED` | run `52100120184`, job `161098851527` |
-| Flutter static analysis and shared unit tests | `TEST VERIFIED` | run `52100120184`, job `161098851775` |
-| Android debug APK/Kotlin/WireGuard compilation | `BUILD VERIFIED` | run `52100120184`, job `161098852026` |
-| Android pure JVM capability/policy suite | `TEST VERIFIED` | run `52100120184`, job `161098852026` |
-| Windows Flutter/C++/RAS/route-policy build | `BUILD VERIFIED` | run `52100120184`, job `161098851930` |
-| Windows injected RAS lifecycle and route-policy suites | `TEST VERIFIED` | run `52100120184`, job `161098851930` |
+| Repository contracts and Python routing reference | `TEST VERIFIED` | run `52102302763`, job `161105864945` |
+| Flutter static analysis and shared unit tests | `TEST VERIFIED` | run `52102302763`, job `161105865124` |
+| Android debug APK/Kotlin/WireGuard compilation | `BUILD VERIFIED` | run `52102302763`, job `161105865183` |
+| Android pure JVM capability/policy suite | `TEST VERIFIED` | run `52102302763`, job `161105865183` |
+| Windows Flutter/C++/RAS/route-policy build | `BUILD VERIFIED` | run `52102302763`, job `161105865118` |
+| Windows injected RAS lifecycle and route-policy suites | `TEST VERIFIED` | run `52102302763`, job `161105865118` |
+| Android minified unsigned release APK packaging | `BUILD VERIFIED` | run `52102302763`, job `161105865367` |
+| Windows Release executable/tests/unsigned ZIP packaging | `BUILD VERIFIED`, `TEST VERIFIED` | run `52102302763`, job `161105865213` |
 
-Local `python3 scripts/verify_repository.py`, `python3 scripts/splittunnel_engine.py`, XML parsing, and `git diff --check` also pass for the current documentation increment. These checks are not native build or connectivity evidence.
+Local `python3 scripts/verify_repository.py`, `python3 scripts/splittunnel_engine.py`, XML parsing, and `git diff --check` also pass for the current documentation increment. The successful workflow produced SHA-256-indexed `ESMAIRO-V-android-unsigned` and `ESMAIRO-V-windows-x64-unsigned` artifacts. These checks and packages are not signing or connectivity evidence.
 
 ## Deterministic coverage
 

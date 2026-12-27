@@ -76,7 +76,7 @@ The zip is portable/unsigned. A production release requires:
 
 ## CI artifacts
 
-`.github/workflows/ci.yml` builds debug targets and runs deterministic tests. `.github/workflows/release-candidate.yml` is a manual, unsigned packaging harness that emits checksums and clearly named artifacts. Neither workflow signs binaries or performs VPN connectivity.
+`.github/workflows/ci.yml` builds debug targets and runs deterministic tests. Its `release_candidate` dispatch input calls `.github/workflows/release-candidate.yml`, an unsigned packaging harness that emits checksums and clearly named artifacts. The harness is also directly dispatchable after it exists on the default branch. Actions run `52102302763` `BUILD VERIFIED` the minified unsigned Android APK and Windows Release ZIP paths and executed the Windows Release CTest suite. Neither workflow signs binaries or performs VPN connectivity.
 
 Artifact checksums should be generated with SHA-256 and retained with the workflow run. Production artifacts must additionally carry verifiable platform signatures and an SBOM.
 
