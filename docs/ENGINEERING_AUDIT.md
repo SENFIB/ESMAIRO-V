@@ -115,7 +115,7 @@ Executed locally during the audit:
 - `python3 scripts/splittunnel_engine.py` — `TEST VERIFIED` for the reference policy cases only.
 - `python3 scripts/verify_repository.py` — `TEST VERIFIED` for repository source contracts only.
 
-Current evidence was executed by GitHub Actions run `52108862014` for commit `12bc39d`:
+Current evidence was executed by GitHub Actions run `52110427419` for commit `9a4a66a`:
 
 - Flutter 3.24.5 analysis and unit tests — `TEST VERIFIED`.
 - Windows 2022 Flutter/C++ RAS and route-policy executable build — `BUILD VERIFIED`.

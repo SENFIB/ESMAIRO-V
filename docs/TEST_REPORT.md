@@ -1,7 +1,7 @@
 # ESMAIRO V Test and Validation Report
 
 **Updated:** 2026-12-27  
-**Latest fully successful evidence run at time of this report:** [GitHub Actions 52108862014](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52108862014), commit `12bc39d`.
+**Latest fully successful evidence run at time of this report:** [GitHub Actions 52110427419](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52110427419), commit `9a4a66a`.
 
 **Evidence vocabulary:** `IMPLEMENTED`, `BUILD VERIFIED`, `TEST VERIFIED`, `DEVICE VERIFIED`, `NOT IMPLEMENTED`, `BLOCKED`.
 
@@ -15,15 +15,15 @@ Hosted GitHub Actions provides pinned Flutter 3.24.5 workers, Android tooling, a
 
 | Scope | Evidence state | Run/job |
 |---|---|---|
-| Repository contracts and Python routing reference | `TEST VERIFIED` | run `52108862014`, job `161126927737` |
-| Flutter static analysis and shared unit tests | `TEST VERIFIED` | run `52108862014`, job `161126928017` |
-| Android debug APK/Kotlin/WireGuard compilation | `BUILD VERIFIED` | run `52108862014`, job `161126928203` |
-| Android pure JVM capability/policy suite | `TEST VERIFIED` | run `52108862014`, job `161126928203` |
-| Windows Flutter/C++/RAS/route-policy build | `BUILD VERIFIED` | run `52108862014`, job `161126928033` |
-| Windows injected RAS lifecycle and route-policy suites | `TEST VERIFIED` | run `52108862014`, job `161126928033` |
-| Android minified unsigned release APK packaging | `BUILD VERIFIED` | run `52108862014`, job `161126928275` |
-| Windows Release executable/tests/unsigned ZIP packaging | `BUILD VERIFIED`, `TEST VERIFIED` | run `52108862014`, job `161126928006` |
-| CycloneDX 1.5 SBOM from locked pub packages + Android release runtime classpath | `BUILD VERIFIED` | run `52108862014`, job `161126928275` |
+| Repository contracts and Python routing reference | `TEST VERIFIED` | run `52110427419`, job `161131926468` |
+| Flutter static analysis and shared unit tests | `TEST VERIFIED` | run `52110427419`, job `161131926386` |
+| Android debug APK/Kotlin/WireGuard compilation | `BUILD VERIFIED` | run `52110427419`, job `161131926502` |
+| Android pure JVM capability/policy suite | `TEST VERIFIED` | run `52110427419`, job `161131926502` |
+| Windows Flutter/C++/RAS/route-policy build | `BUILD VERIFIED` | run `52110427419`, job `161131926132` |
+| Windows injected RAS lifecycle and route-policy suites | `TEST VERIFIED` | run `52110427419`, job `161131926132` |
+| Android minified unsigned release APK packaging | `BUILD VERIFIED` | run `52110427419`, job `161131926574` |
+| Windows Release executable/tests/unsigned ZIP packaging | `BUILD VERIFIED`, `TEST VERIFIED` | run `52110427419`, job `161131926490` |
+| CycloneDX 1.5 SBOM from locked pub packages + Android release runtime classpath | `BUILD VERIFIED` | run `52110427419`, job `161131926574` |
 
 Local `python3 scripts/verify_repository.py`, `python3 scripts/splittunnel_engine.py`, XML parsing, and `git diff --check` also pass for the current documentation increment. The successful workflow produced SHA-256-indexed `ESMAIRO-V-android-unsigned`, `ESMAIRO-V-windows-x64-unsigned`, and `ESMAIRO-V-sbom` artifacts. These checks and packages are not signing or connectivity evidence.
 

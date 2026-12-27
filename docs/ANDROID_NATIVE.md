@@ -36,7 +36,7 @@ On Android 8/API 26 and newer, ESMAIRO V integrates `com.wireguard.android:tunne
 11. applies a bounded three-attempt 1/2/4-second restart policy after underlay return or unexpected backend `DOWN`, requiring a fresh handshake within 45 seconds; when automatic reconnect is disabled, loss fails and cleans up without those retries;
 12. cancels network monitors/timeouts on explicit disconnect, releases the retained in-memory `Config` after successful stop, and reports backend stop failure for retry rather than claiming disconnection.
 
-Source integration and lifecycle hardening are `IMPLEMENTED` and `BUILD VERIFIED` by GitHub Actions run `52108862014`. The retry budget/backoff and handshake-attempt predicates are JVM `TEST VERIFIED`; Android framework callbacks, backend restart, cleanup, handshake, and traffic behavior are not covered by those JVM tests. Real device evidence remains `BLOCKED` until tests run against authorized peers.
+Source integration and lifecycle hardening are `IMPLEMENTED` and `BUILD VERIFIED` by GitHub Actions run `52110427419`. The retry budget/backoff and handshake-attempt predicates are JVM `TEST VERIFIED`; Android framework callbacks, backend restart, cleanup, handshake, and traffic behavior are not covered by those JVM tests. Real device evidence remains `BLOCKED` until tests run against authorized peers.
 
 ## Supported scope
 
