@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:esmairo_v/app/localization.dart';
 import 'package:esmairo_v/core/models/connection_state.dart';
+import 'package:esmairo_v/core/models/split_rule.dart';
 import 'package:esmairo_v/data/repositories/connection_controller.dart';
 import 'package:esmairo_v/data/repositories/profile_repository.dart';
 import 'package:esmairo_v/shared/widgets/common.dart';
@@ -19,7 +21,7 @@ class DashboardPage extends StatelessWidget {
     final connectable = profiles.profiles.isNotEmpty;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Dashboard')),
+      appBar: AppBar(title: Text(context.t('Dashboard'))),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -31,13 +33,14 @@ class DashboardPage extends StatelessWidget {
                 children: [
                   _StatusRing(status: state.status),
                   const SizedBox(height: 16),
-                  Text(state.status.label,
+                  Text(context.t(state.status.label),
                       style: Theme.of(context)
                           .textTheme
                           .headlineSmall
                           ?.copyWith(fontWeight: FontWeight.bold, color: statusColor)),
                   const SizedBox(height: 4),
-                  Text(state.errorMessage ?? (state.serverName ?? 'No active connection'),
+                  Text(state.errorMessage ??
+                      (state.serverName ?? context.t('No active connection')),
                       style: Theme.of(context).textTheme.bodyMedium),
                   const SizedBox(height: 20),
                   SizedBox(
@@ -46,7 +49,9 @@ class DashboardPage extends StatelessWidget {
                       icon: Icon(state.status.isConnected
                           ? Icons.stop_rounded
                           : Icons.power_settings_new_rounded),
-                      label: Text(state.status.isConnected ? 'Disconnect' : 'Connect'),
+                      label: Text(context.t(
+                        state.status.isConnected ? 'Disconnect' : 'Connect',
+                      )),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: state.status.isConnected ? Colors.redAccent : null,
                         padding: const EdgeInsets.symmetric(vertical: 16),
@@ -79,21 +84,54 @@ class DashboardPage extends StatelessWidget {
             mainAxisSpacing: 12,
             childAspectRatio: 2.4,
             children: [
-              _StatTile(label: 'Public IP', value: state.publicIp ?? '—'),
-              _StatTile(label: 'Server', value: state.serverName ?? '—'),
-              _StatTile(label: 'Protocol', value: state.activeProtocol ?? '—'),
-              _StatTile(label: 'Uptime', value: _formatDuration(state.uptime)),
-              _StatTile(label: '↓ Download', value: _formatSpeed(stats.rxSpeedBps)),
-              _StatTile(label: '↑ Upload', value: _formatSpeed(stats.txSpeedBps)),
-              _StatTile(label: 'Data used', value: _formatBytes(stats.rxTotalBytes + stats.txTotalBytes)),
-              _StatTile(label: 'Tunnel mode', value: state.tunnelMode?.name.toUpperCase() ?? '—'),
-              _StatTile(label: 'Profiles', value: '${profiles.profiles.length}'),
+              _StatTile(
+                label: context.t('Public IP'),
+                value: state.publicIp ?? '—',
+              ),
+              _StatTile(
+                label: context.t('Server'),
+                value: state.serverName ?? '—',
+              ),
+              _StatTile(
+                label: context.t('Protocol'),
+                value: state.activeProtocol ?? '—',
+              ),
+              _StatTile(
+                label: context.t('Uptime'),
+                value: _formatDuration(state.uptime),
+              ),
+              _StatTile(
+                label: context.t('↓ Download'),
+                value: _formatSpeed(stats.rxSpeedBps),
+              ),
+              _StatTile(
+                label: context.t('↑ Upload'),
+                value: _formatSpeed(stats.txSpeedBps),
+              ),
+              _StatTile(
+                label: context.t('Data used'),
+                value: _formatBytes(stats.rxTotalBytes + stats.txTotalBytes),
+              ),
+              _StatTile(
+                label: context.t('Tunnel mode'),
+                value: state.tunnelMode == null
+                    ? '—'
+                    : context.t(state.tunnelMode!.label),
+              ),
+              _StatTile(
+                label: context.t('Profiles'),
+                value: '${profiles.profiles.length}',
+              ),
             ],
           ),
 
           const SizedBox(height: 16),
           if (!connectable)
-            const EmptyHint('No VPN profiles yet. Add one from the Connections tab.'),
+            EmptyHint(
+              context.t(
+                'No VPN profiles yet. Add one from the Connections tab.',
+              ),
+            ),
         ],
       ),
     );

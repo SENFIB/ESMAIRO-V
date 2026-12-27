@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:esmairo_v/app/localization.dart';
 import 'package:esmairo_v/core/engine/protocol_registry.dart';
 import 'package:esmairo_v/core/models/vpn_profile.dart';
 import 'package:esmairo_v/data/repositories/connection_controller.dart';
@@ -16,16 +17,16 @@ class ConnectionsPage extends StatelessWidget {
     final connection = context.watch<ConnectionController>();
     return Scaffold(
       appBar: AppBar(
-        title: const Text('VPN Profiles'),
+        title: Text(context.t('VPN Profiles')),
         actions: [
           IconButton(
             icon: const Icon(Icons.upload_rounded),
-            tooltip: 'Import JSON',
+            tooltip: context.t('Import JSON'),
             onPressed: () => _import(context, repository),
           ),
           IconButton(
             icon: const Icon(Icons.download_rounded),
-            tooltip: 'Export JSON (secrets excluded)',
+            tooltip: context.t('Export JSON (secrets excluded)'),
             onPressed: () => _showText(
               context,
               'Exported profiles — secrets excluded',
@@ -34,7 +35,7 @@ class ConnectionsPage extends StatelessWidget {
           ),
           IconButton(
             icon: const Icon(Icons.add_rounded),
-            tooltip: 'New manual profile',
+            tooltip: context.t('New manual profile'),
             onPressed: () => showDialog<void>(
               context: context,
               builder: (_) => ProfileEditorDialog(repository: repository),
@@ -43,7 +44,11 @@ class ConnectionsPage extends StatelessWidget {
         ],
       ),
       body: repository.profiles.isEmpty
-          ? const EmptyHint('No profiles. Add a manual profile or use VPN Gate.')
+          ? EmptyHint(
+              context.t(
+                'No profiles. Add a manual profile or use VPN Gate.',
+              ),
+            )
           : ListView.separated(
               padding: const EdgeInsets.all(16),
               itemCount: repository.profiles.length,
@@ -69,12 +74,15 @@ class ConnectionsPage extends StatelessWidget {
                           ),
                         ),
                         if (profile.isDefault)
-                          const Pill(label: 'DEFAULT', color: Colors.blue),
+                          Pill(
+                            label: context.t('DEFAULT'),
+                            color: Colors.blue,
+                          ),
                       ],
                     ),
                     subtitle: Text(
                       '${profile.vpnType.label} · ${profile.server} · '
-                      '${profile.kind == ProfileKind.vpnGate ? 'VPN Gate' : 'Manual'}',
+                      '${profile.kind == ProfileKind.vpnGate ? 'VPN Gate' : context.t('Manual')}',
                     ),
                     trailing: PopupMenuButton<String>(
                       onSelected: (action) => _profileAction(
@@ -84,12 +92,27 @@ class ConnectionsPage extends StatelessWidget {
                         repository,
                         connection,
                       ),
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'connect', child: Text('Connect')),
-                        PopupMenuItem(value: 'edit', child: Text('Edit')),
-                        PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
-                        PopupMenuItem(value: 'default', child: Text('Set default')),
-                        PopupMenuItem(value: 'delete', child: Text('Delete')),
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: 'connect',
+                          child: Text(context.t('Connect')),
+                        ),
+                        PopupMenuItem(
+                          value: 'edit',
+                          child: Text(context.t('Edit')),
+                        ),
+                        PopupMenuItem(
+                          value: 'duplicate',
+                          child: Text(context.t('Duplicate')),
+                        ),
+                        PopupMenuItem(
+                          value: 'default',
+                          child: Text(context.t('Set default')),
+                        ),
+                        PopupMenuItem(
+                          value: 'delete',
+                          child: Text(context.t('Delete')),
+                        ),
                       ],
                     ),
                   ),
@@ -128,16 +151,18 @@ class ConnectionsPage extends StatelessWidget {
           final confirmed = await showDialog<bool>(
             context: context,
             builder: (dialogContext) => AlertDialog(
-              title: const Text('Delete profile?'),
-              content: Text('Delete “${profile.name}” and its stored credentials?'),
+              title: Text(context.t('Delete profile?')),
+              content: Text(context.isPersian
+                  ? 'پروفایل «${profile.name}» و اطلاعات ورود ذخیره‌شدهٔ آن حذف شود؟'
+                  : 'Delete “${profile.name}” and its stored credentials?'),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(dialogContext, false),
-                  child: const Text('Cancel'),
+                  child: Text(context.t('Cancel')),
                 ),
                 FilledButton(
                   onPressed: () => Navigator.pop(dialogContext, true),
-                  child: const Text('Delete'),
+                  child: Text(context.t('Delete')),
                 ),
               ],
             ),
@@ -161,23 +186,23 @@ class ConnectionsPage extends StatelessWidget {
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Import profiles'),
+        title: Text(context.t('Import profiles')),
         content: TextField(
           controller: controller,
           maxLines: 10,
-          decoration: const InputDecoration(
-            hintText: 'Paste ESMAIRO V profile JSON',
-            border: OutlineInputBorder(),
+          decoration: InputDecoration(
+            hintText: context.t('Paste ESMAIRO V profile JSON'),
+            border: const OutlineInputBorder(),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
+            child: Text(context.t('Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Import'),
+            child: Text(context.t('Import')),
           ),
         ],
       ),
@@ -188,7 +213,11 @@ class ConnectionsPage extends StatelessWidget {
     } catch (error) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Import failed: $error')),
+          SnackBar(
+            content: Text(context.isPersian
+                ? 'ورود پروفایل ناموفق بود: $error'
+                : 'Import failed: $error'),
+          ),
         );
       }
     }
@@ -198,12 +227,12 @@ class ConnectionsPage extends StatelessWidget {
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(title),
+        title: Text(context.t(title)),
         content: SingleChildScrollView(child: SelectableText(text)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Close'),
+            child: Text(context.t('Close')),
           ),
         ],
       ),
@@ -303,7 +332,9 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: Text(widget.profile == null ? 'New manual profile' : 'Edit profile'),
+        title: Text(context.t(
+          widget.profile == null ? 'New manual profile' : 'Edit profile',
+        )),
         content: SizedBox(
           width: 520,
           child: SingleChildScrollView(
@@ -315,14 +346,14 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
                 _field('Port (optional)', _port, keyboard: TextInputType.number),
                 DropdownButtonFormField<VpnType>(
                   value: _type,
-                  decoration: const InputDecoration(
-                    labelText: 'Protocol',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: context.t('Protocol'),
+                    border: const OutlineInputBorder(),
                   ),
                   items: _types
                       .map((type) => DropdownMenuItem(
                             value: type,
-                            child: Text(type.label),
+                            child: Text(context.t(type.label)),
                           ))
                       .toList(),
                   onChanged: (value) {
@@ -333,9 +364,9 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
                 if (_type != VpnType.wireguard) ...[
                   _field('Username', _username),
                   _field(
-                    widget.profile == null
+                    context.t(widget.profile == null
                         ? 'Password'
-                        : 'Password (blank keeps existing)',
+                        : 'Password (blank keeps existing)'),
                     _password,
                     obscure: true,
                   ),
@@ -356,11 +387,11 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
         actions: [
           TextButton(
             onPressed: _saving ? null : () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(context.t('Cancel')),
           ),
           FilledButton(
             onPressed: _saving ? null : _save,
-            child: Text(_saving ? 'Saving…' : 'Save'),
+            child: Text(context.t(_saving ? 'Saving…' : 'Save')),
           ),
         ],
       );
@@ -404,7 +435,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
           maxLines: maxLines,
           keyboardType: keyboard,
           decoration: InputDecoration(
-            labelText: label,
+            labelText: context.t(label),
             border: const OutlineInputBorder(),
           ),
         ),

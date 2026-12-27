@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:esmairo_v/app/localization.dart';
 import 'package:esmairo_v/core/models/split_rule.dart';
 import 'package:esmairo_v/core/models/vpn_profile.dart';
 import 'package:esmairo_v/data/repositories/connection_controller.dart';
@@ -64,12 +65,12 @@ class _VpnGatePageState extends State<VpnGatePage> {
         title: const Text('VPN Gate'),
         actions: [
           IconButton(
-            tooltip: 'Add server manually',
+            tooltip: context.t('Add server manually'),
             icon: const Icon(Icons.add_rounded),
             onPressed: () => _showManualDialog(context),
           ),
           IconButton(
-            tooltip: 'Refresh official list',
+            tooltip: context.t('Refresh official list'),
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _loading ? null : _discover,
           ),
@@ -82,34 +83,40 @@ class _VpnGatePageState extends State<VpnGatePage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
               child: SectionCard(
-                title: 'Routing mode',
+                title: context.t('Routing mode'),
                 children: [
                   SegmentedButton<TunnelMode>(
                     selected: {split.mode},
                     onSelectionChanged: (selection) =>
                         split.setMode(selection.first),
-                    segments: const [
+                    segments: [
                       ButtonSegment(
                         value: TunnelMode.full,
-                        label: Text('Full'),
+                        label: Text(context.t('Full')),
                       ),
                       ButtonSegment(
                         value: TunnelMode.split,
-                        label: Text('Split'),
+                        label: Text(context.t('Split')),
                       ),
                       ButtonSegment(
                         value: TunnelMode.bypass,
-                        label: Text('Bypass'),
+                        label: Text(context.t('Bypass')),
                       ),
                     ],
                   ),
                 ],
               ),
             ),
-            const TabBar(
+            TabBar(
               tabs: [
-                Tab(icon: Icon(Icons.favorite_rounded), text: 'Saved'),
-                Tab(icon: Icon(Icons.public_rounded), text: 'Discover'),
+                Tab(
+                  icon: const Icon(Icons.favorite_rounded),
+                  text: context.isPersian ? 'ذخیره‌شده' : 'Saved',
+                ),
+                Tab(
+                  icon: const Icon(Icons.public_rounded),
+                  text: context.isPersian ? 'کشف سرورها' : 'Discover',
+                ),
               ],
             ),
             Expanded(
@@ -122,10 +129,10 @@ class _VpnGatePageState extends State<VpnGatePage> {
                         padding: const EdgeInsets.all(12),
                         child: TextField(
                           onChanged: (value) => setState(() => _query = value),
-                          decoration: const InputDecoration(
-                            prefixIcon: Icon(Icons.search_rounded),
-                            hintText: 'Country, host, or IP',
-                            border: OutlineInputBorder(),
+                          decoration: InputDecoration(
+                            prefixIcon: const Icon(Icons.search_rounded),
+                            hintText: context.t('Country, host, or IP'),
+                            border: const OutlineInputBorder(),
                           ),
                         ),
                       ),
@@ -144,8 +151,12 @@ class _VpnGatePageState extends State<VpnGatePage> {
                         child: filtered.isEmpty
                             ? EmptyHint(
                                 _servers.isEmpty
-                                    ? 'Load the official VPN Gate server list, or add an address manually.'
-                                    : 'No published server matches this search.',
+                                    ? (context.isPersian
+                                        ? 'فهرست رسمی سرورهای VPN Gate را بارگذاری کنید یا یک نشانی را دستی بیفزایید.'
+                                        : 'Load the official VPN Gate server list, or add an address manually.')
+                                    : (context.isPersian
+                                        ? 'هیچ سرور منتشرشده‌ای با این جست‌وجو مطابقت ندارد.'
+                                        : 'No published server matches this search.'),
                               )
                             : ListView.builder(
                                 padding: const EdgeInsets.all(12),
@@ -174,15 +185,17 @@ class _VpnGatePageState extends State<VpnGatePage> {
           child: Text(server.countryCode.isEmpty ? '—' : server.countryCode),
         ),
         title: Text('${server.countryName} · ${server.hostname}'),
-        subtitle: Text(
-          '${server.ip}\n$formats · '
-          '${server.latencyMs == null ? 'latency not published' : '${server.latencyMs} ms'} · '
-          '${server.activeSessions} sessions',
-        ),
+        subtitle: Text(context.isPersian
+            ? '${server.ip}\n$formats · '
+                '${server.latencyMs == null ? 'تأخیر منتشر نشده' : '${server.latencyMs} میلی‌ثانیه'} · '
+                '${server.activeSessions} نشست'
+            : '${server.ip}\n$formats · '
+                '${server.latencyMs == null ? 'latency not published' : '${server.latencyMs} ms'} · '
+                '${server.activeSessions} sessions'),
         isThreeLine: true,
         trailing: FilledButton(
           onPressed: () => _showDiscoveredDialog(context, server),
-          child: const Text('Add'),
+          child: Text(context.t('Add')),
         ),
       ),
     );
@@ -200,21 +213,28 @@ class _VpnGatePageState extends State<VpnGatePage> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Add VPN Gate server'),
+          title: Text(context.t('Add VPN Gate server')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
                 controller: name,
-                decoration: const InputDecoration(
-                  labelText: 'Profile name (optional)',
-                  hintText: 'Automatically: VPN 1, VPN 2, …',
+                decoration: InputDecoration(
+                  labelText: context.isPersian
+                      ? 'نام پروفایل (اختیاری)'
+                      : 'Profile name (optional)',
+                  hintText: context.isPersian
+                      ? 'خودکار: VPN 1، VPN 2، …'
+                      : 'Automatically: VPN 1, VPN 2, …',
                 ),
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<VpnType>(
                 value: type,
-                decoration: const InputDecoration(labelText: 'Published format'),
+                decoration: InputDecoration(
+                  labelText:
+                      context.isPersian ? 'قالب منتشرشده' : 'Published format',
+                ),
                 items: server.publishedFormats
                     .map((format) => DropdownMenuItem(
                           value: format,
@@ -226,20 +246,22 @@ class _VpnGatePageState extends State<VpnGatePage> {
                 },
               ),
               const SizedBox(height: 12),
-              const Text(
-                'The profile is saved even when its transport dependency is not installed. Connect will never silently substitute another protocol.',
-                style: TextStyle(fontSize: 12),
+              Text(
+                context.isPersian
+                    ? 'پروفایل حتی اگر وابستگی انتقال آن نصب نباشد ذخیره می‌شود. هنگام اتصال هرگز پروتکل دیگری بی‌صدا جایگزین نمی‌شود.'
+                    : 'The profile is saved even when its transport dependency is not installed. Connect will never silently substitute another protocol.',
+                style: const TextStyle(fontSize: 12),
               ),
             ],
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
+              child: Text(context.t('Cancel')),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Save'),
+              child: Text(context.t('Save')),
             ),
           ],
         ),
@@ -280,7 +302,7 @@ class _VpnGatePageState extends State<VpnGatePage> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Manual VPN Gate server'),
+          title: Text(context.t('Manual VPN Gate server')),
           content: SizedBox(
             width: 430,
             child: Column(
@@ -288,20 +310,24 @@ class _VpnGatePageState extends State<VpnGatePage> {
               children: [
                 TextField(
                   controller: server,
-                  decoration: const InputDecoration(
-                    labelText: 'Server hostname or IP',
+                  decoration: InputDecoration(
+                    labelText: context.t('Server hostname or IP'),
                   ),
                 ),
                 TextField(
                   controller: name,
-                  decoration: const InputDecoration(
-                    labelText: 'Profile name (optional)',
+                  decoration: InputDecoration(
+                    labelText: context.isPersian
+                        ? 'نام پروفایل (اختیاری)'
+                        : 'Profile name (optional)',
                     hintText: 'VPN 1',
                   ),
                 ),
                 DropdownButtonFormField<VpnType>(
                   value: type,
-                  decoration: const InputDecoration(labelText: 'Format'),
+                  decoration: InputDecoration(
+                    labelText: context.isPersian ? 'قالب' : 'Format',
+                  ),
                   items: const [
                     DropdownMenuItem(
                       value: VpnType.l2tpIpsec,
@@ -325,9 +351,13 @@ class _VpnGatePageState extends State<VpnGatePage> {
                     controller: openVpnConfig,
                     minLines: 3,
                     maxLines: 7,
-                    decoration: const InputDecoration(
-                      labelText: 'Published OpenVPN configuration',
-                      hintText: 'Paste the server-provided .ovpn content',
+                    decoration: InputDecoration(
+                      labelText: context.isPersian
+                          ? 'پیکربندی منتشرشدهٔ OpenVPN'
+                          : 'Published OpenVPN configuration',
+                      hintText: context.isPersian
+                          ? 'محتوای ‎.ovpn ارائه‌شده توسط سرور را جای‌گذاری کنید'
+                          : 'Paste the server-provided .ovpn content',
                     ),
                   ),
                 if (type == VpnType.l2tpIpsec)
@@ -337,10 +367,12 @@ class _VpnGatePageState extends State<VpnGatePage> {
                     onChanged: (value) => setDialogState(
                       () => documentedDefaults = value ?? false,
                     ),
-                    title: const Text('Use standard VPN Gate credentials'),
-                    subtitle: const Text(
-                      'Username vpn · password vpn · IPsec PSK vpn. Use only for a server documented as VPN Gate-compatible.',
+                    title: Text(
+                      context.t('Use standard VPN Gate credentials'),
                     ),
+                    subtitle: Text(context.isPersian
+                        ? 'نام کاربری vpn، گذرواژه vpn و IPsec PSK برابر vpn. فقط برای سروری استفاده کنید که سازگاری آن با VPN Gate مستند است.'
+                        : 'Username vpn · password vpn · IPsec PSK vpn. Use only for a server documented as VPN Gate-compatible.'),
                   ),
               ],
             ),
@@ -348,11 +380,11 @@ class _VpnGatePageState extends State<VpnGatePage> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
+              child: Text(context.t('Cancel')),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Save'),
+              child: Text(context.t('Save')),
             ),
           ],
         ),
@@ -404,13 +436,17 @@ class _VpnGatePageState extends State<VpnGatePage> {
           );
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('VPN Gate profile saved.')),
+          SnackBar(content: Text(context.t('VPN Gate profile saved.'))),
         );
       }
     } catch (error) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not save profile: $error')),
+          SnackBar(
+            content: Text(context.isPersian
+                ? 'ذخیرهٔ پروفایل ممکن نشد: $error'
+                : 'Could not save profile: $error'),
+          ),
         );
       }
     }
@@ -437,9 +473,9 @@ class _SavedProfiles extends StatelessWidget {
         return bTime.compareTo(aTime);
       });
     if (items.isEmpty) {
-      return const EmptyHint(
-        'No VPN Gate profiles yet. Discover a published server or add one manually.',
-      );
+      return EmptyHint(context.isPersian
+          ? 'هنوز پروفایل VPN Gate ندارید. یک سرور منتشرشده پیدا کنید یا سروری را دستی بیفزایید.'
+          : 'No VPN Gate profiles yet. Discover a published server or add one manually.');
     }
     return ListView.builder(
       padding: const EdgeInsets.all(12),
@@ -463,10 +499,11 @@ class _SavedProfiles extends StatelessWidget {
               ),
             ),
             title: Text(profile.name),
-            subtitle: Text(
-              '${profile.vpnType.label} · ${profile.server}\n'
-              'Last success: ${profile.vpnGate?.lastSuccessfulConnection?.toLocal() ?? 'never'}',
-            ),
+            subtitle: Text(context.isPersian
+                ? '${profile.vpnType.label} · ${profile.server}\n'
+                    'آخرین موفقیت: ${profile.vpnGate?.lastSuccessfulConnection?.toLocal() ?? 'هرگز'}'
+                : '${profile.vpnType.label} · ${profile.server}\n'
+                    'Last success: ${profile.vpnGate?.lastSuccessfulConnection?.toLocal() ?? 'never'}'),
             isThreeLine: true,
             trailing: PopupMenuButton<String>(
               onSelected: (action) async {
@@ -489,12 +526,27 @@ class _SavedProfiles extends StatelessWidget {
                     await profiles.remove(profile.id);
                 }
               },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'connect', child: Text('Connect')),
-                PopupMenuItem(value: 'edit', child: Text('Rename / edit address')),
-                PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
-                PopupMenuItem(value: 'default', child: Text('Set default')),
-                PopupMenuItem(value: 'delete', child: Text('Delete')),
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 'connect',
+                  child: Text(context.t('Connect')),
+                ),
+                PopupMenuItem(
+                  value: 'edit',
+                  child: Text(context.t('Rename / edit address')),
+                ),
+                PopupMenuItem(
+                  value: 'duplicate',
+                  child: Text(context.t('Duplicate')),
+                ),
+                PopupMenuItem(
+                  value: 'default',
+                  child: Text(context.t('Set default')),
+                ),
+                PopupMenuItem(
+                  value: 'delete',
+                  child: Text(context.t('Delete')),
+                ),
               ],
             ),
           ),

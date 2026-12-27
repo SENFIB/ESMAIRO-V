@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:esmairo_v/app/localization.dart';
 import 'package:esmairo_v/core/models/network_settings.dart';
 import 'package:esmairo_v/data/platform/native_vpn_bridge.dart';
 import 'package:esmairo_v/data/storage/settings_store.dart';
@@ -45,31 +46,31 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
     final store = context.watch<SettingsStore>();
     final settings = store.network;
     return Scaffold(
-      appBar: AppBar(title: const Text('DNS & Advanced Settings')),
+      appBar: AppBar(title: Text(context.t('DNS & Advanced Settings'))),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           SectionCard(
-            title: 'Connection protection',
+            title: context.t('Connection protection'),
             children: [
               DropdownButtonFormField<KillSwitchMode>(
                 value: settings.killSwitchMode,
-                decoration: const InputDecoration(
-                  labelText: 'Kill switch policy',
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  labelText: context.t('Kill switch policy'),
+                  border: const OutlineInputBorder(),
                 ),
-                items: const [
+                items: [
                   DropdownMenuItem(
                     value: KillSwitchMode.disabled,
-                    child: Text('Disabled'),
+                    child: Text(context.t('Disabled')),
                   ),
                   DropdownMenuItem(
                     value: KillSwitchMode.onUnexpectedDisconnect,
-                    child: Text('Block on unexpected disconnect'),
+                    child: Text(context.t('Block on unexpected disconnect')),
                   ),
                   DropdownMenuItem(
                     value: KillSwitchMode.strict,
-                    child: Text('Strict'),
+                    child: Text(context.t('Strict')),
                   ),
                 ],
                 onChanged: (value) {
@@ -79,28 +80,32 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
                 },
               ),
               const SizedBox(height: 8),
-              const Text(
-                'A backend rejects connection when the selected policy cannot be enforced. ESMAIRO V never labels an unavailable firewall policy as active.',
-                style: TextStyle(fontSize: 12),
+              Text(
+                context.isPersian
+                    ? 'اگر موتور نتواند سیاست انتخاب‌شده را اعمال کند، اتصال رد می‌شود. ESMAIRO V هرگز سیاست دیوارهٔ آتش دردسترس‌نبودنی را فعال اعلام نمی‌کند.'
+                    : 'A backend rejects connection when the selected policy cannot be enforced. ESMAIRO V never labels an unavailable firewall policy as active.',
+                style: const TextStyle(fontSize: 12),
               ),
               const Divider(height: 24),
               SettingsSwitch(
-                label: 'DNS leak protection',
-                subtitle: 'Requires support from the selected native backend.',
+                label: context.t('DNS leak protection'),
+                subtitle: context.t(
+                  'Requires support from the selected native backend.',
+                ),
                 value: settings.dnsLeakProtection,
                 onChanged: (value) => store.updateNetwork(
                   settings.copyWith(dnsLeakProtection: value),
                 ),
               ),
               SettingsSwitch(
-                label: 'Automatic reconnect',
+                label: context.t('Automatic reconnect'),
                 value: settings.autoReconnect,
                 onChanged: (value) => store.updateNetwork(
                   settings.copyWith(autoReconnect: value),
                 ),
               ),
               SettingsSwitch(
-                label: 'Connect on launch',
+                label: context.t('Connect on launch'),
                 value: settings.autoConnectOnLaunch,
                 onChanged: (value) => store.updateNetwork(
                   settings.copyWith(autoConnectOnLaunch: value),
@@ -117,18 +122,18 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
                 onSelectionChanged: (selection) => store.updateNetwork(
                   settings.copyWith(dnsMode: selection.first),
                 ),
-                segments: const [
+                segments: [
                   ButtonSegment(
                     value: DnsMode.automatic,
-                    label: Text('Automatic'),
+                    label: Text(context.t('Automatic')),
                   ),
                   ButtonSegment(
                     value: DnsMode.custom,
-                    label: Text('Custom'),
+                    label: Text(context.t('Custom')),
                   ),
                   ButtonSegment(
                     value: DnsMode.throughVpn,
-                    label: Text('VPN'),
+                    label: Text(context.t('VPN')),
                   ),
                 ],
               ),
@@ -162,7 +167,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
           ),
           const SizedBox(height: 16),
           SectionCard(
-            title: 'Addressing',
+            title: context.t('Addressing'),
             children: [
               SettingsSwitch(
                 label: 'IPv4',
@@ -198,7 +203,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
           ),
           const SizedBox(height: 16),
           SectionCard(
-            title: 'Native diagnostics',
+            title: context.t('Native diagnostics'),
             trailing: _loading
                 ? const SizedBox(
                     width: 18,
@@ -212,9 +217,9 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
             children: [
               SelectableText('DNS: ${_dnsStatus.toString()}'),
               const SizedBox(height: 10),
-              const Text(
-                'Route table',
-                style: TextStyle(fontWeight: FontWeight.w600),
+              Text(
+                context.t('Route table'),
+                style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 6),
               Container(
@@ -274,7 +279,7 @@ class _DnsAddRowState extends State<_DnsAddRow> {
           const SizedBox(width: 8),
           FilledButton(
             onPressed: () => _submit(_controller.text),
-            child: const Text('Add'),
+            child: Text(context.t('Add')),
           ),
         ],
       );
@@ -282,7 +287,9 @@ class _DnsAddRowState extends State<_DnsAddRow> {
   void _submit(String input) {
     final server = input.trim();
     if (InternetAddress.tryParse(server) == null) {
-      setState(() => _error = 'Enter a valid IPv4 or IPv6 address.');
+      setState(() => _error = context.isPersian
+          ? 'یک نشانی معتبر IPv4 یا IPv6 وارد کنید.'
+          : 'Enter a valid IPv4 or IPv6 address.');
       return;
     }
     setState(() => _error = null);

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:esmairo_v/app/localization.dart';
 import 'package:esmairo_v/core/models/split_rule.dart';
 import 'package:esmairo_v/data/platform/native_vpn_bridge.dart';
 import 'package:esmairo_v/data/repositories/split_tunnel_store.dart';
@@ -20,7 +21,7 @@ class SplitTunnelingPage extends StatelessWidget {
     final split = context.watch<SplitTunnelStore>();
 
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(title: Text(context.t(title))),
       body: Column(
         children: [
           Padding(
@@ -28,26 +29,42 @@ class SplitTunnelingPage extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Tunnel mode',
-                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                Text(
+                  context.t('Tunnel mode'),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 16,
+                  ),
+                ),
                 const SizedBox(height: 10),
                 SegmentedButton<TunnelMode>(
                   selected: {split.mode},
                   onSelectionChanged: (s) => split.setMode(s.first),
-                  segments: const [
-                    ButtonSegment(value: TunnelMode.full, label: Text('Full Tunnel')),
-                    ButtonSegment(value: TunnelMode.split, label: Text('Split')),
-                    ButtonSegment(value: TunnelMode.bypass, label: Text('Bypass')),
+                  segments: [
+                    ButtonSegment(
+                      value: TunnelMode.full,
+                      label: Text(context.t('Full Tunnel')),
+                    ),
+                    ButtonSegment(
+                      value: TunnelMode.split,
+                      label: Text(context.t('Split')),
+                    ),
+                    ButtonSegment(
+                      value: TunnelMode.bypass,
+                      label: Text(context.t('Bypass')),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  _modeHint(split.mode),
+                  _modeHint(context, split.mode),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 if (split.mode != TunnelMode.full)
                   Text(
-                    'The selected native backend must advertise policy-routing support. Current RAS and platform-IKEv2 builds reject this mode rather than leaking traffic.',
+                    context.isPersian
+                        ? 'موتور بومی انتخاب‌شده باید پشتیبانی مسیریابی سیاستی را اعلام کند. ساخت‌های فعلی RAS و IKEv2 سکویی برای جلوگیری از نشت ترافیک این حالت را رد می‌کنند.'
+                        : 'The selected native backend must advertise policy-routing support. Current RAS and platform-IKEv2 builds reject this mode rather than leaking traffic.',
                     style: TextStyle(
                       fontSize: 12,
                       color: Theme.of(context).colorScheme.error,
@@ -63,11 +80,20 @@ class SplitTunnelingPage extends StatelessWidget {
               initialIndex: initialIndex,
               child: Column(
                 children: [
-                  const TabBar(
+                  TabBar(
                     tabs: [
-                      Tab(icon: Icon(Icons.apps_rounded), text: 'Apps'),
-                      Tab(icon: Icon(Icons.language_rounded), text: 'Domains'),
-                      Tab(icon: Icon(Icons.dns_rounded), text: 'IP / CIDR'),
+                      Tab(
+                        icon: const Icon(Icons.apps_rounded),
+                        text: context.t('Apps'),
+                      ),
+                      Tab(
+                        icon: const Icon(Icons.language_rounded),
+                        text: context.t('Domains'),
+                      ),
+                      Tab(
+                        icon: const Icon(Icons.dns_rounded),
+                        text: context.t('IP / CIDR'),
+                      ),
                     ],
                   ),
                   Expanded(
@@ -88,7 +114,17 @@ class SplitTunnelingPage extends StatelessWidget {
     );
   }
 
-  String _modeHint(TunnelMode mode) {
+  String _modeHint(BuildContext context, TunnelMode mode) {
+    if (context.isPersian) {
+      switch (mode) {
+        case TunnelMode.full:
+          return 'سیاست: همهٔ ترافیک پشتیبانی‌شده از تونل VPN عبور می‌کند.';
+        case TunnelMode.split:
+          return 'سیاست: فقط برنامه‌ها، دامنه‌ها و IPهای انتخاب‌شده از VPN عبور می‌کنند و بقیه مستقیم هستند.';
+        case TunnelMode.bypass:
+          return 'سیاست: ترافیک از VPN عبور می‌کند، به‌جز موارد مستقیمی که انتخاب شده‌اند.';
+      }
+    }
     switch (mode) {
       case TunnelMode.full:
         return 'Policy: all supported traffic goes through the VPN tunnel.';
@@ -130,8 +166,9 @@ class _AppRulesTabState extends State<_AppRulesTab> {
       padding: const EdgeInsets.all(16),
       children: [
         if (_apps.isEmpty)
-          const EmptyHint('Application discovery is unavailable from this native build. '
-              'Rules may be prepared, but connect is rejected unless the selected backend can enforce them.')
+          EmptyHint(context.isPersian
+              ? 'کشف برنامه‌ها در این ساخت بومی دردسترس نیست. می‌توانید قواعد را آماده کنید، اما تا وقتی موتور انتخاب‌شده نتواند آن‌ها را اعمال کند اتصال رد می‌شود.'
+              : 'Application discovery is unavailable from this native build. Rules may be prepared, but connect is rejected unless the selected backend can enforce them.')
         else
           ..._apps.map((a) => CheckboxListTile(
                 title: Text(a.name),
@@ -151,7 +188,9 @@ class _AppRulesTabState extends State<_AppRulesTab> {
           children: [
             ElevatedButton.icon(
               icon: const Icon(Icons.refresh_rounded),
-              label: _loading ? const Text('Loading…') : const Text('Load installed apps'),
+              label: Text(context.t(
+                _loading ? 'Loading…' : 'Load installed apps',
+              )),
               onPressed: _loading ? null : _load,
             ),
             if (_apps.isNotEmpty)
@@ -169,13 +208,16 @@ class _AppRulesTabState extends State<_AppRulesTab> {
                         }
                         setState(() => _selected.clear());
                       },
-                child: const Text('Add selected to VPN'),
+                child: Text(context.t('Add selected to VPN')),
               ),
           ],
         ),
         const SizedBox(height: 12),
         const Divider(),
-        const Text('Manually add an app', style: TextStyle(fontWeight: FontWeight.w600)),
+        Text(
+          context.t('Manually add an app'),
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
         const SizedBox(height: 8),
         _ManualAddRow(
           hint: 'Package name (com.x) or exe name (app.exe)',
@@ -200,8 +242,12 @@ class _DomainRulesTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('Add a domain (subdomains are matched automatically).',
-            style: TextStyle(fontSize: 13)),
+        Text(
+          context.t(
+            'Add a domain (subdomains are matched automatically).',
+          ),
+          style: const TextStyle(fontSize: 13),
+        ),
         const SizedBox(height: 8),
         _ManualAddRow(
           hint: 'example.com',
@@ -216,13 +262,13 @@ class _DomainRulesTab extends StatelessWidget {
           children: [
             Expanded(child: OutlinedButton.icon(
               icon: const Icon(Icons.upload_rounded),
-              label: const Text('Import'),
+              label: Text(context.t('Import')),
               onPressed: () => _import(context, split, RuleType.domain),
             )),
             const SizedBox(width: 8),
             Expanded(child: OutlinedButton.icon(
               icon: const Icon(Icons.download_rounded),
-              label: const Text('Export'),
+              label: Text(context.t('Export')),
               onPressed: () => _export(context, split),
             )),
           ],
@@ -238,11 +284,17 @@ class _DomainRulesTab extends StatelessWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Import domain list (one per line)'),
+        title: Text(context.t('Import domain list (one per line)')),
         content: TextField(controller: ctrl, maxLines: 6),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Import')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(context.t('Cancel')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(context.t('Import')),
+          ),
         ],
       ),
     );
@@ -260,9 +312,14 @@ class _DomainRulesTab extends StatelessWidget {
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Exported rules (JSON)'),
+        title: Text(context.t('Exported rules (JSON)')),
         content: SingleChildScrollView(child: SelectableText(split.exportJson())),
-        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(context.t('Close')),
+          ),
+        ],
       ),
     );
   }
@@ -276,8 +333,12 @@ class _IpRulesTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('Add IPv4 / IPv6 / CIDR / range (e.g. 10.0.0.0/24 or 1.2.3.4-1.2.3.20).',
-            style: TextStyle(fontSize: 13)),
+        Text(
+          context.isPersian
+              ? 'یک نشانی IPv4،‏ IPv6،‏ CIDR یا بازه اضافه کنید؛ مانند 10.0.0.0/24.'
+              : 'Add IPv4 / IPv6 / CIDR / range (e.g. 10.0.0.0/24 or 1.2.3.4-1.2.3.20).',
+          style: const TextStyle(fontSize: 13),
+        ),
         const SizedBox(height: 8),
         _ManualAddRow(
           hint: '1.2.3.0/24',
@@ -324,7 +385,7 @@ class _ManualAddRowState extends State<_ManualAddRow> {
           const SizedBox(width: 8),
           ElevatedButton(
             onPressed: () => _submit(_c.text),
-            child: const Text('Add'),
+            child: Text(context.t('Add')),
           ),
         ],
       );
@@ -352,7 +413,9 @@ class _RuleTile extends StatelessWidget {
         leading: Icon(isVpn ? Icons.vpn_lock_rounded : Icons.public_rounded,
             color: isVpn ? Colors.blue : Colors.green),
         title: Text(rule.target),
-        subtitle: Text('${rule.type.name} · ${rule.route.label} · priority ${rule.priority}'),
+        subtitle: Text(context.isPersian
+            ? '${context.t(rule.type.label)} · ${context.t(rule.route.label)} · اولویت ${rule.priority}'
+            : '${rule.type.label} · ${rule.route.label} · priority ${rule.priority}'),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

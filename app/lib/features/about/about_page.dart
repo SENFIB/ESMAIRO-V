@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:esmairo_v/app/localization.dart';
 import 'package:esmairo_v/core/engine/protocol_registry.dart';
 import 'package:esmairo_v/core/models/vpn_profile.dart';
 import 'package:esmairo_v/data/storage/settings_store.dart';
@@ -15,7 +16,7 @@ class AboutPage extends StatelessWidget {
         ? VpnPlatform.windows
         : VpnPlatform.android;
     return Scaffold(
-      appBar: AppBar(title: const Text('About & Compatibility')),
+      appBar: AppBar(title: Text(context.t('About & Compatibility'))),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -30,7 +31,11 @@ class AboutPage extends StatelessWidget {
               style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
             ),
           ),
-          const Center(child: Text('Cross-platform VPN client · v0.2.0-dev')),
+          Center(
+            child: Text(
+              context.t('Cross-platform VPN client · v0.2.0-dev'),
+            ),
+          ),
           const SizedBox(height: 20),
           Card(
             child: Padding(
@@ -38,19 +43,28 @@ class AboutPage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Appearance',
-                    style: TextStyle(fontWeight: FontWeight.w600),
+                  Text(
+                    context.t('Appearance'),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 8),
                   SegmentedButton<ThemeMode>(
                     selected: {settings.themeMode},
                     onSelectionChanged: (selection) =>
                         settings.setThemeMode(selection.first),
-                    segments: const [
-                      ButtonSegment(value: ThemeMode.system, label: Text('System')),
-                      ButtonSegment(value: ThemeMode.light, label: Text('Light')),
-                      ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
+                    segments: [
+                      ButtonSegment(
+                        value: ThemeMode.system,
+                        label: Text(context.t('System')),
+                      ),
+                      ButtonSegment(
+                        value: ThemeMode.light,
+                        label: Text(context.t('Light')),
+                      ),
+                      ButtonSegment(
+                        value: ThemeMode.dark,
+                        label: Text(context.t('Dark')),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -75,7 +89,9 @@ class AboutPage extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Protocol registry · ${platform.name}',
+                    context.isPersian
+                        ? 'فهرست پروتکل‌ها · ${platform.name}'
+                        : 'Protocol registry · ${platform.name}',
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 8),
@@ -104,12 +120,12 @@ class AboutPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          const Card(
+          Card(
             child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(
-                '“Integrated” means source and build wiring exist; it is not a claim that a real-device connectivity test passed. See docs/PLATFORM_COMPATIBILITY.md and TEST_REPORT.md for executed evidence.',
-              ),
+              padding: const EdgeInsets.all(16),
+              child: Text(context.isPersian
+                  ? '«یکپارچه‌شده» یعنی کد منبع و سیم‌بندی ساخت وجود دارد؛ این عبارت به معنی موفقیت آزمون اتصال روی دستگاه واقعی نیست. شواهد اجراشده را در docs/PLATFORM_COMPATIBILITY.md و TEST_REPORT.md ببینید.'
+                  : '“Integrated” means source and build wiring exist; it is not a claim that a real-device connectivity test passed. See docs/PLATFORM_COMPATIBILITY.md and TEST_REPORT.md for executed evidence.'),
             ),
           ),
         ],

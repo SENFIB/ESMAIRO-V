@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:esmairo_v/app/localization.dart';
 import 'package:esmairo_v/core/models/log_entry.dart';
 import 'package:esmairo_v/data/storage/settings_store.dart';
 import 'package:esmairo_v/shared/widgets/common.dart';
@@ -23,22 +24,26 @@ class LogsPage extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Logs'),
+        title: Text(context.t('Logs')),
         actions: [
           IconButton(
             icon: const Icon(Icons.download_rounded),
-            tooltip: 'Export',
+            tooltip: context.t('Export'),
             onPressed: () => _export(context, store),
           ),
           IconButton(
             icon: const Icon(Icons.delete_sweep_rounded),
-            tooltip: 'Clear',
+            tooltip: context.t('Clear'),
             onPressed: () => store.clearLogs(),
           ),
         ],
       ),
       body: logs.isEmpty
-          ? const EmptyHint('No logs yet. Connection events will appear here.')
+          ? EmptyHint(
+              context.t(
+                'No logs yet. Connection events will appear here.',
+              ),
+            )
           : ListView.separated(
               padding: const EdgeInsets.all(16),
               itemCount: logs.length,
@@ -59,11 +64,16 @@ class LogsPage extends StatelessWidget {
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Exported logs (JSON)'),
+        title: Text(context.t('Exported logs (JSON)')),
         content: SingleChildScrollView(
           child: SelectableText(jsonEncode(json), style: const TextStyle(fontSize: 12)),
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(context.t('Close')),
+          ),
+        ],
       ),
     );
   }

@@ -44,13 +44,23 @@ class SettingsStore extends ChangeNotifier {
       }
     }
     final logsJson = prefs.getStringList('logs') ?? [];
+    var redactedLegacyLog = false;
     for (final l in logsJson) {
       try {
-        _logs.add(LogEntry.fromJson(_decode(l)));
+        final entry = LogEntry.fromJson(_decode(l));
+        final sanitized = sanitizeLogMessage(entry.message);
+        redactedLegacyLog |= sanitized != entry.message;
+        _logs.add(LogEntry(
+          time: entry.time,
+          level: entry.level,
+          category: entry.category,
+          message: sanitized,
+        ));
       } catch (_) {
         // skip corrupt line
       }
     }
+    if (redactedLegacyLog) await _persistLogs();
     notifyListeners();
   }
 
@@ -74,7 +84,12 @@ class SettingsStore extends ChangeNotifier {
   }
 
   void addLog(LogEntry entry) {
-    _logs.add(entry);
+    _logs.add(LogEntry(
+      time: entry.time,
+      level: entry.level,
+      category: entry.category,
+      message: sanitizeLogMessage(entry.message),
+    ));
     if (_logs.length > 1000) _logs.removeAt(0);
     _persistLogs();
     notifyListeners();

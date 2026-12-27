@@ -1,7 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:esmairo_v/core/engine/profile_validator.dart';
 import 'package:esmairo_v/core/models/log_entry.dart';
 import 'package:esmairo_v/core/models/vpn_profile.dart';
+import 'package:esmairo_v/data/storage/settings_store.dart';
 
 void main() {
   group('profile protocol isolation', () {
@@ -80,6 +84,27 @@ void main() {
     test('preserves ordinary network errors', () {
       const message = 'Connection to vpn.example.com timed out after 45 seconds.';
       expect(sanitizeLogMessage(message), message);
+    });
+
+    test('settings store redacts new and legacy persisted logs', () async {
+      final legacy = LogEntry(
+        level: LogLevel.error,
+        category: LogCategory.connection,
+        message: 'password=legacy-secret',
+      );
+      SharedPreferences.setMockInitialValues({
+        'logs': <String>[jsonEncode(legacy.toJson())],
+      });
+      final store = SettingsStore();
+      await store.init();
+      expect(store.logs.single.message, isNot(contains('legacy-secret')));
+
+      store.addLog(LogEntry(
+        level: LogLevel.error,
+        category: LogCategory.connection,
+        message: 'token=new-secret',
+      ));
+      expect(store.logs.last.message, isNot(contains('new-secret')));
     });
   });
 }
