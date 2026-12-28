@@ -567,7 +567,7 @@ class AndroidVpnPolicyTest {
                 34,
                 "openvpn",
                 "full",
-                automaticSettings + ("ipv4" to true, "ipv6" to true),
+                automaticSettings + mapOf("ipv4" to true, "ipv6" to true),
                 emptyList<Any>(),
                 false,
                 true,
