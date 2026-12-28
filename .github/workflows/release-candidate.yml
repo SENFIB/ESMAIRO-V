@@ -250,18 +250,25 @@ jobs:
             $installedExecutable = Join-Path $installedDirectory 'esmairo_v.exe'
             $installedCleanup = Join-Path $installedDirectory `
               'esmairo_v_cleanup.exe'
-            $commonPrograms = [Environment]::GetFolderPath(
-              [Environment+SpecialFolder]::CommonPrograms
-            )
-            $startMenuShortcut = Join-Path $commonPrograms `
-              'ESMAIRO V\ESMAIRO V.lnk'
+            $programsFolders = @(
+              [Environment]::GetFolderPath(
+                [Environment+SpecialFolder]::CommonPrograms
+              ),
+              [Environment]::GetFolderPath(
+                [Environment+SpecialFolder]::Programs
+              )
+            ) | Where-Object { $_ }
+            $startMenuShortcut = $programsFolders | ForEach-Object {
+              Join-Path $_ 'ESMAIRO V\ESMAIRO V.lnk'
+            } | Where-Object { Test-Path $_ } | Select-Object -First 1
             if (-not (Test-Path $installedExecutable)) {
               throw 'MSI installation did not deploy the application executable.'
             }
             if (-not (Test-Path $installedCleanup)) {
               throw 'MSI installation did not deploy the cleanup utility.'
             }
-            if (-not (Test-Path $startMenuShortcut)) {
+            if (-not $startMenuShortcut -or
+                -not (Test-Path $startMenuShortcut)) {
               throw 'MSI installation did not create the Start menu shortcut.'
             }
             $installedMarker = Join-Path $reportsDir `

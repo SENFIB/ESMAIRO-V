@@ -48,6 +48,20 @@
             Target="[INSTALLFOLDER]esmairo_v.exe"
             WorkingDirectory="INSTALLFOLDER" />
         <RemoveFolder Id="RemoveApplicationProgramsFolder" On="uninstall" />
+        <!-- Non-advertised shortcuts under ProgramMenuFolder require a
+             per-user registry KeyPath for Windows Installer component repair. -->
+        <RegistryValue
+            Root="HKCU"
+            Key="Software\SENFIB\ESMAIRO V"
+            Name="StartMenuShortcut"
+            Type="integer"
+            Value="1"
+            KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Component Id="InstallMetadata" Guid="*" Win64="yes">
         <RegistryValue
             Root="HKLM"
             Key="Software\SENFIB\ESMAIRO V"
@@ -67,6 +81,7 @@
     <Feature Id="ProductFeature" Title="ESMAIRO V" Level="1">
       <ComponentGroupRef Id="ApplicationFiles" />
       <ComponentRef Id="StartMenuShortcut" />
+      <ComponentRef Id="InstallMetadata" />
     </Feature>
 
     <!-- Persistent WFP filters intentionally survive a hard process crash.
