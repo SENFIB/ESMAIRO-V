@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:esmairo_v/core/engine/openvpn_profile.dart';
 import 'package:esmairo_v/core/models/vpn_profile.dart';
 
 class ValidationIssue {
@@ -117,28 +118,33 @@ class ProfileValidator {
       }
     }
     if (profile.vpnType == VpnType.openvpn) {
-      final text = profile.openvpn?.configText ?? '';
-      if (text.trim().isEmpty) {
-        issues.add(const ValidationIssue('openvpn', 'CONFIG_REQUIRED', 'An OpenVPN configuration is required.'));
-      }
-      final lower = text.toLowerCase();
-      final unsafeDirectives = <String>[
-        '<key>',
-        'pkcs12 ',
-        'http-proxy-user-pass ',
-        'management-client-auth',
-      ];
-      final externalCredentialFile = RegExp(
-        r'^\s*auth-user-pass\s+\S+',
-        multiLine: true,
-        caseSensitive: false,
-      ).hasMatch(text);
-      if (unsafeDirectives.any(lower.contains) || externalCredentialFile) {
+      final config = profile.openvpn;
+      if (config == null) {
         issues.add(const ValidationIssue(
           'openvpn',
-          'PRIVATE_MATERIAL_REFERENCE',
-          'Private keys and credential files cannot be persisted in a profile. Import credentials into secure storage.',
+          'CONFIG_REQUIRED',
+          'An OpenVPN configuration is required.',
         ));
+      } else {
+        issues.addAll(OpenVpnProfileInspector.validate(
+          config.configText,
+          hasPrivateKey: config.hasPrivateKey,
+          hasTlsAuthKey: config.hasTlsAuthKey,
+          hasTlsCryptKey: config.hasTlsCryptKey,
+          hasPkcs12: config.hasPkcs12,
+        ).map((issue) => ValidationIssue(
+              'openvpn',
+              issue.code,
+              issue.message,
+            )));
+        if (config.authUserPass &&
+            (profile.username == null || profile.username!.trim().isEmpty)) {
+          issues.add(const ValidationIssue(
+            'username',
+            'USERNAME_REQUIRED',
+            'A username is required by this OpenVPN profile.',
+          ));
+        }
       }
     }
     return issues;

@@ -18,6 +18,14 @@ class SecureStorage implements SecretStore {
   static String passwordKey(String profileId) => 'esmairo:password:$profileId';
   static String privateKeyKey(String profileId) => 'esmairo:wg-key:$profileId';
   static String preSharedKey(String profileId) => 'esmairo:psk:$profileId';
+  static String openVpnPrivateKey(String profileId) =>
+      'esmairo:openvpn-private-key:$profileId';
+  static String openVpnTlsAuthKey(String profileId) =>
+      'esmairo:openvpn-tls-auth:$profileId';
+  static String openVpnTlsCryptKey(String profileId) =>
+      'esmairo:openvpn-tls-crypt:$profileId';
+  static String openVpnPkcs12(String profileId) =>
+      'esmairo:openvpn-pkcs12:$profileId';
 
   @override
   Future<void> write(String key, String value) =>

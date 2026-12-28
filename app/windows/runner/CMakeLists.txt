@@ -10,6 +10,7 @@ add_executable(${BINARY_NAME} WIN32
   "win32_window.cpp"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
   "${ESMAIRO_NATIVE}/ras_engine.cpp"
+  "${ESMAIRO_NATIVE}/openvpn_process_engine.cpp"
   "${ESMAIRO_NATIVE}/route_policy.cpp"
   "${ESMAIRO_NATIVE}/wfp_policy.cpp"
   "${ESMAIRO_NATIVE}/vpn_plugin.cc"
@@ -41,6 +42,7 @@ target_link_libraries(${BINARY_NAME} PRIVATE
   flutter_wrapper_plugin
   dwmapi.lib
   shell32.lib
+  version.lib
   rasapi32.lib
   iphlpapi.lib
   advapi32.lib

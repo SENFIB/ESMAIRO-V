@@ -537,9 +537,15 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
           'An IKEv2 pre-shared key is required in secure storage.',
         );
       }
+      final openVpnNeedsPassword = _type == VpnType.openvpn &&
+          RegExp(
+            r'^\s*(?:--)?auth-user-pass(?:\s|$)|<auth-user-pass>',
+            multiLine: true,
+            caseSensitive: false,
+          ).hasMatch(_openVpn.text);
       final needsPassword = _type == VpnType.l2tpIpsec ||
           _type == VpnType.sstp ||
-          _type == VpnType.openvpn ||
+          openVpnNeedsPassword ||
           _type == VpnType.softEther ||
           (_type == VpnType.ikev2 && _ikeAuthType == 'eap-mschapv2');
       final previouslyUsedPassword = existing != null &&

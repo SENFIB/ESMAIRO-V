@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:esmairo_v/core/engine/openvpn_profile.dart';
 import 'package:esmairo_v/core/engine/profile_validator.dart';
 import 'package:esmairo_v/core/models/vpn_profile.dart';
 import 'package:esmairo_v/data/storage/secure_storage.dart';
@@ -166,9 +167,38 @@ class ProfileRepository extends ChangeNotifier {
   }) =>
       _serialized(() async {
         final index = _profiles.indexWhere((item) => item.id == profile.id);
-        final savedProfile = index < 0 && profile.name.trim().isEmpty
+        var savedProfile = index < 0 && profile.name.trim().isEmpty
             ? profile.copyWith(name: _nextAutomaticName())
             : profile;
+        var effectivePassword = password;
+        var openVpnSecrets = const <String, String>{};
+        if (savedProfile.vpnType == VpnType.openvpn &&
+            savedProfile.openvpn != null) {
+          final prepared = OpenVpnProfileInspector.prepareForSecureStorage(
+            savedProfile.openvpn!.configText,
+          );
+          final existingConfig = index >= 0 &&
+                  _profiles[index].vpnType == VpnType.openvpn
+              ? _profiles[index].openvpn
+              : null;
+          openVpnSecrets = prepared.secretBlocks;
+          savedProfile = savedProfile.copyWith(
+            username: prepared.embeddedUsername,
+            openvpn: OpenVpnConfig(
+              configText: prepared.configText,
+              authUserPass: prepared.authUserPass,
+              hasPrivateKey: prepared.hasPrivateKey ||
+                  (existingConfig?.hasPrivateKey ?? false),
+              hasTlsAuthKey: prepared.hasTlsAuthKey ||
+                  (existingConfig?.hasTlsAuthKey ?? false),
+              hasTlsCryptKey: prepared.hasTlsCryptKey ||
+                  (existingConfig?.hasTlsCryptKey ?? false),
+              hasPkcs12:
+                  prepared.hasPkcs12 || (existingConfig?.hasPkcs12 ?? false),
+            ),
+          );
+          effectivePassword ??= prepared.embeddedPassword;
+        }
         _validate(savedProfile);
         _ensureUniqueName(savedProfile.name, exceptId: savedProfile.id);
         final previousProfile = index >= 0 ? _profiles[index] : null;
@@ -181,9 +211,10 @@ class ProfileRepository extends ChangeNotifier {
         try {
           await _writeCompatibleSecrets(
             savedProfile,
-            password: password,
+            password: effectivePassword,
             wgPrivateKey: wgPrivateKey,
             preSharedKey: preSharedKey,
+            openVpnSecrets: openVpnSecrets,
           );
           await _persist();
         } catch (error) {
@@ -213,12 +244,14 @@ class ProfileRepository extends ChangeNotifier {
         final name = requestedName.trim().isEmpty
             ? _nextAutomaticName()
             : requestedName;
-        final openVpnRequiresPassword = protocol == VpnType.openvpn &&
-            RegExp(
-              r'^\s*auth-user-pass(?:\s|$)',
-              multiLine: true,
-              caseSensitive: false,
-            ).hasMatch(openvpn?.configText ?? '');
+        OpenVpnPreparedProfile? preparedOpenVpn;
+        if (protocol == VpnType.openvpn && openvpn != null) {
+          preparedOpenVpn = OpenVpnProfileInspector.prepareForSecureStorage(
+            openvpn.configText,
+          );
+        }
+        final openVpnRequiresPassword =
+            preparedOpenVpn?.authUserPass ?? false;
         final usesDocumentedCredentials =
             protocol == VpnType.l2tpIpsec ||
             protocol == VpnType.softEther ||
@@ -228,11 +261,21 @@ class ProfileRepository extends ChangeNotifier {
           name: name,
           server: server,
           vpnType: protocol,
-          username: usesDocumentedCredentials ? 'vpn' : null,
+          username: preparedOpenVpn?.embeddedUsername ??
+              (usesDocumentedCredentials ? 'vpn' : null),
           l2tp: protocol == VpnType.l2tpIpsec
               ? const L2tpConfig(vpnGateDefaults: true)
               : null,
-          openvpn: openvpn,
+          openvpn: preparedOpenVpn == null
+              ? null
+              : OpenVpnConfig(
+                  configText: preparedOpenVpn.configText,
+                  authUserPass: preparedOpenVpn.authUserPass,
+                  hasPrivateKey: preparedOpenVpn.hasPrivateKey,
+                  hasTlsAuthKey: preparedOpenVpn.hasTlsAuthKey,
+                  hasTlsCryptKey: preparedOpenVpn.hasTlsCryptKey,
+                  hasPkcs12: preparedOpenVpn.hasPkcs12,
+                ),
           vpnGate: metadata,
         );
         _validate(profile);
@@ -246,16 +289,26 @@ class ProfileRepository extends ChangeNotifier {
           // branch; unsupported transports remain fail-closed at capability
           // preflight rather than being silently substituted.
           if (usesDocumentedCredentials) {
-            await _secure.write(SecureStorage.passwordKey(profile.id), 'vpn');
+            await _secure.write(
+              SecureStorage.passwordKey(profile.id),
+              preparedOpenVpn?.embeddedPassword ?? 'vpn',
+            );
           }
           if (protocol == VpnType.l2tpIpsec) {
             await _secure.write(SecureStorage.preSharedKey(profile.id), 'vpn');
+          }
+          if (preparedOpenVpn != null) {
+            await _writeOpenVpnSecrets(
+              profile.id,
+              preparedOpenVpn.secretBlocks,
+            );
           }
           await _persist();
         } catch (_) {
           _profiles.removeWhere((item) => item.id == profile.id);
           await _secure.delete(SecureStorage.passwordKey(profile.id));
           await _secure.delete(SecureStorage.preSharedKey(profile.id));
+          await _deleteOpenVpnSecrets(profile.id);
           rethrow;
         }
         notifyListeners();
@@ -304,12 +357,33 @@ class ProfileRepository extends ChangeNotifier {
             'preSharedKey',
             SecureStorage.preSharedKey(copy.id),
           );
+          await _copySecret(
+            secrets,
+            'openvpnPrivateKey',
+            SecureStorage.openVpnPrivateKey(copy.id),
+          );
+          await _copySecret(
+            secrets,
+            'openvpnTlsAuthKey',
+            SecureStorage.openVpnTlsAuthKey(copy.id),
+          );
+          await _copySecret(
+            secrets,
+            'openvpnTlsCryptKey',
+            SecureStorage.openVpnTlsCryptKey(copy.id),
+          );
+          await _copySecret(
+            secrets,
+            'openvpnPkcs12',
+            SecureStorage.openVpnPkcs12(copy.id),
+          );
           await _persist();
         } catch (_) {
           _profiles.removeWhere((item) => item.id == copy.id);
           await _secure.delete(SecureStorage.passwordKey(copy.id));
           await _secure.delete(SecureStorage.privateKeyKey(copy.id));
           await _secure.delete(SecureStorage.preSharedKey(copy.id));
+          await _deleteOpenVpnSecrets(copy.id);
           rethrow;
         }
         notifyListeners();
@@ -321,6 +395,14 @@ class ProfileRepository extends ChangeNotifier {
         'wireguardPrivateKey':
             await _secure.read(SecureStorage.privateKeyKey(profileId)),
         'preSharedKey': await _secure.read(SecureStorage.preSharedKey(profileId)),
+        'openvpnPrivateKey':
+            await _secure.read(SecureStorage.openVpnPrivateKey(profileId)),
+        'openvpnTlsAuthKey':
+            await _secure.read(SecureStorage.openVpnTlsAuthKey(profileId)),
+        'openvpnTlsCryptKey':
+            await _secure.read(SecureStorage.openVpnTlsCryptKey(profileId)),
+        'openvpnPkcs12':
+            await _secure.read(SecureStorage.openVpnPkcs12(profileId)),
       };
 
   Future<void> _restoreSecretSnapshot(
@@ -331,6 +413,10 @@ class ProfileRepository extends ChangeNotifier {
       SecureStorage.passwordKey(profileId): snapshot['password'],
       SecureStorage.privateKeyKey(profileId): snapshot['wireguardPrivateKey'],
       SecureStorage.preSharedKey(profileId): snapshot['preSharedKey'],
+      SecureStorage.openVpnPrivateKey(profileId): snapshot['openvpnPrivateKey'],
+      SecureStorage.openVpnTlsAuthKey(profileId): snapshot['openvpnTlsAuthKey'],
+      SecureStorage.openVpnTlsCryptKey(profileId): snapshot['openvpnTlsCryptKey'],
+      SecureStorage.openVpnPkcs12(profileId): snapshot['openvpnPkcs12'],
     };
     for (final entry in entries.entries) {
       if (entry.value == null) {
@@ -359,6 +445,7 @@ class ProfileRepository extends ChangeNotifier {
     String? password,
     String? wgPrivateKey,
     String? preSharedKey,
+    Map<String, String> openVpnSecrets = const {},
   }) async {
     final passwordKey = SecureStorage.passwordKey(profile.id);
     final privateKey = SecureStorage.privateKeyKey(profile.id);
@@ -378,16 +465,45 @@ class ProfileRepository extends ChangeNotifier {
     } else {
       await _secure.delete(pskKey);
     }
+    if (profile.vpnType == VpnType.openvpn) {
+      await _writeOpenVpnSecrets(profile.id, openVpnSecrets);
+    } else {
+      await _deleteOpenVpnSecrets(profile.id);
+    }
   }
+
+  Future<void> _writeOpenVpnSecrets(
+    String profileId,
+    Map<String, String> values,
+  ) async {
+    final keys = <String, String>{
+      'key': SecureStorage.openVpnPrivateKey(profileId),
+      'tls-auth': SecureStorage.openVpnTlsAuthKey(profileId),
+      'tls-crypt': SecureStorage.openVpnTlsCryptKey(profileId),
+      'pkcs12': SecureStorage.openVpnPkcs12(profileId),
+    };
+    for (final entry in keys.entries) {
+      await _writeSecret(entry.value, values[entry.key]);
+    }
+  }
+
+  Future<void> _deleteOpenVpnSecrets(String profileId) => Future.wait([
+        _secure.delete(SecureStorage.openVpnPrivateKey(profileId)),
+        _secure.delete(SecureStorage.openVpnTlsAuthKey(profileId)),
+        _secure.delete(SecureStorage.openVpnTlsCryptKey(profileId)),
+        _secure.delete(SecureStorage.openVpnPkcs12(profileId)),
+      ]);
 
   bool _usesPassword(VpnProfile profile) {
     if (profile.vpnType == VpnType.ikev2) {
       return profile.ikev2?.authType == 'eap-mschapv2';
     }
+    if (profile.vpnType == VpnType.openvpn) {
+      return profile.openvpn?.authUserPass ?? false;
+    }
     return const {
       VpnType.l2tpIpsec,
       VpnType.sstp,
-      VpnType.openvpn,
       VpnType.softEther,
       VpnType.pptp,
     }.contains(profile.vpnType);
@@ -404,6 +520,7 @@ class ProfileRepository extends ChangeNotifier {
           _secure.delete(SecureStorage.passwordKey(id)),
           _secure.delete(SecureStorage.privateKeyKey(id)),
           _secure.delete(SecureStorage.preSharedKey(id)),
+          _deleteOpenVpnSecrets(id),
         ]);
         if (_defaultId == id) _defaultId = null;
         if (_lastConnectedId == id) _lastConnectedId = null;
@@ -449,10 +566,26 @@ class ProfileRepository extends ChangeNotifier {
     final preSharedKey = _usesPreSharedKey(profile)
         ? await _secure.read(SecureStorage.preSharedKey(profile.id))
         : null;
+    final openVpnPrivateKey = profile.vpnType == VpnType.openvpn
+        ? await _secure.read(SecureStorage.openVpnPrivateKey(profile.id))
+        : null;
+    final openVpnTlsAuthKey = profile.vpnType == VpnType.openvpn
+        ? await _secure.read(SecureStorage.openVpnTlsAuthKey(profile.id))
+        : null;
+    final openVpnTlsCryptKey = profile.vpnType == VpnType.openvpn
+        ? await _secure.read(SecureStorage.openVpnTlsCryptKey(profile.id))
+        : null;
+    final openVpnPkcs12 = profile.vpnType == VpnType.openvpn
+        ? await _secure.read(SecureStorage.openVpnPkcs12(profile.id))
+        : null;
     return {
       if (password != null) 'password': password,
       if (privateKey != null) 'wireguardPrivateKey': privateKey,
       if (preSharedKey != null) 'preSharedKey': preSharedKey,
+      if (openVpnPrivateKey != null) 'openvpnPrivateKey': openVpnPrivateKey,
+      if (openVpnTlsAuthKey != null) 'openvpnTlsAuthKey': openVpnTlsAuthKey,
+      if (openVpnTlsCryptKey != null) 'openvpnTlsCryptKey': openVpnTlsCryptKey,
+      if (openVpnPkcs12 != null) 'openvpnPkcs12': openVpnPkcs12,
     };
   }
 

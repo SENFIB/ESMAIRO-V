@@ -13,6 +13,7 @@ import io.flutter.plugin.common.MethodChannel
 class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCallHandler {
     private val ikev2 = PlatformIkev2Engine(activity)
     private val wireguard = WireGuardEngine(activity)
+    private val openvpn = OpenVpnExternalEngine(activity)
     private var activeProtocol: String? =
         if (ikev2.ownsProvisionedProfile()) "ikev2" else null
 
@@ -25,6 +26,7 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
                 when (activeProtocol) {
                     "wireguard" -> wireguard.disconnect()
                     "ikev2" -> ikev2.disconnect()
+                    "openvpn" -> openvpn.disconnect()
                     else -> StateStreamHandler.emit(mapOf("status" to "disconnected"))
                 }
                 activeProtocol = null
@@ -41,11 +43,15 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
         when (requestCode) {
             PlatformIkev2Engine.REQUEST_CODE -> ikev2.onPermissionResult(resultCode)
             WireGuardEngine.REQUEST_CODE -> wireguard.onPermissionResult(resultCode)
+            OpenVpnExternalEngine.API_PERMISSION_REQUEST_CODE,
+            OpenVpnExternalEngine.VPN_PERMISSION_REQUEST_CODE ->
+                openvpn.onPermissionResult(requestCode, resultCode)
         }
     }
 
     fun close() {
         wireguard.close()
+        openvpn.close()
         ikev2.disconnect()
     }
 
@@ -86,6 +92,7 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
             nativeSettings,
             rules,
             platformLockdown,
+            openvpn.isAvailable(),
         )
         if (policyFailure != null) {
             result.error(
@@ -99,39 +106,85 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
         when (protocol) {
             "ikev2" -> ikev2.connect(profile, credentials, mode, nativeSettings)
             "wireguard" -> wireguard.connect(profile, credentials, rules, mode, nativeSettings)
+            "openvpn" -> openvpn.connect(profile, credentials, mode, nativeSettings)
         }
         result.success(null)
     }
 
+    private fun diagnosticsState(protocol: String): String {
+        if (activeProtocol != protocol) return "idle"
+        return StateStreamHandler.status() ?: "initializing"
+    }
+
+    private fun diagnosticsError(protocol: String): String {
+        if (activeProtocol != protocol) return ""
+        return StateStreamHandler.errorMessage().orEmpty()
+    }
+
     private fun capabilities(): Map<String, Any> {
         val platformLockdown = isSystemLockdownEnabled()
+        val openVpnAvailable = openvpn.isAvailable()
         return mapOf(
-        "interfaceVersion" to INTERFACE_VERSION,
-        "platform" to "android",
-        "osVersion" to "API ${Build.VERSION.SDK_INT}",
-        "protocols" to AndroidVpnPolicy.protocols(Build.VERSION.SDK_INT),
-        "appRouting" to false,
-        "domainRouting" to false,
-        "ipRouting" to false,
-        "killSwitch" to platformLockdown,
-        "dnsProtection" to platformLockdown,
-        "protocolCapabilities" to mapOf(
-            "ikev2" to mapOf(
-                "appRouting" to false,
-                "domainRouting" to false,
-                "ipRouting" to false,
-                "killSwitch" to platformLockdown,
-                "dnsProtection" to platformLockdown,
+            "interfaceVersion" to INTERFACE_VERSION,
+            "platform" to "android",
+            "osVersion" to "API ${Build.VERSION.SDK_INT}",
+            "protocols" to AndroidVpnPolicy.protocols(
+                Build.VERSION.SDK_INT,
+                openVpnAvailable,
             ),
-            "wireguard" to mapOf(
-                "appRouting" to true,
-                "domainRouting" to false,
-                "ipRouting" to true,
-                "killSwitch" to platformLockdown,
-                "dnsProtection" to platformLockdown,
+            "appRouting" to false,
+            "domainRouting" to false,
+            "ipRouting" to false,
+            "killSwitch" to platformLockdown,
+            "dnsProtection" to platformLockdown,
+            "protocolCapabilities" to mapOf(
+                "ikev2" to mapOf(
+                    "appRouting" to false,
+                    "domainRouting" to false,
+                    "ipRouting" to false,
+                    "killSwitch" to platformLockdown,
+                    "dnsProtection" to platformLockdown,
+                ),
+                "wireguard" to mapOf(
+                    "appRouting" to true,
+                    "domainRouting" to false,
+                    "ipRouting" to true,
+                    "killSwitch" to platformLockdown,
+                    "dnsProtection" to platformLockdown,
+                ),
+                "openvpn" to mapOf(
+                    "appRouting" to false,
+                    "domainRouting" to false,
+                    "ipRouting" to false,
+                    "killSwitch" to false,
+                    "dnsProtection" to false,
+                ),
             ),
-        ),
-    )
+            "engineDiagnostics" to mapOf(
+                "ikev2" to mapOf(
+                    "backend" to "Android VpnManager/Ikev2VpnProfile",
+                    "availability" to if (ikev2.supported()) "available" else "unavailable",
+                    "initialization" to "lazy",
+                    "state" to diagnosticsState("ikev2"),
+                    "error" to diagnosticsError("ikev2"),
+                ),
+                "wireguard" to mapOf(
+                    "backend" to "WireGuard GoBackend",
+                    "availability" to if (Build.VERSION.SDK_INT >= 26) "available" else "unavailable",
+                    "initialization" to "lazy",
+                    "state" to diagnosticsState("wireguard"),
+                    "error" to diagnosticsError("wireguard"),
+                ),
+                "openvpn" to mapOf(
+                    "backend" to "OpenVPN for Android external AIDL API",
+                    "availability" to if (openVpnAvailable) "available" else "dependencyMissing",
+                    "initialization" to if (openVpnAvailable) "lazy" else "notInitialized",
+                    "state" to diagnosticsState("openvpn"),
+                    "error" to if (openVpnAvailable) diagnosticsError("openvpn") else
+                        "Install de.blinkt.openvpn and grant external API permission.",
+                ),
+            ),
+        )
     }
 
     private fun isSystemLockdownEnabled(): Boolean = runCatching {
@@ -198,9 +251,8 @@ object StateStreamHandler : EventChannel.StreamHandler {
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
         sink = events
-        if (latest["status"] in setOf("connected", "reconnecting")) {
-            events?.success(latest + mapOf("status" to "connecting", "connectedAt" to null))
-        }
+        // Replay only the last native state. Never synthesize a connected or
+        // connecting state while Flutter is attaching a new listener.
         events?.success(latest)
     }
 
@@ -212,6 +264,10 @@ object StateStreamHandler : EventChannel.StreamHandler {
         latest = event
         sink?.success(event)
     }
+
+    fun status(): String? = latest["status"] as? String
+
+    fun errorMessage(): String? = latest["errorMessage"] as? String
 }
 
 object StatsStreamHandler : EventChannel.StreamHandler {

@@ -2,9 +2,12 @@
 
 #include <raserror.h>
 
+#include <condition_variable>
 #include <deque>
 #include <iostream>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -52,7 +55,19 @@ class FakeRasApi final : public esmairo::RasApi {
     dial_password = parameters->szPassword;
     ++dial_calls;
     if (dial_sets_handle) *connection = handle;
+    if (block_dial) {
+      std::unique_lock<std::mutex> lock(dial_mutex);
+      dial_started = true;
+      dial_cv.notify_all();
+      dial_cv.wait(lock, [this]() { return hang_up_requested; });
+      return ERROR_OPERATION_ABORTED;
+    }
     return dial_result;
+  }
+
+  void WaitForDial() {
+    std::unique_lock<std::mutex> lock(dial_mutex);
+    dial_cv.wait(lock, [this]() { return dial_started; });
   }
 
   DWORD GetConnectStatus(HRASCONN, RASCONNSTATUSW* status) override {
@@ -69,12 +84,24 @@ class FakeRasApi final : public esmairo::RasApi {
   DWORD HangUp(HRASCONN connection) override {
     hung_up_handles.push_back(connection);
     ++hang_up_calls;
+    {
+      std::lock_guard<std::mutex> lock(dial_mutex);
+      hang_up_requested = true;
+    }
+    dial_cv.notify_all();
     return hang_up_result;
   }
 
   DWORD EnumerateConnections(
       std::vector<esmairo::RasConnectionInfo>* connections) override {
     *connections = enumerated_connections;
+    if (block_dial) {
+      std::lock_guard<std::mutex> lock(dial_mutex);
+      if (dial_started) {
+        connections->push_back(
+            {handle, L"ESMAIRO-V-profile-123"});
+      }
+    }
     return enumerate_connections_result;
   }
 
@@ -106,6 +133,11 @@ class FakeRasApi final : public esmairo::RasApi {
   DWORD set_entry_result = ERROR_SUCCESS;
   std::deque<DWORD> credential_results;
   DWORD dial_result = ERROR_SUCCESS;
+  bool block_dial = false;
+  std::mutex dial_mutex;
+  std::condition_variable dial_cv;
+  bool dial_started = false;
+  bool hang_up_requested = false;
   bool dial_sets_handle = true;
   HRASCONN handle = reinterpret_cast<HRASCONN>(static_cast<UINT_PTR>(1));
   std::deque<StatusResponse> status_responses;
@@ -571,6 +603,28 @@ void TestDeleteRetryAndReconnect() {
   }
 }
 
+void TestDisconnectCancelsInflightDial() {
+  FakeRasApi api;
+  api.block_dial = true;
+  esmairo::RasEngine engine(&api);
+  DWORD connect_code = ERROR_SUCCESS;
+  bool connected = false;
+  std::thread worker([&]() {
+    connected = Connect(&engine, Config(L"ikev2"), &connect_code);
+  });
+  api.WaitForDial();
+
+  DWORD disconnect_code = ERROR_SUCCESS;
+  Check(Disconnect(&engine, &disconnect_code),
+        "disconnect requests cancellation without waiting for the dial worker");
+  worker.join();
+  Check(!connected, "cancelled dial never reports connected");
+  Check(!engine.connected(), "cancelled engine remains disconnected");
+  Check(connect_code == ERROR_OPERATION_ABORTED,
+        "cancellation preserves a bounded native error");
+  Check(api.hang_up_calls >= 1, "cancellation hangs up the in-flight RAS handle");
+}
+
 }  // namespace
 
 int main() {
@@ -583,6 +637,7 @@ int main() {
   TestRouteCleanupFailureKeepsTunnelForRetry();
   TestLossReconnectReusesWindowsCredentialsAndRoutes();
   TestDeleteRetryAndReconnect();
+  TestDisconnectCancelsInflightDial();
   if (failures != 0) {
     std::cerr << failures << " native RAS lifecycle assertion(s) failed.\n";
     return 1;

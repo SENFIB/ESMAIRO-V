@@ -30,9 +30,10 @@ object AndroidVpnPolicy {
     const val MIN_WIREGUARD_API = 26
     const val MIN_PLATFORM_IKEV2_API = 30
 
-    fun protocols(apiLevel: Int): List<String> = buildList {
+    fun protocols(apiLevel: Int, openVpnAvailable: Boolean = false): List<String> = buildList {
         if (apiLevel >= MIN_WIREGUARD_API) add("wireguard")
         if (apiLevel >= MIN_PLATFORM_IKEV2_API) add("ikev2")
+        if (apiLevel >= MIN_WIREGUARD_API && openVpnAvailable) add("openvpn")
     }
 
     fun validateConnect(
@@ -42,6 +43,7 @@ object AndroidVpnPolicy {
         settings: Map<*, *>,
         rules: List<*>,
         platformLockdown: Boolean = false,
+        openVpnAvailable: Boolean = false,
     ): NativePolicyFailure? {
         val ipv4 = settings["ipv4"] as? Boolean ?: true
         val ipv6 = settings["ipv6"] as? Boolean ?: true
@@ -74,6 +76,13 @@ object AndroidVpnPolicy {
         return when (protocol) {
             "ikev2" -> validateIkev2(apiLevel, mode, settings, rules)
             "wireguard" -> validateWireGuard(apiLevel, mode, settings, rules)
+            "openvpn" -> validateOpenVpn(
+                apiLevel,
+                mode,
+                settings,
+                rules,
+                openVpnAvailable,
+            )
             else -> NativePolicyFailure(
                 "ENGINE_NOT_AVAILABLE",
                 "android_protocol_registry",
@@ -241,6 +250,56 @@ object AndroidVpnPolicy {
                     "Custom DNS servers must be valid addresses in an enabled family.",
                 )
             }
+        }
+        return null
+    }
+
+    private fun validateOpenVpn(
+        apiLevel: Int,
+        mode: String,
+        settings: Map<*, *>,
+        rules: List<*>,
+        available: Boolean,
+    ): NativePolicyFailure? {
+        if (apiLevel < MIN_WIREGUARD_API || !available) {
+            return NativePolicyFailure(
+                "DEPENDENCY_MISSING",
+                "android_openvpn_dependency",
+                "OpenVPN for Android (de.blinkt.openvpn) and its external API are required.",
+            )
+        }
+        if (mode != "full" || effectiveRules(rules, mode).isNotEmpty()) {
+            return NativePolicyFailure(
+                "UNSUPPORTED_ROUTING_MODE",
+                "android_openvpn_external",
+                "The external OpenVPN adapter supports profile-defined full-tunnel routing only.",
+            )
+        }
+        val protectionRequested =
+            (settings["killSwitchMode"] as? String ?: "disabled") != "disabled" ||
+                (settings["dnsLeakProtection"] as? Boolean) == true
+        if (protectionRequested) {
+            return NativePolicyFailure(
+                "CAPABILITY_UNAVAILABLE",
+                "android_openvpn_external",
+                "ESMAIRO V cannot enforce kill-switch or DNS policy inside the separately installed OpenVPN app.",
+            )
+        }
+        if ((settings["dnsMode"] as? String ?: "automatic") != "automatic") {
+            return NativePolicyFailure(
+                "CAPABILITY_UNAVAILABLE",
+                "android_openvpn_external",
+                "The external OpenVPN engine owns DNS configuration; ESMAIRO V custom DNS is unavailable.",
+            )
+        }
+        if ((settings["ipv4"] as? Boolean ?: true) != true ||
+            (settings["ipv6"] as? Boolean ?: true) != true
+        ) {
+            return NativePolicyFailure(
+                "CAPABILITY_UNAVAILABLE",
+                "android_openvpn_external",
+                "Address families for external OpenVPN must be controlled by the validated .ovpn profile.",
+            )
         }
         return null
     }

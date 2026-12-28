@@ -4,9 +4,100 @@
 #include <strsafe.h>
 
 #include <iterator>
+#include <memory>
+#include <unordered_map>
 
 namespace esmairo {
+
+// The callback id is the context address. A weak registry keeps the context
+// alive while Ras may still be delivering a callback, without retaining any
+// credentials in the callback context.
+struct RasAttemptContext {
+  RasAttemptContext()
+      : event(CreateEventW(nullptr, TRUE, FALSE, nullptr)) {}
+  ~RasAttemptContext() {
+    if (event != nullptr) CloseHandle(event);
+  }
+
+  std::mutex mutex;
+  HANDLE event = nullptr;
+  HRASCONN handle = nullptr;
+  RASCONNSTATE state = RASCS_OpenPort;
+  DWORD error = ERROR_SUCCESS;
+  bool terminal = false;
+  RasStageCallback stage_callback;
+};
+
 namespace {
+
+constexpr DWORD kDialTimeoutMs = 75000;
+constexpr DWORD kDialCancelWaitMs = 5000;
+
+std::mutex attempt_registry_mutex;
+std::unordered_map<ULONG_PTR, std::weak_ptr<RasAttemptContext>>
+    attempt_registry;
+
+ULONG_PTR RegisterAttempt(const std::shared_ptr<RasAttemptContext>& context) {
+  if (context == nullptr || context->event == nullptr) return 0;
+  const ULONG_PTR id = reinterpret_cast<ULONG_PTR>(context.get());
+  std::lock_guard<std::mutex> lock(attempt_registry_mutex);
+  attempt_registry[id] = context;
+  return id;
+}
+
+void UnregisterAttempt(ULONG_PTR id) {
+  std::lock_guard<std::mutex> lock(attempt_registry_mutex);
+  attempt_registry.erase(id);
+}
+
+void NotifyRasDialCallback(ULONG_PTR id, HRASCONN connection,
+                           RASCONNSTATE state, DWORD error) {
+  std::shared_ptr<RasAttemptContext> context;
+  {
+    std::lock_guard<std::mutex> lock(attempt_registry_mutex);
+    const auto found = attempt_registry.find(id);
+    if (found != attempt_registry.end()) context = found->second.lock();
+  }
+  if (context == nullptr) return;
+
+  RasStageCallback stage_callback;
+  bool terminal = false;
+  {
+    std::lock_guard<std::mutex> lock(context->mutex);
+    if (connection != nullptr) context->handle = connection;
+    context->state = state;
+    context->error = error;
+    terminal = state == RASCS_Connected || state == RASCS_Disconnected ||
+               error != ERROR_SUCCESS;
+    context->terminal = terminal;
+    if (context->stage_callback &&
+        (state == RASCS_Connected || !terminal)) {
+      stage_callback = context->stage_callback;
+    }
+  }
+
+  // Never call back into the plugin while holding the context lock. The plugin
+  // only queues an event; it does not call back into RasEngine here.
+  if (stage_callback) {
+    stage_callback(state == RASCS_Connected ? "establishingTunnel"
+                                            : "authenticating");
+  }
+  if (terminal && context->event != nullptr) SetEvent(context->event);
+}
+
+DWORD CALLBACK RasDialFunc2Callback(ULONG_PTR callback_id, DWORD sub_entry,
+                                    HRASCONN connection, UINT message,
+                                    RASCONNSTATE state, DWORD error,
+                                    DWORD extended_error) {
+  (void)sub_entry;
+  (void)message;
+  (void)extended_error;
+  NotifyRasDialCallback(callback_id, connection, state, error);
+  return (state == RASCS_Connected || state == RASCS_Disconnected ||
+          error != ERROR_SUCCESS)
+             ? 0
+             : 1;
+}
 
 // These strategies are available in the Windows 10 SDK but older compatibility
 // headers do not always declare the names.
@@ -55,6 +146,17 @@ class WindowsRasApi final : public RasApi {
 
   DWORD Dial(RASDIALPARAMSW* parameters, HRASCONN* connection) override {
     return RasDialW(nullptr, nullptr, parameters, 0, nullptr, connection);
+  }
+
+  DWORD DialAsync(RASDIALPARAMSW* parameters, HRASCONN* connection,
+                  ULONG_PTR callback_id) override {
+    parameters->dwCallbackId = callback_id;
+    // A non-null RasDialFunc2 notifier makes RasDialW asynchronous. The
+    // callback id is ULONG_PTR on current Windows SDKs, so no pointer is
+    // truncated on x64.
+    return RasDialW(nullptr, nullptr, parameters, 2,
+                    reinterpret_cast<LPVOID>(&RasDialFunc2Callback),
+                    connection);
   }
 
   DWORD GetConnectStatus(HRASCONN connection,
@@ -121,6 +223,20 @@ class WindowsRasApi final : public RasApi {
 
   void SleepFor(DWORD milliseconds) override { Sleep(milliseconds); }
 };
+
+DWORD RasApi::DialAsync(RASDIALPARAMSW* parameters, HRASCONN* connection,
+                        ULONG_PTR callback_id) {
+  // Test fakes and embedders that only implement the legacy synchronous Dial
+  // method still get deterministic terminal notification. Production uses the
+  // override above and never takes this path.
+  const DWORD result = Dial(parameters, connection);
+  const HRASCONN handle = connection == nullptr ? nullptr : *connection;
+  NotifyRasDialCallback(callback_id, handle,
+                        result == ERROR_SUCCESS ? RASCS_Connected
+                                                : RASCS_Disconnected,
+                        result);
+  return result;
+}
 
 RasApi* SystemRasApi() {
   static WindowsRasApi api;
@@ -240,9 +356,175 @@ bool RasEngine::ConfigureEntry(const RasConnectConfig& config,
   return true;
 }
 
+void RasEngine::RequestDialCancellation() {
+  std::shared_ptr<RasAttemptContext> context;
+  {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    if (!connecting_ || active_attempt_ == nullptr) return;
+    cancel_requested_ = true;
+    context = active_attempt_;
+  }
+
+  HRASCONN handle = nullptr;
+  {
+    std::lock_guard<std::mutex> lock(context->mutex);
+    handle = context->handle;
+  }
+  if (handle == nullptr) {
+    // Very early RAS failures can occur before the first callback supplies a
+    // handle. Enumerate only our ephemeral entry as a bounded fallback; never
+    // hang up an unrelated user connection.
+    std::vector<RasConnectionInfo> connections;
+    if (api_->EnumerateConnections(&connections) == ERROR_SUCCESS) {
+      for (const auto& candidate : connections) {
+        if (candidate.entry_name == entry_name_) {
+          handle = candidate.handle;
+          break;
+        }
+      }
+    }
+  }
+  if (handle != nullptr) {
+    // RasHangUp is explicitly supported from a dial callback and is also safe
+    // while another thread is waiting for the terminal notification.
+    api_->HangUp(handle);
+  }
+}
+
+bool RasEngine::DialAndWait(RASDIALPARAMSW* parameters, HRASCONN* connection,
+                            std::wstring* error, DWORD* error_code) {
+  if (parameters == nullptr || connection == nullptr) {
+    *error_code = ERROR_INVALID_PARAMETER;
+    *error = L"Invalid RAS dial parameters.";
+    return false;
+  }
+  auto context = std::make_shared<RasAttemptContext>();
+  if (context->event == nullptr) {
+    *error_code = GetLastError();
+    *error = L"Could not create the RAS connection notification event.";
+    return false;
+  }
+  {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    context->stage_callback = stage_callback_;
+    active_attempt_ = context;
+    connecting_ = true;
+    cancel_requested_ = false;
+    *connection = nullptr;
+  }
+  const ULONG_PTR callback_id = RegisterAttempt(context);
+  if (callback_id == 0) {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    active_attempt_.reset();
+    connecting_ = false;
+    *error_code = ERROR_NOT_ENOUGH_MEMORY;
+    *error = L"Could not register the RAS connection callback.";
+    return false;
+  }
+  struct RegistrationGuard {
+    ULONG_PTR id;
+    ~RegistrationGuard() { UnregisterAttempt(id); }
+  } registration{callback_id};
+
+  HRASCONN dial_connection = nullptr;
+  const DWORD immediate_result =
+      api_->DialAsync(parameters, &dial_connection, callback_id);
+  {
+    std::lock_guard<std::mutex> context_lock(context->mutex);
+    if (dial_connection != nullptr && context->handle == nullptr) {
+      context->handle = dial_connection;
+    }
+  }
+  if (immediate_result != ERROR_SUCCESS) {
+    NotifyRasDialCallback(callback_id, dial_connection, RASCS_Disconnected,
+                          immediate_result);
+  }
+
+  DWORD wait_result = WaitForSingleObject(context->event, kDialTimeoutMs);
+  if (wait_result == WAIT_TIMEOUT) {
+    RequestDialCancellation();
+    WaitForSingleObject(context->event, kDialCancelWaitMs);
+    *error_code = ERROR_TIMEOUT;
+    *error = L"Windows RAS did not complete authentication and tunnel setup within 75 seconds.";
+  } else if (wait_result == WAIT_FAILED) {
+    const DWORD wait_error = GetLastError();
+    RequestDialCancellation();
+    *error_code = wait_error;
+    *error = L"Waiting for the Windows RAS connection notification failed: " +
+             ErrorMessage(wait_error);
+  } else {
+    HRASCONN callback_handle = nullptr;
+    RASCONNSTATE callback_state = RASCS_Disconnected;
+    DWORD callback_error = ERROR_SUCCESS;
+    bool cancelled = false;
+    {
+      std::lock_guard<std::mutex> context_lock(context->mutex);
+      callback_handle = context->handle;
+      callback_state = context->state;
+      callback_error = context->error;
+    }
+    {
+      std::lock_guard<std::recursive_mutex> lock(mutex_);
+      cancelled = cancel_requested_;
+    }
+    if (dial_connection == nullptr) dial_connection = callback_handle;
+
+    DWORD primary_code = ERROR_SUCCESS;
+    std::wstring primary_error;
+    if (cancelled) {
+      primary_code = ERROR_OPERATION_ABORTED;
+      primary_error = L"The Windows RAS connection attempt was cancelled.";
+    } else if (immediate_result != ERROR_SUCCESS) {
+      primary_code = immediate_result;
+      primary_error = ErrorMessage(immediate_result);
+    } else if (callback_error != ERROR_SUCCESS) {
+      primary_code = callback_error;
+      primary_error = ErrorMessage(callback_error);
+    } else if (callback_state != RASCS_Connected || dial_connection == nullptr) {
+      primary_code = ERROR_NO_CONNECTION;
+      primary_error = L"Windows RAS ended without a connected tunnel.";
+    } else {
+      RASCONNSTATUSW status{};
+      status.dwSize = sizeof(status);
+      const DWORD status_result =
+          api_->GetConnectStatus(dial_connection, &status);
+      if (status_result != ERROR_SUCCESS) {
+        primary_code = status_result;
+        primary_error = ErrorMessage(status_result);
+      } else if (status.rasconnstate != RASCS_Connected) {
+        primary_code = ERROR_NO_CONNECTION;
+        primary_error = L"Windows RAS status is not connected.";
+      }
+    }
+
+    {
+      std::lock_guard<std::recursive_mutex> lock(mutex_);
+      *connection = dial_connection;
+    }
+    if (primary_code != ERROR_SUCCESS) {
+      *error_code = primary_code;
+      *error = primary_error;
+      return false;
+    }
+    *error_code = ERROR_SUCCESS;
+    error->clear();
+    return true;
+  }
+
+  {
+    std::lock_guard<std::mutex> context_lock(context->mutex);
+    if (dial_connection == nullptr) dial_connection = context->handle;
+  }
+  {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    *connection = dial_connection;
+  }
+  return false;
+}
+
 bool RasEngine::Connect(const RasConnectConfig& config, std::wstring* error,
                         DWORD* error_code) {
-  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  std::unique_lock<std::recursive_mutex> lock(mutex_);
   if (connection_ != nullptr || connected_) {
     *error_code = ERROR_ALREADY_EXISTS;
     *error = L"A RAS connection is already active or awaiting cleanup.";
@@ -278,76 +560,62 @@ bool RasEngine::Connect(const RasConnectConfig& config, std::wstring* error,
   Copy(parameters.szUserName, std::size(parameters.szUserName), config.username);
   Copy(parameters.szPassword, std::size(parameters.szPassword), config.password);
 
-  // A null notifier makes RasDial synchronous. Success is returned only after
-  // RAS has authenticated and established the tunnel.
-  const DWORD result = api_->Dial(&parameters, &connection_);
+  // Do not hold the engine mutex while RAS is dialing. A concurrent
+  // Disconnect can now hang up the in-flight handle instead of waiting for the
+  // synchronous dial to finish. Fake adapters use the synchronous compatibility
+  // path, but still deliver a terminal callback before returning.
+  lock.unlock();
+  const bool dial_ready =
+      DialAndWait(&parameters, &connection_, error, error_code);
+  lock.lock();
   SecureZeroMemory(parameters.szPassword, sizeof(parameters.szPassword));
-  if (result != ERROR_SUCCESS) {
-    const std::wstring primary_error = ErrorMessage(result);
+
+  auto fail_after_dial = [&](DWORD primary_code,
+                             const std::wstring& primary_error) {
     std::wstring cleanup_error;
     DWORD cleanup_code = ERROR_SUCCESS;
-    if (connection_ != nullptr) {
-      if (!DisconnectLocked(&cleanup_error, &cleanup_code)) {
-        cleanup_error = L" Cleanup also failed: " + cleanup_error;
-      } else {
-        cleanup_error.clear();
-      }
-    } else if (!route_policy_.Cleanup(&cleanup_error, &cleanup_code) ||
-               !DeleteEphemeralEntry(&cleanup_error, &cleanup_code)) {
+    if (!DisconnectLocked(&cleanup_error, &cleanup_code)) {
       cleanup_error = L" Cleanup also failed: " + cleanup_error;
     } else {
       cleanup_error.clear();
     }
     connected_ = false;
-    *error_code = result;
-    *error = primary_error + cleanup_error;
-    return false;
-  }
-
-  RASCONNSTATUSW status{};
-  status.dwSize = sizeof(status);
-  const DWORD status_result = api_->GetConnectStatus(connection_, &status);
-  if (status_result != ERROR_SUCCESS || status.rasconnstate != RASCS_Connected) {
-    const DWORD primary_code = status_result == ERROR_SUCCESS
-                                   ? ERROR_NO_CONNECTION
-                                   : status_result;
-    const std::wstring primary_error = ErrorMessage(primary_code);
-    std::wstring cleanup_error;
-    DWORD cleanup_code = ERROR_SUCCESS;
-    if (!DisconnectLocked(&cleanup_error, &cleanup_code)) {
-      cleanup_error = L" Cleanup also failed: " + cleanup_error;
-    } else {
-      cleanup_error.clear();
-    }
+    connecting_ = false;
+    active_attempt_.reset();
+    reconnect_ready_ = false;
+    reconnect_route_rules_.clear();
     *error_code = primary_code;
     *error = primary_error + cleanup_error;
     return false;
+  };
+
+  if (!dial_ready) return fail_after_dial(*error_code, *error);
+  if (cancel_requested_) {
+    return fail_after_dial(ERROR_OPERATION_ABORTED,
+                           L"The Windows RAS connection attempt was cancelled.");
   }
   if (!route_policy_.Apply(connection_, error, error_code)) {
     const DWORD primary_code = *error_code;
     const std::wstring primary_error = *error;
-    std::wstring cleanup_error;
-    DWORD cleanup_code = ERROR_SUCCESS;
-    if (!DisconnectLocked(&cleanup_error, &cleanup_code)) {
-      cleanup_error = L" Cleanup also failed: " + cleanup_error;
-    } else {
-      cleanup_error.clear();
-    }
-    *error_code = primary_code;
-    *error = primary_error + cleanup_error;
-    return false;
+    return fail_after_dial(primary_code, primary_error);
+  }
+  if (cancel_requested_) {
+    return fail_after_dial(ERROR_OPERATION_ABORTED,
+                           L"The Windows RAS connection attempt was cancelled during route setup.");
   }
 
   reconnect_route_rules_ = config.route_rules;
   reconnect_ready_ = true;
   connected_ = true;
+  connecting_ = false;
+  active_attempt_.reset();
   *error_code = ERROR_SUCCESS;
   error->clear();
   return true;
 }
 
 bool RasEngine::Reconnect(std::wstring* error, DWORD* error_code) {
-  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  std::unique_lock<std::recursive_mutex> lock(mutex_);
   if (!reconnect_ready_ || entry_name_.empty()) {
     *error_code = ERROR_NO_CONNECTION;
     *error = L"No recoverable RAS connection is available.";
@@ -361,31 +629,14 @@ bool RasEngine::Reconnect(std::wstring* error, DWORD* error_code) {
   RASDIALPARAMSW parameters{};
   parameters.dwSize = sizeof(parameters);
   Copy(parameters.szEntryName, std::size(parameters.szEntryName), entry_name_);
-  // Username/password/PSK remain in the Windows-managed ephemeral phonebook
-  // entry. Recovery never retains or recreates plaintext process buffers.
-  DWORD result = api_->Dial(&parameters, &connection_);
-  if (result != ERROR_SUCCESS) {
-    const std::wstring primary_error = ErrorMessage(result);
-    std::wstring cleanup_error;
-    DWORD cleanup_code = ERROR_SUCCESS;
-    if (!DisconnectConnectionPreservingEntry(&cleanup_error, &cleanup_code)) {
-      cleanup_error = L" Cleanup also failed: " + cleanup_error;
-    } else {
-      cleanup_error.clear();
-    }
-    *error_code = result;
-    *error = primary_error + cleanup_error;
-    return false;
-  }
+  // Credentials remain in the Windows-managed ephemeral phone-book entry.
+  lock.unlock();
+  const bool dial_ready =
+      DialAndWait(&parameters, &connection_, error, error_code);
+  lock.lock();
 
-  RASCONNSTATUSW status{};
-  status.dwSize = sizeof(status);
-  const DWORD status_result = api_->GetConnectStatus(connection_, &status);
-  if (status_result != ERROR_SUCCESS || status.rasconnstate != RASCS_Connected) {
-    const DWORD primary_code = status_result == ERROR_SUCCESS
-                                   ? ERROR_NO_CONNECTION
-                                   : status_result;
-    const std::wstring primary_error = ErrorMessage(primary_code);
+  auto fail_after_dial = [&](DWORD primary_code,
+                             const std::wstring& primary_error) {
     std::wstring cleanup_error;
     DWORD cleanup_code = ERROR_SUCCESS;
     if (!DisconnectConnectionPreservingEntry(&cleanup_error, &cleanup_code)) {
@@ -393,33 +644,48 @@ bool RasEngine::Reconnect(std::wstring* error, DWORD* error_code) {
     } else {
       cleanup_error.clear();
     }
+    connected_ = false;
+    connecting_ = false;
+    active_attempt_.reset();
     *error_code = primary_code;
     *error = primary_error + cleanup_error;
     return false;
+  };
+
+  if (!dial_ready) return fail_after_dial(*error_code, *error);
+  if (cancel_requested_) {
+    return fail_after_dial(ERROR_OPERATION_ABORTED,
+                           L"The Windows RAS reconnect attempt was cancelled.");
   }
   if (!route_policy_.Apply(connection_, error, error_code)) {
     const DWORD primary_code = *error_code;
     const std::wstring primary_error = *error;
-    std::wstring cleanup_error;
-    DWORD cleanup_code = ERROR_SUCCESS;
-    if (!DisconnectConnectionPreservingEntry(&cleanup_error, &cleanup_code)) {
-      cleanup_error = L" Cleanup also failed: " + cleanup_error;
-    } else {
-      cleanup_error.clear();
-    }
-    *error_code = primary_code;
-    *error = primary_error + cleanup_error;
-    return false;
+    return fail_after_dial(primary_code, primary_error);
   }
-
+  if (cancel_requested_) {
+    return fail_after_dial(ERROR_OPERATION_ABORTED,
+                           L"The Windows RAS reconnect attempt was cancelled during route setup.");
+  }
   connected_ = true;
+  connecting_ = false;
+  active_attempt_.reset();
   *error_code = ERROR_SUCCESS;
   error->clear();
   return true;
 }
 
 bool RasEngine::Disconnect(std::wstring* error, DWORD* error_code) {
-  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  std::unique_lock<std::recursive_mutex> lock(mutex_);
+  if (connecting_ && active_attempt_ != nullptr) {
+    // The connect worker performs the final route/phone-book cleanup after the
+    // terminal RAS callback. Do not wait for that worker while holding mutex_.
+    lock.unlock();
+    RequestDialCancellation();
+    connected_ = false;
+    *error_code = ERROR_SUCCESS;
+    error->clear();
+    return true;
+  }
   return DisconnectLocked(error, error_code);
 }
 

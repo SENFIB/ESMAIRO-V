@@ -4,11 +4,17 @@
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
+#include <memory>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace esmairo {
+
+struct RasAttemptContext;
+using RasStageCallback = std::function<void(const std::string&)>;
 
 struct RasConnectConfig {
   std::wstring profile_id;
@@ -45,6 +51,11 @@ class RasApi {
   virtual DWORD SetCredentials(const wchar_t* entry_name,
                                RASCREDENTIALSW* credentials) = 0;
   virtual DWORD Dial(RASDIALPARAMSW* parameters, HRASCONN* connection) = 0;
+  // Asynchronous dial seam. The default adapter preserves the existing fake
+  // and synchronous API behavior; WindowsRasApi overrides it with RasDialW's
+  // RasDialFunc2 notifications.
+  virtual DWORD DialAsync(RASDIALPARAMSW* parameters, HRASCONN* connection,
+                          ULONG_PTR callback_id);
   virtual DWORD GetConnectStatus(HRASCONN connection,
                                  RASCONNSTATUSW* status) = 0;
   virtual DWORD HangUp(HRASCONN connection) = 0;
@@ -67,6 +78,9 @@ class RasEngine {
 
   bool Connect(const RasConnectConfig& config, std::wstring* error,
                DWORD* error_code);
+  void SetStageCallback(RasStageCallback callback) {
+    stage_callback_ = std::move(callback);
+  }
   bool Disconnect(std::wstring* error, DWORD* error_code);
   // Re-dials the existing ephemeral entry using credentials held by Windows
   // RAS, re-resolving and transactionally reinstalling the active route policy.
@@ -83,6 +97,9 @@ class RasEngine {
  private:
   bool ConfigureEntry(const RasConnectConfig& config, std::wstring* error,
                       DWORD* error_code);
+  bool DialAndWait(RASDIALPARAMSW* parameters, HRASCONN* connection,
+                   std::wstring* error, DWORD* error_code);
+  void RequestDialCancellation();
   bool DisconnectLocked(std::wstring* error, DWORD* error_code);
   bool DisconnectConnectionPreservingEntry(std::wstring* error,
                                             DWORD* error_code);
@@ -99,6 +116,10 @@ class RasEngine {
   std::wstring entry_name_;
   std::vector<NativeRouteRule> reconnect_route_rules_;
   bool reconnect_ready_ = false;
+  std::shared_ptr<RasAttemptContext> active_attempt_;
+  RasStageCallback stage_callback_;
+  bool connecting_ = false;
+  bool cancel_requested_ = false;
   mutable std::recursive_mutex mutex_;
 };
 

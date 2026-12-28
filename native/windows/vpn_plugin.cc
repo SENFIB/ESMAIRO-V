@@ -26,6 +26,7 @@
 #include <utility>
 #include <vector>
 
+#include "openvpn_process_engine.h"
 #include "ras_engine.h"
 #include "wfp_policy.h"
 
@@ -216,6 +217,29 @@ std::string RasErrorMessage(const std::wstring& message, DWORD code) {
   return Utf8(message) + " (Windows RAS " + std::to_string(code) + ")";
 }
 
+std::string OpenVpnErrorCode(DWORD code) {
+  switch (code) {
+    case ERROR_FILE_NOT_FOUND:
+    case ERROR_PATH_NOT_FOUND:
+    case ERROR_MOD_NOT_FOUND:
+      return "DEPENDENCY_MISSING";
+    case ERROR_LOGON_FAILURE:
+    case ERROR_ACCESS_DENIED:
+      return code == ERROR_LOGON_FAILURE ? "AUTHENTICATION_FAILED"
+                                         : "PERMISSION_DENIED";
+    case ERROR_TIMEOUT:
+      return "CONNECTION_TIMEOUT";
+    case ERROR_INVALID_DATA:
+    case ERROR_INVALID_PARAMETER:
+      return "INVALID_PROFILE";
+    case ERROR_NETWORK_UNREACHABLE:
+    case ERROR_HOST_UNREACHABLE:
+      return "TUNNEL_INITIALIZATION_FAILED";
+    default:
+      return "TUNNEL_INITIALIZATION_FAILED";
+  }
+}
+
 class SinkHandler : public flutter::StreamHandler<EncodableValue> {
  public:
   using InitialEvent = std::function<EncodableMap()>;
@@ -300,7 +324,14 @@ class VpnPlugin : public flutter::Plugin {
   }
 
   ~VpnPlugin() override {
-    if (worker_.joinable()) worker_.join();
+    if (worker_.joinable() &&
+        worker_.get_id() != std::this_thread::get_id()) {
+      worker_.join();
+    }
+    if (cleanup_worker_.joinable() &&
+        cleanup_worker_.get_id() != std::this_thread::get_id()) {
+      cleanup_worker_.join();
+    }
     if (window_ != nullptr) KillTimer(window_, kStatsTimer);
     if (window_proc_id_ >= 0) {
       registrar_->UnregisterTopLevelWindowProcDelegate(window_proc_id_);
@@ -310,6 +341,7 @@ class VpnPlugin : public flutter::Plugin {
     if (engine_.Disconnect(&ignored, &ignored_code)) {
       protection_.Cleanup(&ignored, &ignored_code);
     }
+    openvpn_.Disconnect(&ignored, &ignored_code);
   }
 
  private:
@@ -368,9 +400,17 @@ class VpnPlugin : public flutter::Plugin {
       response[EncodableValue("platform")] = EncodableValue("windows");
       response[EncodableValue("osVersion")] =
           EncodableValue("Windows 10/11 x64");
-      response[EncodableValue("protocols")] = EncodableValue(EncodableList{
+      std::wstring openvpn_path;
+      std::wstring openvpn_version;
+      std::wstring openvpn_diagnostic;
+      const bool openvpn_available = openvpn_.Probe(
+          &openvpn_path, &openvpn_version, &openvpn_diagnostic);
+      EncodableList protocols{
           EncodableValue("l2tpIpsec"), EncodableValue("ikev2"),
-          EncodableValue("sstp")});
+          EncodableValue("sstp")};
+      if (openvpn_available) protocols.emplace_back("openvpn");
+      response[EncodableValue("protocols")] =
+          EncodableValue(std::move(protocols));
       response[EncodableValue("appRouting")] = EncodableValue(false);
       response[EncodableValue("domainRouting")] = EncodableValue(true);
       response[EncodableValue("ipRouting")] = EncodableValue(true);
@@ -388,7 +428,49 @@ class VpnPlugin : public flutter::Plugin {
                        {EncodableValue("ikev2"),
                         EncodableValue(route_capabilities)},
                        {EncodableValue("sstp"),
-                        EncodableValue(route_capabilities)}});
+                        EncodableValue(route_capabilities)},
+                       {EncodableValue("openvpn"),
+                        EncodableValue(EncodableMap{
+                            {EncodableValue("appRouting"),
+                             EncodableValue(false)},
+                            {EncodableValue("domainRouting"),
+                             EncodableValue(false)},
+                            {EncodableValue("ipRouting"),
+                             EncodableValue(false)},
+                            {EncodableValue("killSwitch"),
+                             EncodableValue(false)},
+                            {EncodableValue("dnsProtection"),
+                             EncodableValue(false)}})}});
+      const EncodableMap ras_diagnostic{
+          {EncodableValue("backend"), EncodableValue("Windows RAS")},
+          {EncodableValue("availability"), EncodableValue("available")},
+          {EncodableValue("initialization"), EncodableValue("ready")},
+          {EncodableValue("state"),
+           EncodableValue(engine_.connected() ? "active" : "idle")},
+          {EncodableValue("error"), EncodableValue("")}};
+      response[EncodableValue("engineDiagnostics")] = EncodableValue(
+          EncodableMap{
+              {EncodableValue("l2tpIpsec"), EncodableValue(ras_diagnostic)},
+              {EncodableValue("ikev2"), EncodableValue(ras_diagnostic)},
+              {EncodableValue("sstp"), EncodableValue(ras_diagnostic)},
+              {EncodableValue("openvpn"),
+               EncodableValue(EncodableMap{
+                   {EncodableValue("backend"),
+                    EncodableValue("OpenVPN Community openvpn.exe")},
+                   {EncodableValue("availability"),
+                    EncodableValue(openvpn_available ? "available"
+                                                     : "dependencyMissing")},
+                   {EncodableValue("initialization"),
+                    EncodableValue(openvpn_available ? "lazy"
+                                                     : "notInitialized")},
+                   {EncodableValue("state"),
+                    EncodableValue(openvpn_.connected() ? "active" : "idle")},
+                   {EncodableValue("version"),
+                    EncodableValue(Utf8(openvpn_version))},
+                   {EncodableValue("error"),
+                    EncodableValue(openvpn_available
+                                       ? std::string()
+                                       : Utf8(openvpn_diagnostic))}})}});
       response[EncodableValue("startupRecovery")] =
           EncodableValue(startup_recovery_ok_ ? "clean" : "failed");
       result->Success(EncodableValue(response));
@@ -456,11 +538,11 @@ class VpnPlugin : public flutter::Plugin {
                     FailureDetails("windows_ras", true));
       return;
     }
-    if (engine_.connected()) {
+    if (engine_.connected() || openvpn_.running()) {
       busy_ = false;
       result->Error("INVALID_STATE_TRANSITION",
-                    "A Windows RAS tunnel is already connected.",
-                    FailureDetails("windows_ras", false));
+                    "A native Windows VPN tunnel is already active.",
+                    FailureDetails("windows_engine_dispatch", false));
       return;
     }
     if (!RecoverNativeState()) {
@@ -480,6 +562,17 @@ class VpnPlugin : public flutter::Plugin {
       busy_ = false;
       result->Error("INVALID_PROFILE", "Connection payload is incomplete.",
                     FailureDetails("windows_method_channel", false));
+      return;
+    }
+    const std::string profile_id = StringAt(*profile, "id");
+    const std::string profile_name = StringAt(*profile, "name");
+    const std::string protocol = StringAt(*profile, "vpnType");
+    if (profile_id.empty() || StringAt(*profile, "server").empty() ||
+        protocol.empty()) {
+      busy_ = false;
+      result->Error("INVALID_PROFILE",
+                    "Profile ID, server, and protocol are required.",
+                    FailureDetails("windows_engine_dispatch", false));
       return;
     }
     if (mode != "full" && mode != "split" && mode != "bypass") {
@@ -536,7 +629,31 @@ class VpnPlugin : public flutter::Plugin {
       busy_ = false;
       result->Error(
           "INVALID_PROFILE", "At least one address family must be enabled.",
-          FailureDetails("windows_ras", false));
+          FailureDetails("windows_engine_dispatch", false));
+      return;
+    }
+    if (protocol == "openvpn") {
+      if (mode != "full" || !route_rules.empty()) {
+        busy_ = false;
+        result->Error(
+            "UNSUPPORTED_ROUTING_MODE",
+            "Windows OpenVPN currently uses only validated profile-defined full-tunnel routing.",
+            FailureDetails("windows_openvpn_route", false));
+        return;
+      }
+      if (kill_switch_mode != "disabled" ||
+          BoolAt(*settings, "dnsLeakProtection") ||
+          (!dns_mode.empty() && dns_mode != "automatic") || !ipv4 ||
+          !ipv6) {
+        busy_ = false;
+        result->Error(
+            "CAPABILITY_UNAVAILABLE",
+            "OpenVPN owns route/DNS/address-family policy; the requested ESMAIRO V override cannot be enforced by this adapter.",
+            FailureDetails("windows_openvpn_policy", false));
+        return;
+      }
+      ConnectOpenVpn(*profile, *credentials, *settings, profile_id,
+                     profile_name, std::move(result));
       return;
     }
 
@@ -549,17 +666,6 @@ class VpnPlugin : public flutter::Plugin {
     config.pre_shared_key = Wide(StringAt(*credentials, "preSharedKey"));
     config.tunnel_mode = Wide(mode);
     config.route_rules = std::move(route_rules);
-    const std::string profile_id = StringAt(*profile, "id");
-    const std::string profile_name = StringAt(*profile, "name");
-    const std::string protocol = StringAt(*profile, "vpnType");
-
-    if (config.profile_id.empty() || config.server.empty() ||
-        config.protocol.empty()) {
-      busy_ = false;
-      result->Error("INVALID_PROFILE", "Profile ID, server, and protocol are required.",
-                    FailureDetails("windows_ras", false));
-      return;
-    }
     if (protocol == "ikev2") {
       const EncodableMap* ikev2 = AsMap(Find(*profile, "ikev2"));
       if (ikev2 != nullptr && StringAt(*ikev2, "authType") == "psk") {
@@ -638,12 +744,16 @@ class VpnPlugin : public flutter::Plugin {
         auto_reconnect == nullptr ? true : *auto_reconnect;
     current_dns_protection_ = protection_config.dns_leak_protection;
     current_protection_config_ = protection_config;
+    ras_cancel_requested_ = false;
+    engine_.SetStageCallback([this](const std::string& stage) {
+      if (!ras_cancel_requested_) QueueState(State(stage));
+    });
     QueueState(State("connecting"));
     if (worker_.joinable()) worker_.join();
     worker_ = std::thread([this, config = std::move(config),
                            protection_config =
                                std::move(protection_config)]() mutable {
-      QueueState(State("authenticating"));
+      if (!ras_cancel_requested_) QueueState(State("authenticating"));
       std::wstring error;
       DWORD error_code = ERROR_SUCCESS;
       std::string failure_component = "windows_ras";
@@ -698,44 +808,203 @@ class VpnPlugin : public flutter::Plugin {
         if (!protection_.Cleanup(&cleanup_error, &cleanup_code)) {
           error += L" WFP cleanup also failed: " + cleanup_error;
         }
-        auto state = State("failed");
-        state[EncodableValue("errorCode")] =
-            EncodableValue(RasErrorCode(error_code));
-        state[EncodableValue("errorComponent")] =
-            EncodableValue(failure_component == "windows_ras"
-                               ? RasErrorComponent(error_code)
-                               : failure_component);
-        state[EncodableValue("errorMessage")] =
-            EncodableValue(RasErrorMessage(error, error_code));
-        state[EncodableValue("nativeErrorCode")] =
-            EncodableValue(static_cast<int64_t>(error_code));
-        QueueState(std::move(state));
+        if (!ras_cancel_requested_) {
+          auto state = State("failed");
+          state[EncodableValue("errorCode")] =
+              EncodableValue(RasErrorCode(error_code));
+          state[EncodableValue("errorComponent")] =
+              EncodableValue(failure_component == "windows_ras"
+                                 ? RasErrorComponent(error_code)
+                                 : failure_component);
+          state[EncodableValue("errorMessage")] =
+              EncodableValue(RasErrorMessage(error, error_code));
+          state[EncodableValue("nativeErrorCode")] =
+              EncodableValue(static_cast<int64_t>(error_code));
+          QueueState(std::move(state));
+        }
       }
       SecureZeroMemory(config.password.data(),
                        config.password.size() * sizeof(wchar_t));
       SecureZeroMemory(config.pre_shared_key.data(),
                        config.pre_shared_key.size() * sizeof(wchar_t));
+      if (!ras_cancel_requested_) busy_ = false;
+    });
+    result->Success();
+  }
+
+  void ConnectOpenVpn(
+      const EncodableMap& profile, const EncodableMap& credentials,
+      const EncodableMap& settings, const std::string& profile_id,
+      const std::string& profile_name,
+      std::unique_ptr<flutter::MethodResult<EncodableValue>> result) {
+    const EncodableMap* openvpn = AsMap(Find(profile, "openvpn"));
+    if (openvpn == nullptr || StringAt(*openvpn, "configText").empty()) {
       busy_ = false;
+      result->Error("INVALID_PROFILE", "OpenVPN configuration is missing.",
+                    FailureDetails("windows_openvpn_profile", false));
+      return;
+    }
+    std::wstring executable;
+    std::wstring version;
+    std::wstring diagnostic;
+    if (!openvpn_.Probe(&executable, &version, &diagnostic)) {
+      busy_ = false;
+      result->Error("DEPENDENCY_MISSING", Utf8(diagnostic),
+                    FailureDetails("windows_openvpn_dependency", false));
+      return;
+    }
+
+    OpenVpnConnectConfig config;
+    config.profile_id = Wide(profile_id);
+    config.config_text = StringAt(*openvpn, "configText");
+    config.username = StringAt(profile, "username");
+    config.password = StringAt(credentials, "password");
+    config.private_key = StringAt(credentials, "openvpnPrivateKey");
+    config.tls_auth_key = StringAt(credentials, "openvpnTlsAuthKey");
+    config.tls_crypt_key = StringAt(credentials, "openvpnTlsCryptKey");
+    config.pkcs12 = StringAt(credentials, "openvpnPkcs12");
+    config.auth_user_pass = BoolAt(*openvpn, "authUserPass");
+    config.has_private_key = BoolAt(*openvpn, "hasPrivateKey");
+    config.has_tls_auth_key = BoolAt(*openvpn, "hasTlsAuthKey");
+    config.has_tls_crypt_key = BoolAt(*openvpn, "hasTlsCryptKey");
+    config.has_pkcs12 = BoolAt(*openvpn, "hasPkcs12");
+
+    current_profile_id_ = profile_id;
+    current_profile_name_ = profile_name;
+    current_protocol_ = "openvpn";
+    current_mode_ = "full";
+    const auto* auto_reconnect_value = Find(settings, "autoReconnect");
+    const auto* auto_reconnect = auto_reconnect_value == nullptr
+                                     ? nullptr
+                                     : std::get_if<bool>(auto_reconnect_value);
+    current_auto_reconnect_ =
+        auto_reconnect == nullptr ? true : *auto_reconnect;
+    current_dns_protection_ = false;
+    ras_cancel_requested_ = false;
+    engine_.SetStageCallback(nullptr);
+    openvpn_cancel_requested_ = false;
+    QueueState(State("connecting"));
+    if (worker_.joinable()) worker_.join();
+    worker_ = std::thread([this, config = std::move(config)]() mutable {
+      std::wstring error;
+      DWORD error_code = ERROR_SUCCESS;
+      const bool connected = openvpn_.Connect(
+          config,
+          [this](const std::string& stage) {
+            if (openvpn_cancel_requested_) return;
+            if (stage == "failed") {
+              if (!busy_ && !openvpn_cancel_requested_) {
+                auto state = State("failed");
+                state[EncodableValue("errorCode")] =
+                    EncodableValue("SERVER_UNAVAILABLE");
+                state[EncodableValue("errorComponent")] =
+                    EncodableValue("windows_openvpn_monitor");
+                state[EncodableValue("errorMessage")] = EncodableValue(
+                    "The verified OpenVPN process stopped unexpectedly.");
+                QueueState(std::move(state));
+              }
+              return;
+            }
+            QueueState(State(stage, stage == "connected"));
+          },
+          &error, &error_code);
+
+      SecureZeroMemory(config.password.data(), config.password.size());
+      SecureZeroMemory(config.private_key.data(), config.private_key.size());
+      SecureZeroMemory(config.tls_auth_key.data(),
+                       config.tls_auth_key.size());
+      SecureZeroMemory(config.tls_crypt_key.data(),
+                       config.tls_crypt_key.size());
+      SecureZeroMemory(config.pkcs12.data(), config.pkcs12.size());
+      if (!connected && !openvpn_cancel_requested_) {
+        std::wstring cleanup_error;
+        DWORD cleanup_code = ERROR_SUCCESS;
+        openvpn_.Disconnect(&cleanup_error, &cleanup_code);
+        auto state = State("failed");
+        state[EncodableValue("errorCode")] =
+            EncodableValue(OpenVpnErrorCode(error_code));
+        state[EncodableValue("errorComponent")] = EncodableValue(
+            error_code == ERROR_FILE_NOT_FOUND
+                ? "windows_openvpn_dependency"
+                : (error_code == ERROR_LOGON_FAILURE
+                       ? "windows_openvpn_auth"
+                       : "windows_openvpn_connect"));
+        state[EncodableValue("errorMessage")] = EncodableValue(
+            Utf8(error) + " (OpenVPN/Windows " +
+            std::to_string(error_code) + ")");
+        state[EncodableValue("nativeErrorCode")] =
+            EncodableValue(static_cast<int64_t>(error_code));
+        QueueState(std::move(state));
+      }
+      if (!openvpn_cancel_requested_) busy_ = false;
     });
     result->Success();
   }
 
   void Disconnect(
       std::unique_ptr<flutter::MethodResult<EncodableValue>> result) {
-    if (busy_) {
-      result->Error("INVALID_STATE_TRANSITION",
-                    "Wait for the current RAS dial operation to finish.",
-                    FailureDetails("windows_ras", true));
+    if (current_protocol_ == "openvpn" &&
+        (openvpn_.running() || busy_ || openvpn_.connected())) {
+      if (openvpn_cleanup_running_.exchange(true)) {
+        result->Error("INVALID_STATE_TRANSITION",
+                      "OpenVPN cleanup is already running.",
+                      FailureDetails("windows_openvpn_cleanup", true));
+        return;
+      }
+      openvpn_cancel_requested_ = true;
+      busy_ = true;
+      QueueState(State("disconnecting"));
+      if (window_ != nullptr) KillTimer(window_, kStatsTimer);
+      if (cleanup_worker_.joinable()) cleanup_worker_.join();
+      cleanup_worker_ = std::thread([this]() {
+        std::wstring error;
+        DWORD error_code = ERROR_SUCCESS;
+        const bool clean = openvpn_.Disconnect(&error, &error_code);
+        if (worker_.joinable()) worker_.join();
+        if (clean) {
+          QueueState(State("disconnected"));
+        } else {
+          auto state = State("failed");
+          state[EncodableValue("errorCode")] =
+              EncodableValue("TUNNEL_INITIALIZATION_FAILED");
+          state[EncodableValue("errorComponent")] =
+              EncodableValue("windows_openvpn_cleanup");
+          state[EncodableValue("errorMessage")] = EncodableValue(
+              Utf8(error) + " (OpenVPN/Windows " +
+              std::to_string(error_code) + ")");
+          state[EncodableValue("nativeErrorCode")] =
+              EncodableValue(static_cast<int64_t>(error_code));
+          QueueState(std::move(state));
+        }
+        openvpn_cancel_requested_ = false;
+        openvpn_cleanup_running_ = false;
+        busy_ = false;
+      });
+      result->Success();
       return;
     }
+    if (ras_cleanup_running_.exchange(true)) {
+      result->Error("INVALID_STATE_TRANSITION",
+                    "Windows RAS cleanup is already running.",
+                    FailureDetails("windows_ras_cleanup", true));
+      return;
+    }
+    // Cancellation must not join the dial worker on Flutter's platform thread.
+    // The cleanup thread first requests RasHangUp, then joins the worker only
+    // after the engine has observed the terminal notification.
+    ras_cancel_requested_ = true;
     busy_ = true;
     QueueState(State("disconnecting"));
     if (window_ != nullptr) KillTimer(window_, kStatsTimer);
-    if (worker_.joinable()) worker_.join();
-    worker_ = std::thread([this]() {
+    if (cleanup_worker_.joinable()) cleanup_worker_.join();
+    cleanup_worker_ = std::thread([this]() {
       std::wstring error;
       DWORD error_code = ERROR_SUCCESS;
       const bool ras_clean = engine_.Disconnect(&error, &error_code);
+      if (worker_.joinable() &&
+          worker_.get_id() != std::this_thread::get_id()) {
+        worker_.join();
+      }
       const bool wfp_clean =
           ras_clean && protection_.Cleanup(&error, &error_code);
       if (ras_clean && wfp_clean) {
@@ -754,6 +1023,8 @@ class VpnPlugin : public flutter::Plugin {
             EncodableValue(static_cast<int64_t>(error_code));
         QueueState(std::move(state));
       }
+      ras_cancel_requested_ = false;
+      ras_cleanup_running_ = false;
       busy_ = false;
     });
     result->Success();
@@ -792,6 +1063,13 @@ class VpnPlugin : public flutter::Plugin {
         {EncodableValue("retryable"), EncodableValue(retryable)}});
   }
 
+  void WorkerDisconnect(std::function<void()> action) {
+    if (worker_.joinable()) worker_.join();
+    worker_ = std::thread([this, action = std::move(action)]() mutable {
+      action();
+    });
+  }
+
   void QueueState(EncodableMap state) {
     {
       std::lock_guard<std::mutex> lock(events_mutex_);
@@ -824,6 +1102,69 @@ class VpnPlugin : public flutter::Plugin {
   }
 
   void EmitStats() {
+    if (current_protocol_ == "openvpn") {
+      if (!openvpn_.connected() || stats_sink_ == nullptr) return;
+      OpenVpnTransferStats stats;
+      std::wstring error;
+      DWORD error_code = ERROR_SUCCESS;
+      if (!openvpn_.GetStats(&stats, &error, &error_code)) {
+        KillTimer(window_, kStatsTimer);
+        if (busy_.exchange(true)) return;
+        const bool auto_reconnect = current_auto_reconnect_;
+        auto state = State("failed");
+        state[EncodableValue("errorCode")] =
+            EncodableValue(OpenVpnErrorCode(error_code));
+        state[EncodableValue("errorComponent")] =
+            EncodableValue("windows_openvpn_stats");
+        state[EncodableValue("errorMessage")] = EncodableValue(
+            Utf8(error) + " (OpenVPN/Windows " +
+            std::to_string(error_code) + ")");
+        state[EncodableValue("nativeErrorCode")] =
+            EncodableValue(static_cast<int64_t>(error_code));
+        WorkerDisconnect([this, state = std::move(state),
+                          auto_reconnect]() mutable {
+          if (!auto_reconnect) {
+            QueueState(std::move(state));
+            busy_ = false;
+            return;
+          }
+          QueueState(State("reconnecting"));
+          for (int attempt = 0; attempt < kReconnectAttempts; ++attempt) {
+            std::this_thread::sleep_for(
+                std::chrono::seconds(kReconnectDelaySeconds[attempt]));
+            std::wstring reconnect_error;
+            DWORD reconnect_code = ERROR_SUCCESS;
+            const bool reconnected =
+                openvpn_.Reconnect(&reconnect_error, &reconnect_code);
+            if (reconnected) {
+              QueueState(State("connected", true));
+              busy_ = false;
+              return;
+            }
+          }
+          QueueState(std::move(state));
+          busy_ = false;
+        });
+        return;
+      }
+      const auto now = std::chrono::steady_clock::now();
+      const double elapsed =
+          std::chrono::duration<double>(now - last_stats_time_).count();
+      EncodableMap stats_event;
+      stats_event[EncodableValue("rxTotalBytes")] =
+          EncodableValue(static_cast<int64_t>(stats.received));
+      stats_event[EncodableValue("txTotalBytes")] =
+          EncodableValue(static_cast<int64_t>(stats.sent));
+      stats_event[EncodableValue("rxSpeedBps")] = EncodableValue(
+          elapsed > 0 ? (stats.received - last_received_) / elapsed : 0.0);
+      stats_event[EncodableValue("txSpeedBps")] = EncodableValue(
+          elapsed > 0 ? (stats.sent - last_sent_) / elapsed : 0.0);
+      last_received_ = stats.received;
+      last_sent_ = stats.sent;
+      last_stats_time_ = now;
+      stats_sink_->Success(EncodableValue(stats_event));
+      return;
+    }
     if (!engine_.connected()) return;
     RasTransferStats stats;
     std::wstring error;
@@ -981,6 +1322,7 @@ class VpnPlugin : public flutter::Plugin {
   std::unique_ptr<flutter::EventSink<EncodableValue>> state_sink_;
   std::unique_ptr<flutter::EventSink<EncodableValue>> stats_sink_;
   RasEngine engine_;
+  OpenVpnProcessEngine openvpn_;
   WfpPolicy protection_;
   WfpPolicyConfig current_protection_config_;
   bool startup_recovery_ok_ = true;
@@ -990,6 +1332,11 @@ class VpnPlugin : public flutter::Plugin {
   HWND window_ = nullptr;
   int window_proc_id_ = -1;
   std::thread worker_;
+  std::thread cleanup_worker_;
+  std::atomic<bool> ras_cancel_requested_{false};
+  std::atomic<bool> ras_cleanup_running_{false};
+  std::atomic<bool> openvpn_cancel_requested_{false};
+  std::atomic<bool> openvpn_cleanup_running_{false};
   std::atomic<bool> busy_{false};
   std::mutex events_mutex_;
   std::vector<EncodableMap> pending_states_;

@@ -69,22 +69,42 @@ class WireGuardConfig {
       );
 }
 
-/// OpenVPN configuration. Inline private keys are rejected by validation; VPN
-/// Gate profiles contain only public server configuration and public CA data.
+/// Non-secret OpenVPN settings. Sensitive inline blocks are extracted into the
+/// OS secure store before this model is persisted. The boolean markers let
+/// validation fail closed if a required secure-store value is unavailable.
 class OpenVpnConfig {
   final String configText;
   final bool authUserPass;
+  final bool hasPrivateKey;
+  final bool hasTlsAuthKey;
+  final bool hasTlsCryptKey;
+  final bool hasPkcs12;
 
-  const OpenVpnConfig({required this.configText, this.authUserPass = true});
+  const OpenVpnConfig({
+    required this.configText,
+    this.authUserPass = false,
+    this.hasPrivateKey = false,
+    this.hasTlsAuthKey = false,
+    this.hasTlsCryptKey = false,
+    this.hasPkcs12 = false,
+  });
 
   Map<String, dynamic> toJson() => {
         'configText': configText,
         'authUserPass': authUserPass,
+        'hasPrivateKey': hasPrivateKey,
+        'hasTlsAuthKey': hasTlsAuthKey,
+        'hasTlsCryptKey': hasTlsCryptKey,
+        'hasPkcs12': hasPkcs12,
       };
 
   factory OpenVpnConfig.fromJson(Map<String, dynamic> json) => OpenVpnConfig(
         configText: json['configText'] as String? ?? '',
-        authUserPass: json['authUserPass'] as bool? ?? true,
+        authUserPass: json['authUserPass'] as bool? ?? false,
+        hasPrivateKey: json['hasPrivateKey'] as bool? ?? false,
+        hasTlsAuthKey: json['hasTlsAuthKey'] as bool? ?? false,
+        hasTlsCryptKey: json['hasTlsCryptKey'] as bool? ?? false,
+        hasPkcs12: json['hasPkcs12'] as bool? ?? false,
       );
 }
 

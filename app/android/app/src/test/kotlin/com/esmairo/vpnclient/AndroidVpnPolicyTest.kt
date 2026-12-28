@@ -523,4 +523,51 @@ class AndroidVpnPolicyTest {
             )?.code,
         )
     }
+
+    @Test
+    fun openVpnRequiresExternalEngineAndFullProfileOwnedPolicy() {
+        assertEquals(
+            "DEPENDENCY_MISSING",
+            AndroidVpnPolicy.validateConnect(
+                34,
+                "openvpn",
+                "full",
+                automaticSettings,
+                emptyList<Any>(),
+                openVpnAvailable = false,
+            )?.code,
+        )
+        assertEquals(
+            "UNSUPPORTED_ROUTING_MODE",
+            AndroidVpnPolicy.validateConnect(
+                34,
+                "openvpn",
+                "split",
+                automaticSettings,
+                emptyList<Any>(),
+                openVpnAvailable = true,
+            )?.code,
+        )
+        assertEquals(
+            "CAPABILITY_UNAVAILABLE",
+            AndroidVpnPolicy.validateConnect(
+                34,
+                "openvpn",
+                "full",
+                automaticSettings + ("dnsMode" to "custom"),
+                emptyList<Any>(),
+                openVpnAvailable = true,
+            )?.code,
+        )
+        assertNull(
+            AndroidVpnPolicy.validateConnect(
+                34,
+                "openvpn",
+                "full",
+                automaticSettings + ("ipv4" to true, "ipv6" to true),
+                emptyList<Any>(),
+                openVpnAvailable = true,
+            ),
+        )
+    }
 }
