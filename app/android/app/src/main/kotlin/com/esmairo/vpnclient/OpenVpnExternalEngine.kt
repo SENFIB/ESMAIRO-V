@@ -516,7 +516,6 @@ class OpenVpnExternalEngine(private val activity: Activity) {
     }
 
     private fun failAndDisconnect(code: String, component: String, message: String) {
-        runCatching { service?.disconnect() }
         fail(code, component, message)
     }
 
@@ -527,6 +526,7 @@ class OpenVpnExternalEngine(private val activity: Activity) {
     )
 
     private fun fail(code: String, component: String, message: String) {
+        val disconnectRemote = attemptActive && startRequested && service != null
         generation++
         attemptActive = false
         permissionGeneration = -1
@@ -534,6 +534,7 @@ class OpenVpnExternalEngine(private val activity: Activity) {
         clearNetworkWatch()
         pendingInlineConfig = null
         startRequested = false
+        if (disconnectRemote) runCatching { service?.disconnect() }
         emit(
             "failed",
             errorCode = code,

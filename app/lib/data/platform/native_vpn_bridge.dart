@@ -39,6 +39,7 @@ class NativeCapabilities {
   final String platform;
   final String osVersion;
   final Set<VpnType> protocols;
+  final Set<VpnType> dependencyMissingProtocols;
   final bool appRouting;
   final bool domainRouting;
   final bool ipRouting;
@@ -57,6 +58,7 @@ class NativeCapabilities {
     required this.killSwitch,
     this.dnsProtection = false,
     this.protocolCapabilities = const {},
+    this.dependencyMissingProtocols = const {},
   });
 
   NativeProtocolCapabilities forProtocol(VpnType protocol) =>
@@ -89,6 +91,21 @@ class NativeCapabilities {
         }
       }
     }
+    final dependencyMissingProtocols = <VpnType>{};
+    final diagnostics = map['engineDiagnostics'];
+    if (diagnostics is Map) {
+      for (final entry in diagnostics.entries) {
+        if (entry.key is! String || entry.value is! Map) continue;
+        final type = VpnType.values.where(
+          (candidate) => candidate.name == entry.key,
+        );
+        if (type.isEmpty) continue;
+        final availability = (entry.value as Map)['availability'];
+        if (availability == 'dependencyMissing') {
+          dependencyMissingProtocols.add(type.single);
+        }
+      }
+    }
     return NativeCapabilities(
       interfaceVersion: (map['interfaceVersion'] as num? ?? 0).toInt(),
       platform: map['platform'] as String? ?? 'unknown',
@@ -96,6 +113,7 @@ class NativeCapabilities {
       protocols: VpnType.values
           .where((type) => protocolNames.contains(type.name))
           .toSet(),
+      dependencyMissingProtocols: dependencyMissingProtocols,
       appRouting: map['appRouting'] as bool? ?? false,
       domainRouting: map['domainRouting'] as bool? ?? false,
       ipRouting: map['ipRouting'] as bool? ?? false,
@@ -189,11 +207,16 @@ class NativeVpnBridge {
     // connection from a stale capability snapshot.
     final native = await capabilities(refresh: true);
     if (!native.protocols.contains(profile.vpnType)) {
+      final dependencyMissing =
+          native.dependencyMissingProtocols.contains(profile.vpnType);
       throw VpnFailure(
-        code: VpnErrorCode.engineNotAvailable,
+        code: dependencyMissing
+            ? VpnErrorCode.dependencyMissing
+            : VpnErrorCode.engineNotAvailable,
         component: 'protocol_registry',
-        message:
-            '${profile.vpnType.label} is not available on ${native.platform} ${native.osVersion}.',
+        message: dependencyMissing
+            ? '${profile.vpnType.label} requires an external engine dependency that is not installed or available.'
+            : '${profile.vpnType.label} is not available on ${native.platform} ${native.osVersion}.',
       );
     }
     NativeCapabilityPreflight.ensureSupported(

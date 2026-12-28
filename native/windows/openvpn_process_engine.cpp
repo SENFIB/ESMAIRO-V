@@ -3,6 +3,9 @@
 #include "openvpn_process_engine.h"
 
 #include <accctrl.h>
+#include <aclapi.h>
+#include <raserror.h>
+#include <ws2def.h>
 #include <ws2ipdef.h>
 #include <iphlpapi.h>
 #include <sddl.h>

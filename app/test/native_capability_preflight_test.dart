@@ -96,6 +96,64 @@ void main() {
     expect(connectCalls, 1);
   });
 
+  test('missing external dependency is distinct and fails before native connect', () async {
+    const channel = MethodChannel('esmairo_v/vpn');
+    var connectCalls = 0;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'getCapabilities') {
+        return {
+          'interfaceVersion': 1,
+          'platform': 'android',
+          'osVersion': 'API 34',
+          'protocols': ['ikev2'],
+          'appRouting': false,
+          'domainRouting': false,
+          'ipRouting': false,
+          'killSwitch': false,
+          'engineDiagnostics': {
+            'openvpn': {'availability': 'dependencyMissing'},
+          },
+        };
+      }
+      if (call.method == 'connect') {
+        connectCalls++;
+        return null;
+      }
+      throw PlatformException(code: 'UNEXPECTED_METHOD');
+    });
+    addTearDown(() => TestDefaultBinaryMessengerBinding
+        .instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null));
+
+    final profile = VpnProfile.create(
+      name: 'Missing OpenVPN dependency',
+      server: 'vpn.example.com',
+      vpnType: VpnType.openvpn,
+      openvpn: const OpenVpnConfig(
+        configText: 'client\ndev tun\nproto udp\n'
+            'remote vpn.example.com 1194\nremote-cert-tls server\n',
+      ),
+    );
+    await expectLater(
+      NativeVpnBridge().connect(
+        profile: profile,
+        credentials: const {},
+        rules: const [],
+        mode: TunnelMode.full,
+        settings: const NetworkSettings(),
+      ),
+      throwsA(
+        isA<VpnFailure>().having(
+          (failure) => failure.code,
+          'code',
+          VpnErrorCode.dependencyMissing,
+        ),
+      ),
+    );
+    expect(connectCalls, 0);
+  });
+
   test('full tunnel permits redundant VPN rules', () {
     NativeCapabilityPreflight.ensureSupported(
       capabilities: noRouting,
