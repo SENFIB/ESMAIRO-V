@@ -1,6 +1,7 @@
 #include <winsock2.h>
 
 #include "vpn_plugin.h"
+#include "state_event_buffer.h"
 #include "window_routing.h"
 
 #include <flutter/encodable_value.h>
@@ -404,15 +405,9 @@ class VpnPlugin : public flutter::Plugin {
           EncodableValue(static_cast<int64_t>(startup_recovery_code_));
       return state;
     }
-    {
-      std::lock_guard<std::mutex> lock(events_mutex_);
-      // If events are waiting for a listener, send the disconnected baseline
-      // first and let DrainStateEvents replay them in order after listen.
-      if (pending_states_.empty() && !latest_state_.empty()) {
-        return latest_state_;
-      }
-    }
-    return State("disconnected");
+    // If events are waiting for a listener, send the disconnected baseline
+    // first and let DrainStateEvents replay them in order after listen.
+    return state_events_.InitialState(State("disconnected"));
   }
 
   void HandleMethodCall(
@@ -1097,11 +1092,7 @@ class VpnPlugin : public flutter::Plugin {
   }
 
   void QueueState(EncodableMap state) {
-    {
-      std::lock_guard<std::mutex> lock(events_mutex_);
-      latest_state_ = state;
-      pending_states_.push_back(std::move(state));
-    }
+    state_events_.Append(std::move(state));
     if (window_ != nullptr) PostMessage(window_, kStateMessage, 0, 0);
   }
 
@@ -1109,11 +1100,7 @@ class VpnPlugin : public flutter::Plugin {
     // Keep queued transitions until Flutter has a sink. Dropping them here
     // leaves the UI stuck in the last state after a listener attaches.
     if (state_sink_ == nullptr) return;
-    std::vector<EncodableMap> events;
-    {
-      std::lock_guard<std::mutex> lock(events_mutex_);
-      events.swap(pending_states_);
-    }
+    auto events = state_events_.TakePending();
     for (auto& state : events) {
       const auto status = StringAt(state, "status");
       if (status == "connected" && window_ != nullptr) {
@@ -1368,9 +1355,7 @@ class VpnPlugin : public flutter::Plugin {
   std::atomic<bool> openvpn_cancel_requested_{false};
   std::atomic<bool> openvpn_cleanup_running_{false};
   std::atomic<bool> busy_{false};
-  std::mutex events_mutex_;
-  std::vector<EncodableMap> pending_states_;
-  EncodableMap latest_state_;
+  StateEventBuffer<EncodableMap> state_events_;
   std::string current_profile_id_;
   std::string current_profile_name_;
   std::string current_protocol_;
