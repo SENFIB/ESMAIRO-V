@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:esmairo_v/app/localization.dart';
+import 'package:esmairo_v/core/engine/vpn_error.dart';
 import 'package:esmairo_v/core/models/connection_state.dart';
 import 'package:esmairo_v/core/models/split_rule.dart';
 import 'package:esmairo_v/data/repositories/connection_controller.dart';
@@ -39,9 +40,16 @@ class DashboardPage extends StatelessWidget {
                           .headlineSmall
                           ?.copyWith(fontWeight: FontWeight.bold, color: statusColor)),
                   const SizedBox(height: 4),
-                  Text(state.errorMessage ??
-                      (state.serverName ?? context.t('No active connection')),
-                      style: Theme.of(context).textTheme.bodyMedium),
+                  Text(
+                    state.errorMessage == null
+                        ? (state.serverName ?? context.t('No active connection'))
+                        : localizedVpnErrorMessage(
+                            state.errorCode,
+                            state.errorMessage,
+                            persian: context.isPersian,
+                          ),
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
                   const SizedBox(height: 20),
                   SizedBox(
                     width: double.infinity,

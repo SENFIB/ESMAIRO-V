@@ -47,6 +47,7 @@ class ConnectionStateMachine {
     ConnectionStatus.disconnected: {
       ConnectionStatus.initializing,
       ConnectionStatus.connecting,
+      ConnectionStatus.reconnecting,
       ConnectionStatus.failed,
     },
     ConnectionStatus.initializing: {
@@ -73,11 +74,13 @@ class ConnectionStateMachine {
     ConnectionStatus.authenticating: {
       ConnectionStatus.establishingTunnel,
       ConnectionStatus.connected,
+      ConnectionStatus.reconnecting,
       ConnectionStatus.failed,
       ConnectionStatus.disconnecting,
     },
     ConnectionStatus.establishingTunnel: {
       ConnectionStatus.connected,
+      ConnectionStatus.reconnecting,
       ConnectionStatus.failed,
       ConnectionStatus.disconnecting,
     },

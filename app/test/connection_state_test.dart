@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:esmairo_v/core/engine/vpn_error.dart';
 import 'package:esmairo_v/core/models/connection_state.dart';
 
 void main() {
@@ -47,6 +48,55 @@ void main() {
         ConnectionStatus.reconnecting,
       ),
       isTrue,
+    );
+  });
+
+  test('lifecycle accepts recovery during authentication and restoration', () {
+    expect(
+      ConnectionStateMachine.canTransition(
+        ConnectionStatus.disconnected,
+        ConnectionStatus.reconnecting,
+      ),
+      isTrue,
+    );
+    for (final status in [
+      ConnectionStatus.authenticating,
+      ConnectionStatus.establishingTunnel,
+    ]) {
+      expect(
+        ConnectionStateMachine.canTransition(
+          status,
+          ConnectionStatus.reconnecting,
+        ),
+        isTrue,
+      );
+    }
+  });
+
+  test('Persian errors are localized without changing English diagnostics', () {
+    expect(
+      localizedVpnErrorMessage(
+        VpnErrorCode.authenticationFailed,
+        'OpenVPN authentication failed.',
+        persian: true,
+      ),
+      contains('احراز هویت ناموفق بود'),
+    );
+    expect(
+      localizedVpnErrorMessage(
+        VpnErrorCode.connectionTimeout,
+        'native timeout detail',
+        persian: true,
+      ),
+      contains('زمان انتظار'),
+    );
+    expect(
+      localizedVpnErrorMessage(
+        VpnErrorCode.authenticationFailed,
+        'OpenVPN authentication failed.',
+        persian: false,
+      ),
+      'OpenVPN authentication failed.',
     );
   });
 
