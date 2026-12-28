@@ -505,7 +505,9 @@ class OpenVpnExternalEngine(private val activity: Activity) {
         val socket = DatagramSocket()
         try {
             socket.soTimeout = DNS_PROBE_TIMEOUT_MS
-            if (!network.bindSocket(socket)) return false
+            // bindSocket returns void and throws IOException on failure;
+            // verifyTunnelTraffic converts that exception to a failed probe.
+            network.bindSocket(socket)
             socket.send(
                 DatagramPacket(query, query.size, InetSocketAddress(dns, 53)),
             )
