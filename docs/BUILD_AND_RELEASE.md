@@ -75,13 +75,13 @@ flutter build windows --release
 ctest --test-dir build/windows/x64 -C Release --output-on-failure --no-tests=error
 ```
 
-The MSI schedules the elevated cleanup utility before file removal so owned RAS/routes/WFP recovery runs while binaries still exist. نتیجهٔ lifecycle تازه فقط پس از اجرای workflow همین شاخه `TEST VERIFIED` می‌شود؛ upgrade/downgrade، active-policy uninstall، reboot، rollback، SmartScreen و clean Windows 10/11 device matrices همچنان `BLOCKED` هستند.
+The MSI schedules the elevated cleanup utility before file removal so owned RAS/routes/WFP recovery runs while binaries still exist. نصب، اجرای executable واقعاً نصب‌شده، startup marker، shortcut، حذف و نبود residue در run `52244693155` برابر `TEST VERIFIED` است؛ upgrade/downgrade، active-policy uninstall، reboot، rollback، SmartScreen و clean Windows 10/11 device matrices همچنان `BLOCKED` هستند.
 
 `packaging/windows/Sign-Artifacts.ps1` is signing preparation only. Production requires an organization-owned Authenticode certificate/timestamp policy and signature verification.
 
 ## Evidence نامزد جاری
 
-run و artifactهای commit پیشین evidence این defect-fix نیستند و نباید برای نسخهٔ `0.3.0+3` استفاده شوند. پس از push، CI source و release-candidate همین commit باید پاس شوند و ID، direct link، stored bytes و Actions archive SHA-256 تازه در `RELEASE_NOTES.md` و `TEST_REPORT.md` ثبت شود. package payloadها نیز `SHA256SUMS.txt` داخلی دارند. تمام خروجی‌ها unsigned و غیر production هستند.
+commit بسته‌بندی‌شده `2b19f8b919c2c4d6653fc6b8d5cca5c59e3f824d` است. [source run 52244691061](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52244691061) و [release run 52244693155](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52244693155) موفق‌اند. ID، direct link، stored bytes و Actions archive SHA-256 تازه در `RELEASE_NOTES.md` ثبت شده و package payloadها `SHA256SUMS.txt` داخلی دارند. تمام خروجی‌ها unsigned و غیر production هستند.
 
 ## Signing preparation
 

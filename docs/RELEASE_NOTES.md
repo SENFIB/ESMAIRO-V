@@ -3,7 +3,12 @@
 **تاریخ نامزد:** 2026-12-27
 
 **نسخه:** `0.3.0+3`
-**وضعیت فعلی سند:** artifactهای این شاخه پس از تکمیل buildهای CI با لینک و SHA-256 واقعی جایگزین می‌شوند.
+
+**commit بسته‌بندی‌شده:** `2b19f8b919c2c4d6653fc6b8d5cca5c59e3f824d`
+
+**CI:** [source verification 52244691061](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52244691061) — success
+
+**Release workflow:** [52244693155](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52244693155) — success
 
 ## وضعیت
 
@@ -13,11 +18,11 @@
 
 - `IMPLEMENTED` — startup shell پیش از storage/config initialization نمایش داده می‌شود. settings، profile و routing initialization deadline، پیام فارسی/انگلیسی و diagnostic log بدون exception text یا secret دارند؛ main interface دیگر برای همیشه پشت «در حال آماده‌سازی» منتظر نمی‌ماند.
 - `IMPLEMENTED` — Windows secure-storage plugin صریحاً در registrant بسته ثبت شده است. خواندن secret، MethodChannelهای capability/connect/disconnect و کل تلاش اتصال deadline دارند؛ connected event دیررس رد و native cleanup درخواست می‌شود.
-- `IMPLEMENTED` — startup smoke marker فقط پس از frame واقعی main interface نوشته می‌شود. workflow اجرای portable و executable واقعاً نصب‌شده را با timeout کنترل می‌کند و warningهای startup را failure می‌داند.
+- `TEST VERIFIED` — startup smoke marker فقط پس از frame واقعی main interface نوشته می‌شود. Windows Debug، portable Release و executable واقعاً نصب‌شده روی runner با timeout اجرا شدند و marker سالمِ main interface را همراه Shabnam ثبت کردند.
 - `IMPLEMENTED` — تمام profileهای جدید بدون نام و duplicateها، زیر mutation lock، کمترین `VPN N` آزاد را می‌گیرند. نام custom و ID پروفایل موجود تغییر نمی‌کند و شمارهٔ حذف‌شده reuse می‌شود.
 - `IMPLEMENTED` — VPN Gate برای L2TP/IPsec و SoftEther مقدار username/password=`vpn` و برای L2TP مقدار PSK=`vpn` را در secure storage قرار می‌دهد. OpenVPN فقط در صورت directive مستقل `auth-user-pass` credential دریافت می‌کند. WireGuard/پروتکل نامرتبط مستثنا و transportهای unsupported همچنان fail closed هستند.
 - `IMPLEMENTED` — Shabnam Light/Regular/Medium/Bold با مجوز upstream داخل Flutter bundle و regular داخل Android native resources قرار گرفته و theme سراسری فارسی/انگلیسی از آن استفاده می‌کند.
-- `IMPLEMENTED` — WiX اکنون wizard قابل‌مشاهدهٔ `WixUI_InstallDir`، Program Files x64 deployment، Start Menu shortcut، per-machine elevation و cleanup پیش از حذف دارد. workflow نصب silent، اجرای installed EXE، marker main interface، shortcut، uninstall و حذف فایل‌ها را بررسی می‌کند.
+- `TEST VERIFIED` — WiX اکنون wizard قابل‌مشاهدهٔ `WixUI_InstallDir`، Program Files x64 deployment، Start Menu shortcut، per-machine elevation و cleanup پیش از حذف دارد. root cause مکمل installer نیز اصلاح شد: شناسهٔ غیراستاندارد `CommonProgramMenuFolder` به `ProgramMenuFolder` استاندارد و shortcut component/key path به الگوی معتبر WiX تبدیل شد. نصب silent، اجرای installed EXE، marker main interface، shortcut، uninstall و حذف residue روی Windows Server 2022 پاس شد.
 
 ## نصب و حذف
 
@@ -38,12 +43,15 @@
 
 ## artifact و checksum تازه
 
-| artifact | لینک مستقیم | SHA-256 | وضعیت |
-|---|---|---|---|
-| Android unsigned APK + AAB | پس از CI افزوده می‌شود | پس از CI افزوده می‌شود | `BLOCKED` تا پایان pipeline |
-| Windows x64 unsigned ZIP + MSI | پس از CI افزوده می‌شود | پس از CI افزوده می‌شود | `BLOCKED` تا پایان pipeline |
-| CycloneDX SBOM | پس از CI افزوده می‌شود | پس از CI افزوده می‌شود | `BLOCKED` تا پایان pipeline |
-| Windows validation/startup logs | پس از CI افزوده می‌شود | پس از CI افزوده می‌شود | `BLOCKED` تا پایان pipeline |
+هش‌های زیر SHA-256 آرشیو ذخیره‌شدهٔ GitHub Actions هستند؛ پس از استخراج، APK/AAB/ZIP/MSI و SBOM را با `SHA256SUMS.txt` داخل همان artifact نیز بررسی کنید.
+
+| artifact | لینک مستقیم | اندازهٔ ذخیره‌شده | SHA-256 آرشیو Actions | وضعیت |
+|---|---|---:|---|---|
+| Android unsigned APK + AAB | [artifact 18029362201](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52244693155/artifacts/18029362201) | 56,910,435 | `9a7e3b40ffab51ba96e485caa0d72beae9a3e0ce3b83d271c137dcf80c4b9a3c` | `BUILD VERIFIED` |
+| Windows x64 unsigned ZIP + MSI | [artifact 18028983861](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52244693155/artifacts/18028983861) | 22,381,590 | `6f2e300c527add4ed4dae95501895df0671675479ecfa43dce21f305562e9018` | `TEST VERIFIED` |
+| CycloneDX SBOM | [artifact 18029511909](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52244693155/artifacts/18029511909) | 8,399 | `517622f3074a878465e71260a57588fcf7d5c05ae1fbe7fd317084bca6af5ab0` | `BUILD VERIFIED` |
+| Windows MSI validation logs | [artifact 18028912942](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52244693155/artifacts/18028912942) | 29,042 | `f1b57b12ef523f4a4bca082911dde208a4a57fc6d727611d38962c256dbcec58` | `TEST VERIFIED` |
+| Windows startup/release report | [artifact 18029626695](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52244693155/artifacts/18029626695) | 1,777 | `282c81620e8e4f0f10ebf209d412b4dee4a54183937204f0addbd0595f417c8e` | `TEST VERIFIED` |
 
 ## محدودیت‌های صریح
 

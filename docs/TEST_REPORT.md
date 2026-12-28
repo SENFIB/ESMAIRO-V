@@ -9,10 +9,10 @@
 
 | موضوع | root cause / یافته | اصلاح | وضعیت |
 |---|---|---|---|
-| گیرکردن روی «در حال آماده‌سازی» | startup پیشین همهٔ store initها را قبل از اولین `runApp` await می‌کرد؛ timeout/error boundary نداشت. علاوه بر آن Windows generated registrant در checkout secure-storage registration نداشت و مسیر connect شامل secure-storage await و synchronous native RAS path بدون deadline سراسری بود. هر کدام می‌توانست انتظار بدون انتهای قابل‌مشاهده بسازد. | startup shell قبل از init، deadline جداگانه، پیام دو‌زبانه، log امن، registrant درست، secret/channel/controller deadline و late-success cleanup | `IMPLEMENTED`؛ runtime Windows پس از CI تعیین می‌شود |
-| MSI ظاهراً بدون اقدام | WiX package فایل‌ها را می‌ساخت اما هیچ `UIRef` نداشت؛ در نتیجه double-click نصب تعاملی wizard قابل‌مشاهده‌ای ارائه نمی‌کرد. workflow نیز فقط وجود cleanup EXE را پس از silent install می‌سنجید و installed application را launch نمی‌کرد. | `WixUI_InstallDir`، extension linker، install-location registry، کنترل EXE/shortcut، launch واقعی installed EXE با marker و uninstall residue checks | `IMPLEMENTED`؛ lifecycle hosted پس از CI تعیین می‌شود |
-| naming | مسیر UI نام می‌خواست و allocator عمومی atomic برای profileهای عادی/duplicate وجود نداشت. | lowest-free `VPN N` زیر serialized repository lock، reuse بعد از delete، حفظ custom name و ID | `IMPLEMENTED`؛ test result پس از CI |
-| VPN Gate credentials | credential policy در UI flagهای اختیاری داشت و تضمین pipeline repository-to-engine نبود. | policy در repository؛ secure storage و `connectionSecrets`؛ OpenVPN directive detection؛ WireGuard exclusion | `IMPLEMENTED`؛ test result پس از CI |
+| گیرکردن روی «در حال آماده‌سازی» | startup پیشین همهٔ store initها را قبل از اولین `runApp` await می‌کرد و timeout/error boundary نداشت. Windows generated registrant در checkout secure-storage registration نداشت. پس از startup نیز secure-storage read و native RAS operation می‌توانستند بدون deadline سراسری، status را در حالت busy نگه دارند. | startup shell قبل از init، deadline جداگانه، پیام دو‌زبانه، log امن، registrant درست، secret/channel/controller deadline و late-success cleanup | `TEST VERIFIED` روی Windows Debug و portable/installed Release clean-host؛ stored-state/device matrix `BLOCKED` |
+| MSI ظاهراً بدون اقدام | بسته هیچ `UIRef` نداشت، بنابراین double-click wizard قابل‌مشاهده‌ای ارائه نمی‌کرد. شناسهٔ `CommonProgramMenuFolder` نیز Windows Installer directory استاندارد نبود و shortcut را در Start Menu واقعی قرار نمی‌داد. workflow قبلی فقط cleanup EXE را می‌سنجید و app نصب‌شده را launch نمی‌کرد. | `WixUI_InstallDir`، `ProgramMenuFolder` استاندارد، component key path معتبر، install registry، کنترل EXE/shortcut، launch installed EXE با marker و uninstall residue checks | `TEST VERIFIED` روی Windows Server 2022 hosted runner |
+| naming | مسیر UI نام می‌خواست و allocator عمومی atomic برای profileهای عادی/duplicate وجود نداشت. | lowest-free `VPN N` زیر serialized repository/file lock، reuse بعد از delete، حفظ custom name و ID | `TEST VERIFIED` در Flutter tests |
+| VPN Gate credentials | credential policy در UI flagهای اختیاری داشت و تضمین pipeline repository-to-engine نبود. | policy در repository؛ secure storage و `connectionSecrets`؛ OpenVPN directive detection؛ WireGuard exclusion | `TEST VERIFIED` در repository/pipeline tests؛ transport واقعی endpoint-dependent `BLOCKED` |
 | فونت | فونت bundled/global نبود و native Android launch UI به فونت OS وابسته بود. | چهار weight Shabnam در Flutter assets، global theme، Android launch/normal theme و package-content check | `IMPLEMENTED`؛ device rendering `BLOCKED` |
 
 ## آزمون‌های محلی اجراشده
@@ -26,16 +26,20 @@
 | parse YAML برای CI/release/pubspec در venv موقت PyYAML | pass | `TEST VERIFIED` |
 | Flutter analyze/test/build محلی | Flutter SDK bootstrap به علت مسدودبودن `storage.googleapis.com` نتوانست Dart SDK را دریافت کند | `BLOCKED` محلی؛ CI لازم است |
 
-## ماتریس CI موردنیاز و evidence
+## ماتریس CI و evidence
 
-| آزمون | محل تعریف | acceptance | وضعیت فعلی |
-|---|---|---|---|
-| Flutter analyze + unit/widget tests | `.github/workflows/ci.yml` | بدون analyzer/test failure؛ شامل startup deadline، Shabnam inheritance، naming و VPN Gate credential pipeline | پس از run تازه تعیین می‌شود |
-| Windows Debug + CTest | CI Windows | compile، plugin registration، native tests و startup marker واقعی با Shabnam | پس از run تازه تعیین می‌شود |
-| Windows Release portable | release workflow | build، CTest، cleanup probe، first main-interface frame بدون startup warning، FontManifest | پس از run تازه تعیین می‌شود |
-| MSI lifecycle | release workflow | WiX validation، install exit 0، EXE/cleanup/shortcut، launch installed EXE، marker healthy، uninstall exit 0 و بدون residue | پس از run تازه تعیین می‌شود |
-| Android Debug + JVM tests | CI Android | APK build، چهار فایل Shabnam داخل APK، Gradle policy tests | پس از run تازه تعیین می‌شود |
-| Android Release APK/AAB | release workflow | هر دو build و چهار weight Shabnam داخل APK | پس از run تازه تعیین می‌شود |
+source run موفق: [52244691061](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52244691061)
+
+release run موفق: [52244693155](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52244693155)
+
+| آزمون | acceptance و نتیجهٔ واقعی | وضعیت |
+|---|---|---|
+| Flutter analyze + unit/widget tests | analyze و همهٔ tests پاس؛ شامل startup deadline، Shabnam inheritance، naming و VPN Gate credential pipeline | `TEST VERIFIED` |
+| Windows Debug + CTest | compile، secure-storage plugin registration، همهٔ native tests و startup marker واقعی main interface با Shabnam پاس | `TEST VERIFIED` |
+| Windows Release portable | Release build، CTest، cleanup probe، first main-interface frame بدون startup warning و FontManifest پاس | `TEST VERIFIED` |
+| MSI lifecycle | WiX compile/ICE validation، install exit 0، EXE/cleanup/shortcut، launch installed EXE، marker سالم، uninstall exit 0 و حذف residue پاس | `TEST VERIFIED` |
+| Android Debug + JVM tests | APK Debug ساخته شد، چهار فایل Shabnam داخل APK تأیید شد و JVM policy tests پاس شد | `BUILD VERIFIED` و host tests `TEST VERIFIED` |
+| Android Release APK/AAB | analyze/tests release، APK و AAB build و چهار weight Shabnam داخل APK پاس | `BUILD VERIFIED` |
 | Android install/startup/font | device/emulator | نصب، first frame، text rendering فارسی/انگلیسی و uninstall | `BLOCKED`؛ device در این محیط موجود نیست |
 | endpoint/connectivity/public IP/DNS/leak | دستگاه و endpoint کنترل‌شده | شواهد شبکهٔ واقعی | `BLOCKED`؛ جعل نشده است |
 
@@ -49,9 +53,9 @@
 - رد duplicate name case-insensitive؛
 - rollback هنگام persistence failure.
 
-نتیجهٔ اجرای Flutter این موارد پس از CI تازه ثبت می‌شود؛ وجود test source به‌تنهایی `TEST VERIFIED` اعلام نشده است.
+تمام موارد بالا در Flutter testهای source run و release run پاس شدند: `TEST VERIFIED`.
 
-## VPN Gate behavior آزموده‌شونده
+## VPN Gate behavior (`TEST VERIFIED` در pipeline repository-to-engine)
 
 - L2TP/IPsec: username=`vpn` در metadata قابل‌ارسال و password/PSK=`vpn` در secure storage؛ `connectionSecrets` دقیقاً password و preSharedKey را تحویل می‌دهد.
 - SoftEther: username/password=`vpn` ذخیره می‌شود، اما transport همچنان `NOT IMPLEMENTED` و capability preflight باید fail closed باشد.
