@@ -250,8 +250,11 @@ jobs:
             $installedExecutable = Join-Path $installedDirectory 'esmairo_v.exe'
             $installedCleanup = Join-Path $installedDirectory `
               'esmairo_v_cleanup.exe'
-            $startMenuShortcut = Join-Path $env:ProgramData `
-              'Microsoft\Windows\Start Menu\Programs\ESMAIRO V\ESMAIRO V.lnk'
+            $commonPrograms = [Environment]::GetFolderPath(
+              [Environment+SpecialFolder]::CommonPrograms
+            )
+            $startMenuShortcut = Join-Path $commonPrograms `
+              'ESMAIRO V\ESMAIRO V.lnk'
             if (-not (Test-Path $installedExecutable)) {
               throw 'MSI installation did not deploy the application executable.'
             }
