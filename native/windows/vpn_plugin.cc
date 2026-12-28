@@ -1,3 +1,5 @@
+#include <winsock2.h>
+
 #include "vpn_plugin.h"
 
 #include <flutter/encodable_value.h>

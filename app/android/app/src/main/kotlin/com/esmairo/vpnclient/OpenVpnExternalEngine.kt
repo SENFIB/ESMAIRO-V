@@ -423,7 +423,7 @@ class OpenVpnExternalEngine(private val activity: Activity) {
         val socket = DatagramSocket()
         try {
             socket.soTimeout = DNS_PROBE_TIMEOUT_MS
-            if (!network.bindSocket(socket)) return false
+            network.bindSocket(socket)
             socket.send(
                 DatagramPacket(query, query.size, InetSocketAddress(dns, 53)),
             )

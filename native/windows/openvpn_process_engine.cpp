@@ -1,3 +1,5 @@
+#include <winsock2.h>
+
 #include "openvpn_process_engine.h"
 
 #include <accctrl.h>
@@ -289,7 +291,22 @@ bool SameFamily(const SOCKADDR* left, const SOCKADDR* right) {
          (left->sa_family == AF_INET || left->sa_family == AF_INET6);
 }
 
+class WinsockSession {
+ public:
+  WinsockSession() : result_(WSAStartup(MAKEWORD(2, 2), &data_)) {}
+  ~WinsockSession() {
+    if (result_ == 0) WSACleanup();
+  }
+  bool ready() const { return result_ == 0; }
+
+ private:
+  WSAData data_{};
+  int result_;
+};
+
 bool ProbeDns(const IP_ADAPTER_ADDRESSES* adapter) {
+  WinsockSession winsock;
+  if (!winsock.ready()) return false;
   const IP_ADAPTER_UNICAST_ADDRESS* unicast = adapter->FirstUnicastAddress;
   const IP_ADAPTER_DNS_SERVER_ADDRESS* dns = adapter->FirstDnsServerAddress;
   while (unicast != nullptr && dns != nullptr &&
