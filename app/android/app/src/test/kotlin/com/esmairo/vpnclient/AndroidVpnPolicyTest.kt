@@ -570,4 +570,20 @@ class AndroidVpnPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun externalOpenVpnRejectsEsmairoOwnedAlwaysOnLockdown() {
+        assertEquals(
+            "CAPABILITY_UNAVAILABLE",
+            AndroidVpnPolicy.validateConnect(
+                34,
+                "openvpn",
+                "full",
+                automaticSettings,
+                emptyList<Any>(),
+                platformLockdown = true,
+                openVpnAvailable = true,
+            )?.code,
+        )
+    }
 }

@@ -2,7 +2,13 @@ import 'package:esmairo_v/core/models/vpn_profile.dart';
 
 enum VpnPlatform { windows, android }
 
-enum EngineBuildStatus { integrated, dependencyRequired, unavailable, disabled }
+enum EngineBuildStatus {
+  integrated,
+  dependencyRequired,
+  externalDependency,
+  unavailable,
+  disabled,
+}
 
 class ProtocolPlatformSupport {
   final VpnPlatform platform;
@@ -155,7 +161,7 @@ class VpnEngineRegistry {
         ProtocolPlatformSupport(
           platform: VpnPlatform.windows,
           backend: 'OpenVPN Community openvpn.exe process + management interface',
-          buildStatus: EngineBuildStatus.integrated,
+          buildStatus: EngineBuildStatus.externalDependency,
           minimumOs: 'Windows 10 x64 + maintained OpenVPN Community 2.6/2.7',
           fullTunnel: true,
           appRouting: false,
@@ -167,7 +173,7 @@ class VpnEngineRegistry {
         ProtocolPlatformSupport(
           platform: VpnPlatform.android,
           backend: 'OpenVPN for Android external AIDL API',
-          buildStatus: EngineBuildStatus.integrated,
+          buildStatus: EngineBuildStatus.externalDependency,
           minimumOs: 'Android 8 + de.blinkt.openvpn',
           fullTunnel: true,
           appRouting: false,
@@ -272,6 +278,16 @@ class VpnEngineRegistry {
       .where((item) => item.enabledByDefault)
       .where((item) =>
           item.on(platform)?.buildStatus == EngineBuildStatus.integrated)
+      .map((item) => item.type)
+      .toList(growable: false);
+
+  /// Profiles that the editor may offer for import. External-engine adapters
+  /// remain visible, but runtime capabilities must still authorize each connect.
+  static List<VpnType> buildOfferable(VpnPlatform platform) => descriptors
+      .where((item) => item.enabledByDefault)
+      .where((item) =>
+          item.on(platform)?.buildStatus == EngineBuildStatus.integrated ||
+          item.on(platform)?.buildStatus == EngineBuildStatus.externalDependency)
       .map((item) => item.type)
       .toList(growable: false);
 }

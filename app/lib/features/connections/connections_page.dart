@@ -332,7 +332,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     final platform = defaultTargetPlatform == TargetPlatform.windows
         ? VpnPlatform.windows
         : VpnPlatform.android;
-    final values = VpnEngineRegistry.buildIntegrated(platform).toList();
+    final values = VpnEngineRegistry.buildOfferable(platform).toList();
     if (!values.contains(_type)) values.add(_type);
     return values;
   }

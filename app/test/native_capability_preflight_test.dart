@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:esmairo_v/core/engine/protocol_registry.dart';
 import 'package:esmairo_v/core/engine/vpn_error.dart';
 import 'package:esmairo_v/core/models/network_settings.dart';
 import 'package:esmairo_v/core/models/split_rule.dart';
@@ -19,6 +20,25 @@ const noRouting = NativeCapabilities(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('OpenVPN is importable but not claimed as an embedded engine', () {
+    for (final platform in [VpnPlatform.windows, VpnPlatform.android]) {
+      expect(
+        VpnEngineRegistry.buildIntegrated(platform),
+        isNot(contains(VpnType.openvpn)),
+      );
+      expect(
+        VpnEngineRegistry.buildOfferable(platform),
+        contains(VpnType.openvpn),
+      );
+      expect(
+        VpnEngineRegistry.descriptor(VpnType.openvpn)
+            .on(platform)
+            ?.buildStatus,
+        EngineBuildStatus.externalDependency,
+      );
+    }
+  });
 
   test('connect refreshes volatile native capabilities', () async {
     const channel = MethodChannel('esmairo_v/vpn');

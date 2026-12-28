@@ -82,6 +82,7 @@ object AndroidVpnPolicy {
                 settings,
                 rules,
                 openVpnAvailable,
+                platformLockdown,
             )
             else -> NativePolicyFailure(
                 "ENGINE_NOT_AVAILABLE",
@@ -260,12 +261,20 @@ object AndroidVpnPolicy {
         settings: Map<*, *>,
         rules: List<*>,
         available: Boolean,
+        platformLockdown: Boolean,
     ): NativePolicyFailure? {
         if (apiLevel < MIN_WIREGUARD_API || !available) {
             return NativePolicyFailure(
                 "DEPENDENCY_MISSING",
                 "android_openvpn_dependency",
                 "OpenVPN for Android (de.blinkt.openvpn) and its external API are required.",
+            )
+        }
+        if (platformLockdown) {
+            return NativePolicyFailure(
+                "CAPABILITY_UNAVAILABLE",
+                "android_openvpn_external",
+                "ESMAIRO V owns Android Always-on VPN lockdown. Disable it before using the separately installed OpenVPN engine.",
             )
         }
         if (mode != "full" || effectiveRules(rules, mode).isNotEmpty()) {

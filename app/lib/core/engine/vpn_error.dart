@@ -40,6 +40,7 @@ String localizedVpnErrorMessage(
   switch (code) {
     case VpnErrorCode.engineNotAvailable:
     case VpnErrorCode.nativeBuildFailed:
+    case VpnErrorCode.driverUnavailable:
       return 'موتور اتصال اجرا نشد یا در دسترس نیست.';
     case VpnErrorCode.dependencyMissing:
       return 'موتور اتصال اجرا نشد؛ وابستگی موردنیاز نصب یا در دسترس نیست.';

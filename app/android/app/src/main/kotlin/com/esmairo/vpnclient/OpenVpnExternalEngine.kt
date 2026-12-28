@@ -92,6 +92,14 @@ class OpenVpnExternalEngine(private val activity: Activity) {
             )
             return
         }
+        if (settings["platformLockdown"] == true) {
+            fail(
+                "CAPABILITY_UNAVAILABLE",
+                "android_openvpn_external",
+                "ESMAIRO V owns Android Always-on VPN lockdown. Disable it before using external OpenVPN.",
+            )
+            return
+        }
         val profileId = (profile["id"] as? String).orEmpty()
         val profileName = (profile["name"] as? String).orEmpty()
         if (profileId.isBlank()) {
@@ -125,7 +133,16 @@ class OpenVpnExternalEngine(private val activity: Activity) {
             prepareExternalApi()
             return
         }
-        bound = activity.bindService(serviceIntent(), connection, Context.BIND_AUTO_CREATE)
+        bound = try {
+            activity.bindService(serviceIntent(), connection, Context.BIND_AUTO_CREATE)
+        } catch (error: Exception) {
+            fail(
+                "ENGINE_NOT_AVAILABLE",
+                "android_openvpn_external",
+                "The OpenVPN external service could not be started (${error.javaClass.simpleName}).",
+            )
+            return
+        }
         if (!bound) {
             fail(
                 "DEPENDENCY_MISSING",
@@ -178,6 +195,12 @@ class OpenVpnExternalEngine(private val activity: Activity) {
                 "android_openvpn_permission",
                 "OpenVPN external-API access was denied.",
             )
+        } catch (error: RuntimeException) {
+            fail(
+                "ENGINE_NOT_AVAILABLE",
+                "android_openvpn_external",
+                "The OpenVPN external-API permission flow could not be started.",
+            )
         }
     }
 
@@ -206,6 +229,12 @@ class OpenVpnExternalEngine(private val activity: Activity) {
                 "PERMISSION_DENIED",
                 "android_openvpn_permission",
                 "Android VPN permission for OpenVPN was denied.",
+            )
+        } catch (error: RuntimeException) {
+            fail(
+                "ENGINE_NOT_AVAILABLE",
+                "android_openvpn_external",
+                "The OpenVPN VPN permission flow could not be started.",
             )
         }
     }
@@ -250,6 +279,13 @@ class OpenVpnExternalEngine(private val activity: Activity) {
                 "PERMISSION_DENIED",
                 "android_openvpn_permission",
                 "OpenVPN external-API access was revoked.",
+            )
+        } catch (error: RuntimeException) {
+            pendingInlineConfig = null
+            fail(
+                "ENGINE_NOT_AVAILABLE",
+                "android_openvpn_external",
+                "OpenVPN could not start the validated inline profile.",
             )
         }
     }
