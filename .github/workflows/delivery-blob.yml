@@ -8,8 +8,8 @@ permissions:
   contents: write
 
 env:
-  SOURCE_BLOB_SHA: 9bc3f5cb1459b67c1370e111c285aaac666cca66
-  SOURCE_ARCHIVE_SHA256: 48995147ed8cdc69c65782c6ea1c31694a9a25e5406ad77e1da772eae1579c62
+  SOURCE_BLOB_SHA: 0ec724d3c15c026cc04f03e7c29ce61b34301d5e
+  SOURCE_ARCHIVE_SHA256: 135686c6cf894f1ae40368f814e18389a9b2cc3a355431bdb05e896221ad1284
   DELIVERY_CHUNK_BYTES: 4194304
 
 jobs:
@@ -363,10 +363,23 @@ jobs:
               throw 'MSI installation did not create the Start menu shortcut.'
             }
             $shortcutObject = (New-Object -ComObject WScript.Shell).CreateShortcut($startMenuShortcut)
-            $shortcutTarget = [string][Environment]::ExpandEnvironmentVariables($shortcutObject.Target)
+            # WScript.Shell exposes TargetPath (not Target). Advertised MSI
+            # shortcuts may expose their cached installer stub instead of the
+            # final executable, so validate that stub only when it exists.
+            $shortcutTarget = [string][Environment]::ExpandEnvironmentVariables($shortcutObject.TargetPath)
             $shortcutTarget = $shortcutTarget.Trim('"')
             $iconLocation = $shortcutObject.IconLocation
             Write-Host "Installed shortcut target: $shortcutTarget; icon location: $iconLocation"
+            if ([string]::IsNullOrWhiteSpace($shortcutTarget)) {
+              throw 'Start menu shortcut does not expose a target path.'
+            }
+            if (-not (Test-Path -LiteralPath $shortcutTarget)) {
+              throw 'Start menu shortcut target file is missing.'
+            }
+            $advertisedTarget = $shortcutTarget -like "$env:SystemRoot\Installer\*"
+            if ($shortcutTarget -ne $installedExecutable -and -not $advertisedTarget) {
+              throw 'Start menu shortcut does not target the application or a valid advertised MSI target.'
+            }
             if ([string]::IsNullOrWhiteSpace($iconLocation)) {
               throw 'Start menu shortcut does not reference the application icon.'
             }
