@@ -26,9 +26,11 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  // Parent the Flutter view before registering the VPN plugin. The plugin
+  // resolves this child to the top-level HWND used by WindowProc delegates.
+  SetChildContent(flutter_controller_->view()->GetNativeWindow());
   VpnPluginRegisterWithRegistrar(
       flutter_controller_->engine()->GetRegistrarForPlugin("EsmairoVpnPlugin"));
-  SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();

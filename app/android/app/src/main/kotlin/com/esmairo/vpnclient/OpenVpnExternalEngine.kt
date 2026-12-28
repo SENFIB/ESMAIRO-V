@@ -48,10 +48,11 @@ class OpenVpnExternalEngine(private val activity: Activity) {
     private var remoteStartAccepted = false
     private var disconnectRequested = false
     private var engineReportedConnected = false
+    private var tunnelVerified = false
+    private var verificationNetwork: Network? = null
     private var callbackRegistered = false
     private var statusCallback: IOpenVPNStatusCallback? = null
     private val statusTracker = OpenVpnStatusTracker()
-    private var attemptStatusStarted = false
     private var stageTimeout: Runnable? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var candidateNetwork: Network? = null
@@ -262,8 +263,8 @@ class OpenVpnExternalEngine(private val activity: Activity) {
         remoteStartAccepted = false
         disconnectRequested = false
         engineReportedConnected = false
-        attemptStatusStarted = false
-        statusTracker.clearAttempt()
+        tunnelVerified = false
+        verificationNetwork = null
         preexistingVpnNetworks = connectivity.allNetworks.filter { network ->
             connectivity.getNetworkCapabilities(network)
                 ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
@@ -282,6 +283,10 @@ class OpenVpnExternalEngine(private val activity: Activity) {
             CONNECT_TIMEOUT_MS,
         )
         try {
+            // Mark the start boundary immediately before Binder can produce
+            // callbacks. Their epochs let the main-thread queue distinguish
+            // replay from live events without losing a fast CONNECTED transition.
+            statusTracker.beginAttempt()
             remote.startVPN(config)
             // Binder acceptance, not merely a requested call, proves that this
             // adapter may later request cleanup of the external engine.
@@ -332,17 +337,10 @@ class OpenVpnExternalEngine(private val activity: Activity) {
         }
         if (!attemptActive || currentProfileId == null || !remoteStartAccepted) return
 
-        // A replayed LEVEL_CONNECTED without an observed start/connecting
-        // transition is not sufficient proof for this attempt.
-        if (level in setOf(
-                "LEVEL_START",
-                "LEVEL_CONNECTING_NO_SERVER_REPLY_YET",
-                "LEVEL_CONNECTING_SERVER_REPLIED",
-            )
-        ) {
-            attemptStatusStarted = true
-        }
-        if (level == "LEVEL_CONNECTED" && !attemptStatusStarted) return
+        // Do not require an earlier connecting callback here. The upstream
+        // service can deliver LEVEL_CONNECTED before startVPN returns; the
+        // callback epoch and the new-network/DNS proof below provide the attempt
+        // boundary and the actual tunnel proof respectively.
         if (disconnectRequested && level != "LEVEL_NOTCONNECTED") return
         when (level) {
             "LEVEL_AUTH_FAILED" -> failAndDisconnect(
@@ -376,8 +374,15 @@ class OpenVpnExternalEngine(private val activity: Activity) {
                 )
             }
             "LEVEL_CONNECTED" -> {
+                if (tunnelVerified) return
+                val firstConnectedReport = !engineReportedConnected
                 engineReportedConnected = true
-                emit("establishingTunnel")
+                val currentStatus = StateStreamHandler.status()
+                if (firstConnectedReport && currentStatus != "reconnecting" &&
+                    currentStatus != "connected"
+                ) {
+                    emit("establishingTunnel")
+                }
                 scheduleStageTimeout(
                     "OpenVPN reported connected, but tunnel traffic was not verified within 20 seconds.",
                     TRAFFIC_TIMEOUT_MS,
@@ -389,6 +394,8 @@ class OpenVpnExternalEngine(private val activity: Activity) {
             }
             "LEVEL_NONETWORK", "LEVEL_VPNPAUSED" -> {
                 engineReportedConnected = false
+                tunnelVerified = false
+                verificationNetwork = null
                 emit("reconnecting")
                 scheduleStageTimeout(
                     "OpenVPN did not recover after the underlying network changed.",
@@ -396,6 +403,8 @@ class OpenVpnExternalEngine(private val activity: Activity) {
                 )
             }
             "LEVEL_NOTCONNECTED" -> {
+                tunnelVerified = false
+                verificationNetwork = null
                 if (disconnectRequested) {
                     finishDisconnected()
                 } else {
@@ -444,6 +453,8 @@ class OpenVpnExternalEngine(private val activity: Activity) {
                     ) return@post
                     candidateNetwork = null
                     engineReportedConnected = false
+                    tunnelVerified = false
+                    verificationNetwork = null
                     emit("reconnecting")
                     scheduleStageTimeout(
                         "The verified OpenVPN network was lost and did not recover.",
@@ -468,12 +479,15 @@ class OpenVpnExternalEngine(private val activity: Activity) {
     }
 
     private fun verifyTunnelTraffic(network: Network) {
+        if (tunnelVerified || verificationNetwork == network) return
+        verificationNetwork = network
         val token = generation
         executor.execute {
             val verified = runCatching { dnsProbe(network) }.getOrDefault(false)
             handler.post {
+                if (verificationNetwork == network) verificationNetwork = null
                 if (token != generation || network != candidateNetwork ||
-                    !engineReportedConnected || disconnectRequested
+                    !engineReportedConnected || disconnectRequested || tunnelVerified
                 ) return@post
                 if (!verified) {
                     failAndDisconnect(
@@ -483,6 +497,7 @@ class OpenVpnExternalEngine(private val activity: Activity) {
                     )
                     return@post
                 }
+                tunnelVerified = true
                 cancelStageTimeout()
                 emit("connected", connectedAt = Instant.now().toString())
             }
@@ -592,6 +607,8 @@ class OpenVpnExternalEngine(private val activity: Activity) {
         generation++
         attemptActive = false
         permissionGeneration = -1
+        tunnelVerified = false
+        verificationNetwork = null
         cancelStageTimeout()
         clearNetworkWatch()
         pendingInlineConfig = null
@@ -623,7 +640,8 @@ class OpenVpnExternalEngine(private val activity: Activity) {
         remoteStartAccepted = false
         disconnectRequested = false
         engineReportedConnected = false
-        attemptStatusStarted = false
+        tunnelVerified = false
+        verificationNetwork = null
         statusTracker.clearAttempt()
         candidateNetwork = null
         preexistingVpnNetworks = emptySet()
@@ -638,7 +656,6 @@ class OpenVpnExternalEngine(private val activity: Activity) {
         callbackRegistered = false
         statusCallback = null
         statusTracker.reset()
-        attemptStatusStarted = false
     }
 
     private fun registerCallback(remote: IOpenVPNAPIService) {
@@ -651,13 +668,17 @@ class OpenVpnExternalEngine(private val activity: Activity) {
                 message: String?,
                 level: String?,
             ) {
-                val disposition = statusTracker.status(
-                    registration = registration,
-                    uuid = uuid,
-                    attemptAccepted = attemptActive && remoteStartAccepted,
-                )
+                // Capture the epoch on the Binder thread. The runnable may not
+                // run until after startVPN has returned and ownership is known.
+                val callbackEpoch = statusTracker.currentEpoch()
                 handler.post {
                     if (!statusTracker.isCurrent(registration)) return@post
+                    val disposition = statusTracker.status(
+                        registration = registration,
+                        uuid = uuid,
+                        attemptAccepted = attemptActive && remoteStartAccepted,
+                        callbackEpoch = callbackEpoch,
+                    )
                     handleStatus(disposition, state.orEmpty(), level.orEmpty())
                 }
             }

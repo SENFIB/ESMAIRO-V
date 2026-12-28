@@ -110,6 +110,17 @@ target_link_libraries(wfp_policy_tests PRIVATE
   rpcrt4.lib
 )
 
+add_executable(window_routing_tests
+  "${ESMAIRO_NATIVE}/tests/window_routing_test.cpp"
+)
+apply_standard_settings(window_routing_tests)
+target_compile_definitions(window_routing_tests PRIVATE
+  "NOMINMAX"
+  "WIN32_LEAN_AND_MEAN"
+  "_WIN32_WINNT=0x0A00"
+)
+target_link_libraries(window_routing_tests PRIVATE user32.lib)
+
 add_executable(esmairo_v_cleanup
   "${ESMAIRO_NATIVE}/ras_engine.cpp"
   "${ESMAIRO_NATIVE}/wfp_policy.cpp"
@@ -143,8 +154,10 @@ add_dependencies(${BINARY_NAME}
   ras_engine_tests
   route_policy_tests
   wfp_policy_tests
+  window_routing_tests
   esmairo_v_cleanup
 )
 add_test(NAME ras_engine_lifecycle COMMAND ras_engine_tests)
 add_test(NAME route_policy_lifecycle COMMAND route_policy_tests)
 add_test(NAME wfp_policy_lifecycle COMMAND wfp_policy_tests)
+add_test(NAME window_routing_top_level COMMAND window_routing_tests)

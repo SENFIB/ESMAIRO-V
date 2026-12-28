@@ -359,6 +359,30 @@ void main() {
       {'password': 'ike-password'},
     );
   });
+
+  test('ordinary OpenVPN auth-user-pass keeps the entered username', () async {
+    final secrets = MemorySecretStore();
+    final repository = ProfileRepository(secure: secrets);
+    await repository.init();
+    final profile = VpnProfile.create(
+      name: 'Office OpenVPN',
+      server: 'vpn.example.test',
+      vpnType: VpnType.openvpn,
+      username: 'alice',
+      openvpn: const OpenVpnConfig(
+        configText:
+            'client\nremote vpn.example.test 1194\nremote-cert-tls server\nauth-user-pass',
+      ),
+    );
+
+    await repository.addOrUpdate(profile, password: 'secret-password');
+
+    final saved = repository.profiles.single;
+    expect(saved.username, 'alice');
+    expect(await repository.connectionSecrets(saved), {
+      'password': 'secret-password',
+    });
+  });
 }
 
 Future<VpnProfile> _create(ProfileRepository repository, String server) =>

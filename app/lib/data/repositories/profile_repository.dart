@@ -183,7 +183,10 @@ class ProfileRepository extends ChangeNotifier {
               : null;
           openVpnSecrets = prepared.secretBlocks;
           savedProfile = savedProfile.copyWith(
-            username: prepared.embeddedUsername,
+            // An ordinary auth-user-pass directive has no inline username.
+            // Preserve the username entered in the profile form; only an
+            // extracted inline credential may replace it.
+            username: prepared.embeddedUsername ?? savedProfile.username,
             openvpn: OpenVpnConfig(
               configText: prepared.configText,
               authUserPass: prepared.authUserPass,

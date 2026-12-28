@@ -1,6 +1,7 @@
 #include <winsock2.h>
 
 #include "vpn_plugin.h"
+#include "window_routing.h"
 
 #include <flutter/encodable_value.h>
 #include <flutter/event_channel.h>
@@ -308,7 +309,11 @@ class VpnPlugin : public flutter::Plugin {
         std::make_unique<SinkHandler>(&stats_sink_));
 
     if (registrar_->GetView() != nullptr) {
-      window_ = registrar_->GetView()->GetNativeWindow();
+      const HWND flutter_window = registrar_->GetView()->GetNativeWindow();
+      // GetNativeWindow() is the Flutter child HWND. Top-level delegates and
+      // PostMessage/SetTimer must use its GA_ROOT ancestor instead; otherwise
+      // queued state events never reach DrainStateEvents().
+      window_ = ResolveTopLevelWindow(flutter_window);
       window_proc_id_ = registrar_->RegisterTopLevelWindowProcDelegate(
           [this](HWND, UINT message, WPARAM wparam,
                  LPARAM) -> std::optional<LRESULT> {
