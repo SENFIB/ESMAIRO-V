@@ -41,7 +41,7 @@ class DashboardPage extends StatelessWidget {
                           ?.copyWith(fontWeight: FontWeight.bold, color: statusColor)),
                   const SizedBox(height: 4),
                   Text(
-                    state.errorMessage == null
+                    state.errorCode == null && state.errorMessage == null
                         ? (state.serverName ?? context.t('No active connection'))
                         : localizedVpnErrorMessage(
                             state.errorCode,

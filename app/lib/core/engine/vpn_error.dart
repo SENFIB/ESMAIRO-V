@@ -36,7 +36,9 @@ String localizedVpnErrorMessage(
   required bool persian,
 }) {
   if (!persian) return nativeMessage ?? 'Unknown VPN error.';
-  if (code == null) return nativeMessage ?? 'اتصال ناموفق بود.';
+  if (code == null) {
+    return 'اتصال ناموفق بود. جزئیات فنی در گزارش بومی ثبت شده است.';
+  }
   switch (code) {
     case VpnErrorCode.engineNotAvailable:
     case VpnErrorCode.nativeBuildFailed:
@@ -51,7 +53,7 @@ String localizedVpnErrorMessage(
     case VpnErrorCode.permissionDenied:
       return 'مجوز اتصال VPN داده نشد.';
     case VpnErrorCode.tunnelInitializationFailed:
-      return 'تونل VPN برقرار نشد یا traffic از مسیر تونل تأیید نشد.';
+      return 'تونل VPN برقرار نشد یا عبور داده از مسیر تونل تأیید نشد.';
     case VpnErrorCode.dnsFailure:
       return 'بررسی DNS از مسیر تونل ناموفق بود.';
     case VpnErrorCode.routeConfigurationFailed:
@@ -68,9 +70,7 @@ String localizedVpnErrorMessage(
     case VpnErrorCode.invalidStateTransition:
       return 'وضعیت اتصال ناسازگار بود و درخواست معتبر نبود.';
     case VpnErrorCode.unknown:
-      return nativeMessage == null || nativeMessage.isEmpty
-          ? 'اتصال به دلیل خطای نامشخص موتور بومی ناموفق بود.'
-          : 'خطای موتور اتصال: $nativeMessage';
+      return 'اتصال به دلیل خطای نامشخص موتور بومی ناموفق بود. جزئیات فنی در گزارش بومی ثبت شده است.';
   }
 }
 

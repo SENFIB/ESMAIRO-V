@@ -59,6 +59,13 @@ void main() {
       ),
       isTrue,
     );
+    expect(
+      ConnectionStateMachine.canTransition(
+        ConnectionStatus.reconnecting,
+        ConnectionStatus.disconnected,
+      ),
+      isTrue,
+    );
     for (final status in [
       ConnectionStatus.authenticating,
       ConnectionStatus.establishingTunnel,
@@ -97,6 +104,14 @@ void main() {
         persian: false,
       ),
       'OpenVPN authentication failed.',
+    );
+    expect(
+      localizedVpnErrorMessage(
+        VpnErrorCode.unknown,
+        'password=do-not-display',
+        persian: true,
+      ),
+      isNot(contains('do-not-display')),
     );
   });
 

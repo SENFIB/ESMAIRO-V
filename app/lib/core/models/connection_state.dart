@@ -94,6 +94,7 @@ class ConnectionStateMachine {
       ConnectionStatus.connected,
       ConnectionStatus.failed,
       ConnectionStatus.disconnecting,
+      ConnectionStatus.disconnected,
     },
     ConnectionStatus.disconnecting: {
       ConnectionStatus.disconnected,

@@ -15,6 +15,7 @@ class ConnectionController extends ChangeNotifier {
   final ProfileRepository profiles;
   final SplitTunnelStore split;
   final SettingsStore settings;
+  final Duration _attemptTimeout;
 
   ConnectionStateData _state = const ConnectionStateData();
   TransferStats _stats = const TransferStats();
@@ -33,7 +34,8 @@ class ConnectionController extends ChangeNotifier {
     required this.profiles,
     required this.split,
     required this.settings,
-  }) {
+    Duration attemptTimeout = const Duration(seconds: 130),
+  }) : _attemptTimeout = attemptTimeout {
     _stateSubscription = bridge.stateStream.listen(
       _onNativeState,
       onError: (Object error) => _fail(
@@ -68,15 +70,22 @@ class ConnectionController extends ChangeNotifier {
       return;
     }
     if (!ConnectionStateMachine.canTransition(_state.status, next.status)) {
+      final cleanupRequired = _state.status.isBusy ||
+          _state.status.isConnected ||
+          next.status == ConnectionStatus.connected;
       _fail(VpnFailure(
         code: VpnErrorCode.invalidStateTransition,
         component: 'connection_state_machine',
         message:
             'Rejected native transition ${_state.status.name} → ${next.status.name}.',
       ));
+      if (cleanupRequired) unawaited(_disconnectAfterTimeout());
       return;
     }
     _state = next;
+    if (next.status.isBusy) {
+      _ensureAttemptWatchdog('native_${next.status.name}');
+    }
     if (next.status == ConnectionStatus.connected ||
         next.status == ConnectionStatus.failed ||
         next.status == ConnectionStatus.disconnected) {
@@ -132,7 +141,11 @@ class ConnectionController extends ChangeNotifier {
     if (profileId == null || _reconnectProfileId != null) return;
     _reconnectProfileId = profileId;
     _reconnectAttempts++;
-    _state = _state.copyWith(status: ConnectionStatus.reconnecting);
+    _state = _state.copyWith(
+      status: ConnectionStatus.reconnecting,
+      clearError: true,
+    );
+    _ensureAttemptWatchdog('native_reconnect');
     _log(
       LogLevel.warning,
       LogCategory.connection,
@@ -185,10 +198,8 @@ class ConnectionController extends ChangeNotifier {
     );
     notifyListeners();
     _attemptWatchdog?.cancel();
-    _attemptWatchdog = Timer(
-      const Duration(seconds: 130),
-      () => _failTimedOutAttempt('connection_watchdog'),
-    );
+    _attemptWatchdog = null;
+    _ensureAttemptWatchdog('connection_watchdog');
     try {
       final credentials = await profiles
           .connectionSecrets(profile)
@@ -215,9 +226,18 @@ class ConnectionController extends ChangeNotifier {
     }
   }
 
+  void _ensureAttemptWatchdog(String component) {
+    if (!_state.status.isBusy || _attemptWatchdog != null) return;
+    _attemptWatchdog = Timer(
+      _attemptTimeout,
+      () => _failTimedOutAttempt(component),
+    );
+  }
+
   void _failTimedOutAttempt(String component) {
     if (!_state.status.isBusy) return;
     _attemptTimedOut = true;
+    _reconnectProfileId = null;
     final persian = settings.locale.languageCode == 'fa';
     _fail(VpnFailure(
       code: VpnErrorCode.connectionTimeout,
@@ -255,6 +275,7 @@ class ConnectionController extends ChangeNotifier {
       ConnectionStatus.disconnecting,
     )) {
       _state = _state.copyWith(status: ConnectionStatus.disconnecting);
+      _ensureAttemptWatchdog('native_disconnect');
       notifyListeners();
     }
     try {
