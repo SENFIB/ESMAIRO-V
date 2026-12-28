@@ -635,10 +635,10 @@ bool OpenVpnProcessEngine::CreateSecureRuntime(
     size_t line_start = 0;
     while (line_start <= profile.size()) {
       const size_t line_end = profile.find('\n', line_start);
-      const size_t length = line_end == std::string::npos
-                                ? profile.size() - line_start
-                                : line_end - line_start;
-      std::string line = profile.substr(line_start, length);
+      const size_t line_length = line_end == std::string::npos
+                                     ? profile.size() - line_start
+                                     : line_end - line_start;
+      std::string line = profile.substr(line_start, line_length);
       const size_t first = line.find_first_not_of(" \t\r");
       if (first != std::string::npos) {
         size_t directive_start = first;
@@ -654,7 +654,7 @@ bool OpenVpnProcessEngine::CreateSecureRuntime(
         if (last != std::string::npos && directive_start <= last &&
             line.compare(directive_start, last - directive_start + 1,
                          "auth-user-pass") == 0) {
-          profile.replace(line_start, length,
+          profile.replace(line_start, line_length,
                           "<auth-user-pass>\n" + config.username + "\n" +
                               config.password + "\n</auth-user-pass>");
           authentication_replaced = true;

@@ -534,7 +534,8 @@ class AndroidVpnPolicyTest {
                 "full",
                 automaticSettings,
                 emptyList<Any>(),
-                openVpnAvailable = false,
+                false,
+                false,
             )?.code,
         )
         assertEquals(
@@ -545,7 +546,8 @@ class AndroidVpnPolicyTest {
                 "split",
                 automaticSettings,
                 emptyList<Any>(),
-                openVpnAvailable = true,
+                false,
+                true,
             )?.code,
         )
         assertEquals(
@@ -556,7 +558,8 @@ class AndroidVpnPolicyTest {
                 "full",
                 automaticSettings + ("dnsMode" to "custom"),
                 emptyList<Any>(),
-                openVpnAvailable = true,
+                false,
+                true,
             )?.code,
         )
         assertNull(
@@ -566,7 +569,8 @@ class AndroidVpnPolicyTest {
                 "full",
                 automaticSettings + ("ipv4" to true, "ipv6" to true),
                 emptyList<Any>(),
-                openVpnAvailable = true,
+                false,
+                true,
             ),
         )
     }
@@ -581,8 +585,8 @@ class AndroidVpnPolicyTest {
                 "full",
                 automaticSettings,
                 emptyList<Any>(),
-                platformLockdown = true,
-                openVpnAvailable = true,
+                true,
+                true,
             )?.code,
         )
     }
