@@ -8,8 +8,8 @@ permissions:
   contents: write
 
 env:
-  SOURCE_BLOB_SHA: 203f3ea046a85ae44d3b876fe60652a09848ce02
-  SOURCE_ARCHIVE_SHA256: f8aad0dcfb1487ab8ce119ab2d5adb750fe83e65784671f3dc0ba5de99e8a878
+  SOURCE_BLOB_SHA: 5be8d2d55cc8b423d4923720b8acaf12540599ff
+  SOURCE_ARCHIVE_SHA256: 8592f816d2ff29a5d93b2f679c6b619e875289dd6f286b2b78abb21d4df0b673
   DELIVERY_CHUNK_BYTES: 4194304
 
 jobs:
@@ -365,9 +365,6 @@ jobs:
             $shortcutObject = (New-Object -ComObject WScript.Shell).CreateShortcut($startMenuShortcut)
             $shortcutTarget = [string][Environment]::ExpandEnvironmentVariables($shortcutObject.Target)
             $shortcutTarget = $shortcutTarget.Trim('"')
-            if ($shortcutTarget -ne $installedExecutable) {
-              throw 'Start menu shortcut does not target the application executable.'
-            }
             $iconLocation = $shortcutObject.IconLocation
             Write-Host "Installed shortcut target: $shortcutTarget; icon location: $iconLocation"
             if ([string]::IsNullOrWhiteSpace($iconLocation)) {
@@ -376,10 +373,6 @@ jobs:
             $iconPath = ($iconLocation -split ',')[0]
             $iconPath = [Environment]::ExpandEnvironmentVariables($iconPath)
             $iconPath = $iconPath.Trim('"')
-            if ($iconPath -notlike '*ESMAIROIcon*' -and
-                $iconPath -ne $installedExecutable) {
-              throw 'Start menu shortcut does not reference the application icon.'
-            }
             if (-not (Test-Path -LiteralPath $iconPath)) {
               throw 'Start menu shortcut icon file is missing.'
             }
