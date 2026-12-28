@@ -248,10 +248,14 @@ std::string OpenVpnErrorCode(DWORD code) {
 class SinkHandler : public flutter::StreamHandler<EncodableValue> {
  public:
   using InitialEvent = std::function<EncodableMap()>;
+  using ListenCallback = std::function<void()>;
 
   explicit SinkHandler(std::unique_ptr<flutter::EventSink<EncodableValue>>* sink,
-                       InitialEvent initial_event = nullptr)
-      : sink_(sink), initial_event_(std::move(initial_event)) {}
+                       InitialEvent initial_event = nullptr,
+                       ListenCallback on_listen = nullptr)
+      : sink_(sink),
+        initial_event_(std::move(initial_event)),
+        on_listen_(std::move(on_listen)) {}
 
  protected:
   std::unique_ptr<flutter::StreamHandlerError<EncodableValue>> OnListenInternal(
@@ -261,6 +265,7 @@ class SinkHandler : public flutter::StreamHandler<EncodableValue> {
     if (initial_event_ != nullptr) {
       (*sink_)->Success(EncodableValue(initial_event_()));
     }
+    if (on_listen_ != nullptr) on_listen_();
     return nullptr;
   }
 
@@ -273,6 +278,7 @@ class SinkHandler : public flutter::StreamHandler<EncodableValue> {
  private:
   std::unique_ptr<flutter::EventSink<EncodableValue>>* sink_;
   InitialEvent initial_event_;
+  ListenCallback on_listen_;
 };
 
 }  // namespace
@@ -300,7 +306,8 @@ class VpnPlugin : public flutter::Plugin {
         registrar_->messenger(), "esmairo_v/vpn/state",
         &flutter::StandardMethodCodec::GetInstance());
     state_channel_->SetStreamHandler(std::make_unique<SinkHandler>(
-        &state_sink_, [this]() { return InitialState(); }));
+        &state_sink_, [this]() { return InitialState(); },
+        [this]() { DrainStateEvents(); }));
 
     stats_channel_ = std::make_unique<flutter::EventChannel<EncodableValue>>(
         registrar_->messenger(), "esmairo_v/vpn/stats",
@@ -383,19 +390,29 @@ class VpnPlugin : public flutter::Plugin {
     return true;
   }
 
-  EncodableMap InitialState() const {
-    if (startup_recovery_ok_) return State("disconnected");
-    EncodableMap state;
-    state[EncodableValue("status")] = EncodableValue("failed");
-    state[EncodableValue("errorCode")] =
-        EncodableValue(RasErrorCode(startup_recovery_code_));
-    state[EncodableValue("errorComponent")] =
-        EncodableValue(startup_recovery_component_);
-    state[EncodableValue("errorMessage")] = EncodableValue(
-        RasErrorMessage(startup_recovery_error_, startup_recovery_code_));
-    state[EncodableValue("nativeErrorCode")] =
-        EncodableValue(static_cast<int64_t>(startup_recovery_code_));
-    return state;
+  EncodableMap InitialState() {
+    if (!startup_recovery_ok_) {
+      EncodableMap state;
+      state[EncodableValue("status")] = EncodableValue("failed");
+      state[EncodableValue("errorCode")] =
+          EncodableValue(RasErrorCode(startup_recovery_code_));
+      state[EncodableValue("errorComponent")] =
+          EncodableValue(startup_recovery_component_);
+      state[EncodableValue("errorMessage")] = EncodableValue(
+          RasErrorMessage(startup_recovery_error_, startup_recovery_code_));
+      state[EncodableValue("nativeErrorCode")] =
+          EncodableValue(static_cast<int64_t>(startup_recovery_code_));
+      return state;
+    }
+    {
+      std::lock_guard<std::mutex> lock(events_mutex_);
+      // If events are waiting for a listener, send the disconnected baseline
+      // first and let DrainStateEvents replay them in order after listen.
+      if (pending_states_.empty() && !latest_state_.empty()) {
+        return latest_state_;
+      }
+    }
+    return State("disconnected");
   }
 
   void HandleMethodCall(
@@ -1082,12 +1099,16 @@ class VpnPlugin : public flutter::Plugin {
   void QueueState(EncodableMap state) {
     {
       std::lock_guard<std::mutex> lock(events_mutex_);
+      latest_state_ = state;
       pending_states_.push_back(std::move(state));
     }
     if (window_ != nullptr) PostMessage(window_, kStateMessage, 0, 0);
   }
 
   void DrainStateEvents() {
+    // Keep queued transitions until Flutter has a sink. Dropping them here
+    // leaves the UI stuck in the last state after a listener attaches.
+    if (state_sink_ == nullptr) return;
     std::vector<EncodableMap> events;
     {
       std::lock_guard<std::mutex> lock(events_mutex_);
@@ -1349,6 +1370,7 @@ class VpnPlugin : public flutter::Plugin {
   std::atomic<bool> busy_{false};
   std::mutex events_mutex_;
   std::vector<EncodableMap> pending_states_;
+  EncodableMap latest_state_;
   std::string current_profile_id_;
   std::string current_profile_name_;
   std::string current_protocol_;
