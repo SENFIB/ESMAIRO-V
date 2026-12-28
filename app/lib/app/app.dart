@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
+import 'package:esmairo_v/app/startup.dart';
 import 'package:esmairo_v/app/theme.dart';
 import 'package:esmairo_v/data/storage/settings_store.dart';
 import 'package:esmairo_v/features/about/about_page.dart';
@@ -12,7 +13,14 @@ import 'package:esmairo_v/features/split_tunneling/split_tunneling_page.dart';
 import 'package:esmairo_v/features/vpn_gate/vpn_gate_page.dart';
 
 class EsmairoVApp extends StatelessWidget {
-  const EsmairoVApp({super.key});
+  final List<StartupIssue> startupIssues;
+  final String startupDiagnosticPath;
+
+  const EsmairoVApp({
+    super.key,
+    this.startupIssues = const [],
+    this.startupDiagnosticPath = '',
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -32,13 +40,23 @@ class EsmairoVApp extends StatelessWidget {
             : TextDirection.ltr,
         child: child ?? const SizedBox.shrink(),
       ),
-      home: const AppShell(),
+      home: AppShell(
+        startupIssues: startupIssues,
+        startupDiagnosticPath: startupDiagnosticPath,
+      ),
     );
   }
 }
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key});
+  final List<StartupIssue> startupIssues;
+  final String startupDiagnosticPath;
+
+  const AppShell({
+    super.key,
+    this.startupIssues = const [],
+    this.startupDiagnosticPath = '',
+  });
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -46,6 +64,7 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int _index = 0;
+  bool _showStartupIssues = true;
 
   static const _items = <_NavItem>[
     _NavItem(Icons.home_rounded, 'خانه', 'Home', DashboardPage()),
@@ -80,34 +99,46 @@ class _AppShellState extends State<AppShell> {
     final wide = MediaQuery.sizeOf(context).width >= 800;
     if (wide) {
       return Scaffold(
-        body: Row(
+        body: Column(
           children: [
-            SingleChildScrollView(
-              child: NavigationRail(
-                selectedIndex: _index,
-                onDestinationSelected: (value) =>
-                    setState(() => _index = value),
-                labelType: NavigationRailLabelType.all,
-                leading: const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Icon(Icons.shield_rounded, size: 32),
-                ),
-                destinations: _items
-                    .map((item) => NavigationRailDestination(
-                          icon: Icon(item.icon),
-                          label: Text(persian ? item.fa : item.en),
-                        ))
-                    .toList(),
+            _startupBanner(persian),
+            Expanded(
+              child: Row(
+                children: [
+                  SingleChildScrollView(
+                    child: NavigationRail(
+                      selectedIndex: _index,
+                      onDestinationSelected: (value) =>
+                          setState(() => _index = value),
+                      labelType: NavigationRailLabelType.all,
+                      leading: const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Icon(Icons.shield_rounded, size: 32),
+                      ),
+                      destinations: _items
+                          .map((item) => NavigationRailDestination(
+                                icon: Icon(item.icon),
+                                label: Text(persian ? item.fa : item.en),
+                              ))
+                          .toList(),
+                    ),
+                  ),
+                  const VerticalDivider(width: 1),
+                  Expanded(child: _items[_index].page),
+                ],
               ),
             ),
-            const VerticalDivider(width: 1),
-            Expanded(child: _items[_index].page),
           ],
         ),
       );
     }
     return Scaffold(
-      body: _items[_index].page,
+      body: Column(
+        children: [
+          _startupBanner(persian),
+          Expanded(child: _items[_index].page),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index < 4 ? _index : 4,
         onDestinationSelected: (value) {
@@ -128,6 +159,29 @@ class _AppShellState extends State<AppShell> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _startupBanner(bool persian) {
+    if (!_showStartupIssues || widget.startupIssues.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final messages = widget.startupIssues
+        .map((issue) => '• ${issue.messageFor(persian ? 'fa' : 'en')}')
+        .join('\n');
+    final diagnostics = widget.startupDiagnosticPath.isEmpty
+        ? ''
+        : '\n${persian ? 'گزارش فنی' : 'Diagnostic log'}: '
+            '${widget.startupDiagnosticPath}';
+    return MaterialBanner(
+      leading: const Icon(Icons.warning_amber_rounded),
+      content: Text('$messages$diagnostics'),
+      actions: [
+        TextButton(
+          onPressed: () => setState(() => _showStartupIssues = false),
+          child: Text(persian ? 'بستن' : 'Dismiss'),
+        ),
+      ],
     );
   }
 

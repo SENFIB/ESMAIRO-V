@@ -116,6 +116,9 @@ class NativeVpnBridge {
       EventChannel('esmairo_v/vpn/state');
   static const EventChannel _statsChannel =
       EventChannel('esmairo_v/vpn/stats');
+  static const Duration _capabilityTimeout = Duration(seconds: 10);
+  static const Duration _connectCommandTimeout = Duration(seconds: 110);
+  static const Duration _disconnectCommandTimeout = Duration(seconds: 20);
 
   NativeCapabilities? _cachedCapabilities;
 
@@ -124,7 +127,7 @@ class NativeVpnBridge {
     try {
       final value = await _channel.invokeMethod<dynamic>('getCapabilities', {
         'interfaceVersion': interfaceVersion,
-      });
+      }).timeout(_capabilityTimeout);
       if (value is! Map) {
         throw const VpnFailure(
           code: VpnErrorCode.nativeBuildFailed,
@@ -145,6 +148,12 @@ class NativeVpnBridge {
       }
       _cachedCapabilities = result;
       return result;
+    } on TimeoutException {
+      throw const VpnFailure(
+        code: VpnErrorCode.connectionTimeout,
+        component: 'native_capabilities',
+        message: 'Native capability detection timed out.',
+      );
     } on MissingPluginException {
       throw const VpnFailure(
         code: VpnErrorCode.engineNotAvailable,
@@ -203,7 +212,13 @@ class NativeVpnBridge {
         'rules': rules.map((rule) => rule.toJson()).toList(),
         'mode': mode.name,
         'settings': settings.toJson(),
-      });
+      }).timeout(_connectCommandTimeout);
+    } on TimeoutException {
+      throw const VpnFailure(
+        code: VpnErrorCode.connectionTimeout,
+        component: 'native_connect_command',
+        message: 'The native connection command exceeded its deadline.',
+      );
     } on MissingPluginException {
       throw const VpnFailure(
         code: VpnErrorCode.engineNotAvailable,
@@ -223,7 +238,13 @@ class NativeVpnBridge {
     try {
       await _channel.invokeMethod<void>('disconnect', {
         'interfaceVersion': interfaceVersion,
-      });
+      }).timeout(_disconnectCommandTimeout);
+    } on TimeoutException {
+      throw const VpnFailure(
+        code: VpnErrorCode.connectionTimeout,
+        component: 'native_disconnect_command',
+        message: 'The native disconnect command exceeded its deadline.',
+      );
     } on MissingPluginException {
       throw const VpnFailure(
         code: VpnErrorCode.engineNotAvailable,

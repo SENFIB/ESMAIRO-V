@@ -103,6 +103,22 @@ jobs:
           set -o pipefail
           flutter pub get --enforce-lockfile
           flutter build apk --debug 2>&1 | tee ../reports/android-build.txt
+          python3 - <<'PY'
+          import zipfile
+          apk = 'build/app/outputs/flutter-apk/app-debug.apk'
+          required = {
+              'assets/flutter_assets/assets/fonts/Shabnam-Light.ttf',
+              'assets/flutter_assets/assets/fonts/Shabnam-Regular.ttf',
+              'assets/flutter_assets/assets/fonts/Shabnam-Medium.ttf',
+              'assets/flutter_assets/assets/fonts/Shabnam-Bold.ttf',
+          }
+          with zipfile.ZipFile(apk) as package:
+              names = set(package.namelist())
+          missing = sorted(required - names)
+          if missing:
+              raise SystemExit(f'Android debug APK is missing Shabnam assets: {missing}')
+          print('Android debug APK contains all Shabnam weights.')
+          PY
       - name: Run Android JVM policy tests
         working-directory: app/android
         run: |
@@ -175,6 +191,26 @@ jobs:
             Write-Host "::error title=Windows native tests failed::$message"
             exit $testExitCode
           }
+          $debugDir = (Resolve-Path build/windows/x64/runner/Debug).Path
+          $marker = Join-Path (Resolve-Path ../reports).Path `
+            'windows-debug-startup.json'
+          $process = Start-Process -FilePath "$debugDir/esmairo_v.exe" `
+            -ArgumentList @("`"--startup-smoke-marker=$marker`"", '--startup-smoke-exit') `
+            -PassThru
+          if (-not $process.WaitForExit(45000)) {
+            $process.Kill()
+            throw 'Windows Debug application did not render the main interface within 45 seconds.'
+          }
+          if ($process.ExitCode -ne 0 -or -not (Test-Path $marker)) {
+            throw "Windows Debug startup smoke failed with exit code $($process.ExitCode)."
+          }
+          $startup = Get-Content $marker -Raw | ConvertFrom-Json
+          if (-not $startup.mainInterfaceRendered -or
+              $startup.status -ne 'rendered' -or
+              -not $startup.healthy -or
+              $startup.fontFamily -ne 'Shabnam') {
+            throw 'Windows Debug startup did not confirm the real interface and Shabnam font.'
+          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -182,6 +218,7 @@ jobs:
           path: |
             reports/windows-build.txt
             reports/windows-native-tests.txt
+            reports/windows-debug-startup.json
 
   release-candidate:
     name: Optional unsigned release candidate

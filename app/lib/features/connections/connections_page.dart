@@ -348,7 +348,22 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _field('Profile name', _name),
+                if (widget.profile == null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.auto_awesome_rounded),
+                      title: Text(context.isPersian
+                          ? 'نام پروفایل به‌صورت خودکار تعیین می‌شود'
+                          : 'The profile name is assigned automatically'),
+                      subtitle: Text(context.isPersian
+                          ? 'کمترین نام آزاد VPN 1، VPN 2 و … استفاده می‌شود. پس از ذخیره می‌توانید آن را ویرایش کنید.'
+                          : 'The lowest available VPN 1, VPN 2, … name is used. You can rename it after saving.'),
+                    ),
+                  )
+                else
+                  _field('Profile name', _name),
                 _field('Server hostname or IP', _server),
                 _field('Port (optional)', _port, keyboard: TextInputType.number),
                 DropdownButtonFormField<VpnType>(

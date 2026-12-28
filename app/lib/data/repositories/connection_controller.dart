@@ -25,6 +25,8 @@ class ConnectionController extends ChangeNotifier {
   int _reconnectAttempts = 0;
   StreamSubscription<ConnectionStateData>? _stateSubscription;
   StreamSubscription<TransferStats>? _statsSubscription;
+  Timer? _attemptWatchdog;
+  bool _attemptTimedOut = false;
 
   ConnectionController({
     required this.bridge,
@@ -56,6 +58,15 @@ class ConnectionController extends ChangeNotifier {
   bool get isConnected => _state.status.isConnected;
 
   void _onNativeState(ConnectionStateData next) {
+    if (_attemptTimedOut && next.status == ConnectionStatus.connected) {
+      _log(
+        LogLevel.warning,
+        LogCategory.connection,
+        'Rejected a late native connected event after the connection deadline.',
+      );
+      unawaited(_disconnectAfterTimeout());
+      return;
+    }
     if (!ConnectionStateMachine.canTransition(_state.status, next.status)) {
       _fail(VpnFailure(
         code: VpnErrorCode.invalidStateTransition,
@@ -66,6 +77,15 @@ class ConnectionController extends ChangeNotifier {
       return;
     }
     _state = next;
+    if (next.status == ConnectionStatus.connected ||
+        next.status == ConnectionStatus.failed ||
+        next.status == ConnectionStatus.disconnected) {
+      _attemptWatchdog?.cancel();
+      _attemptWatchdog = null;
+    }
+    if (next.status == ConnectionStatus.disconnected) {
+      _attemptTimedOut = false;
+    }
     if (next.status == ConnectionStatus.connected) {
       _hadVerifiedConnection = true;
       _reconnectAttempts = 0;
@@ -149,6 +169,7 @@ class ConnectionController extends ChangeNotifier {
     if (_state.status.isBusy || _state.status.isConnected) return;
     if (!_resumingReconnect) _reconnectAttempts = 0;
     _hadVerifiedConnection = false;
+    _attemptTimedOut = false;
     _pendingProfileId = profile.id;
     _state = ConnectionStateData(
       status: ConnectionStatus.initializing,
@@ -163,8 +184,15 @@ class ConnectionController extends ChangeNotifier {
       'Initializing "${profile.name}" with ${profile.vpnType.label}.',
     );
     notifyListeners();
+    _attemptWatchdog?.cancel();
+    _attemptWatchdog = Timer(
+      const Duration(seconds: 130),
+      () => _failTimedOutAttempt('connection_watchdog'),
+    );
     try {
-      final credentials = await profiles.connectionSecrets(profile);
+      final credentials = await profiles
+          .connectionSecrets(profile)
+          .timeout(const Duration(seconds: 10));
       await bridge.connect(
         profile: profile,
         credentials: credentials,
@@ -173,18 +201,51 @@ class ConnectionController extends ChangeNotifier {
         settings: settings.network,
       );
       // No connected state is set here. Native verification owns that state.
+    } on TimeoutException {
+      _failTimedOutAttempt('secure_storage');
     } on VpnFailure catch (failure) {
       _fail(failure);
     } catch (error) {
       _fail(VpnFailure(
         code: VpnErrorCode.unknown,
         component: 'connection_controller',
-        message: error.toString(),
+        message:
+            'Connection preparation failed (${error.runtimeType}). No credential details were logged.',
       ));
     }
   }
 
+  void _failTimedOutAttempt(String component) {
+    if (!_state.status.isBusy) return;
+    _attemptTimedOut = true;
+    final persian = settings.locale.languageCode == 'fa';
+    _fail(VpnFailure(
+      code: VpnErrorCode.connectionTimeout,
+      component: component,
+      message: persian
+          ? 'تلاش اتصال در مهلت مجاز کامل نشد و برای جلوگیری از انتظار نامحدود متوقف شد.'
+          : 'The connection attempt did not complete before its deadline and was stopped to prevent an indefinite wait.',
+    ));
+    unawaited(_disconnectAfterTimeout());
+  }
+
+  Future<void> _disconnectAfterTimeout() async {
+    try {
+      await bridge.disconnect().timeout(const Duration(seconds: 15));
+    } catch (error) {
+      _log(
+        LogLevel.warning,
+        LogCategory.connection,
+        'Timed-out connection cleanup is pending in the native backend '
+        '(${error.runtimeType}).',
+      );
+    }
+  }
+
   Future<void> disconnect() async {
+    _attemptWatchdog?.cancel();
+    _attemptWatchdog = null;
+    _attemptTimedOut = false;
     _reconnectProfileId = null;
     _hadVerifiedConnection = false;
     _reconnectAttempts = 0;
@@ -221,6 +282,8 @@ class ConnectionController extends ChangeNotifier {
   }
 
   void _fail(VpnFailure failure) {
+    _attemptWatchdog?.cancel();
+    _attemptWatchdog = null;
     _state = _state.copyWith(
       status: ConnectionStatus.failed,
       errorCode: failure.code,
@@ -247,6 +310,7 @@ class ConnectionController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _attemptWatchdog?.cancel();
     unawaited(_stateSubscription?.cancel());
     unawaited(_statsSubscription?.cancel());
     super.dispose();

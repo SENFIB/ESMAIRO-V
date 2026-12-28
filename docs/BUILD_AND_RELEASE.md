@@ -57,13 +57,15 @@ flutter build appbundle --release
 `.github/workflows/release-candidate.yml` performs:
 
 1. Windows Release build and all CTest suites;
-2. clean-host execution of `esmairo_v_cleanup.exe` to prove idempotent recovery;
-3. unsigned portable ZIP creation;
-4. WiX harvesting/linking of a per-machine x64 MSI;
-5. silent MSI install with verbose log;
-6. verification that the cleanup utility was deployed;
-7. silent uninstall and verification that it was removed;
-8. SHA-256 manifest generation and artifact upload.
+2. اجرای واقعی portable EXE تا first-frame main interface با startup marker و deadline؛
+3. clean-host execution of `esmairo_v_cleanup.exe` to prove idempotent recovery;
+4. unsigned portable ZIP creation;
+5. WiX harvesting/linking of a per-machine x64 MSI همراه `WixUI_InstallDir`؛
+6. silent MSI install with verbose log و کنترل exit code؛
+7. کنترل deployment فایل اصلی، cleanup utility و Start Menu shortcut؛
+8. اجرای واقعی `%ProgramFiles%\ESMAIRO V\esmairo_v.exe` تا first-frame marker؛
+9. silent uninstall و بررسی حذف EXE/cleanup/shortcut؛
+10. SHA-256 manifest generation and artifact upload.
 
 Equivalent build/test commands are:
 
@@ -73,24 +75,13 @@ flutter build windows --release
 ctest --test-dir build/windows/x64 -C Release --output-on-failure --no-tests=error
 ```
 
-The MSI schedules the elevated cleanup utility before file removal so owned RAS/routes/WFP recovery runs while binaries still exist. Hosted clean install/uninstall is `TEST VERIFIED`; upgrade/downgrade, active-policy uninstall, reboot, rollback, SmartScreen, and clean Windows 10/11 device matrices remain `BLOCKED`.
+The MSI schedules the elevated cleanup utility before file removal so owned RAS/routes/WFP recovery runs while binaries still exist. نتیجهٔ lifecycle تازه فقط پس از اجرای workflow همین شاخه `TEST VERIFIED` می‌شود؛ upgrade/downgrade، active-policy uninstall، reboot، rollback، SmartScreen و clean Windows 10/11 device matrices همچنان `BLOCKED` هستند.
 
 `packaging/windows/Sign-Artifacts.ps1` is signing preparation only. Production requires an organization-owned Authenticode certificate/timestamp policy and signature verification.
 
-## Successful current release evidence
+## Evidence نامزد جاری
 
-[GitHub Actions source run 52163461798](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52163461798) passed repository contracts, Flutter analysis/tests, Android debug/JVM tests, and Windows debug/CTest for commit `d7f0fa3`.
-
-[GitHub Actions release-candidate run 52163973546](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52163973546) completed release analysis/tests, Android APK/AAB/SBOM generation, Windows Release/CTest/ZIP/MSI generation, clean-host recovery, and silent MSI install/uninstall for the same commit.
-
-| Artifact | ID | Stored bytes | Actions archive SHA-256 |
-|---|---:|---:|---|
-| `ESMAIRO-V-android-unsigned` | `17997766979` | 56,252,378 | `3826e480becf6b2cbe1ad02d0a67ef67834f305d993c753664adfdfe7f58b830` |
-| `ESMAIRO-V-windows-x64-unsigned` | `17997218789` | 21,760,588 | `efe9557cd243934e128931c6d963915973b55a93dae311c818abf139a4c5fcc5` |
-| `ESMAIRO-V-sbom` | `17997756669` | 8,401 | `ba945f01cae1f55653d74e30ace44f10490573adaa57f2dbd06cbe6351f3c8a0` |
-| `windows-msi-validation-logs` | `17997683137` | 26,721 | `437772a9c88bffe60da13cd4a99ae331ffb72b2efbf6278a41eaabc9ce8c3be6` |
-
-The archive digest is GitHub Actions' artifact-archive digest; package payloads carry their own `SHA256SUMS.txt`. These outputs are unsigned and not production releases.
+run و artifactهای commit پیشین evidence این defect-fix نیستند و نباید برای نسخهٔ `0.3.0+3` استفاده شوند. پس از push، CI source و release-candidate همین commit باید پاس شوند و ID، direct link، stored bytes و Actions archive SHA-256 تازه در `RELEASE_NOTES.md` و `TEST_REPORT.md` ثبت شود. package payloadها نیز `SHA256SUMS.txt` داخلی دارند. تمام خروجی‌ها unsigned و غیر production هستند.
 
 ## Signing preparation
 

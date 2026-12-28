@@ -20,6 +20,15 @@ def require(path: str, needle: str | None = None) -> None:
         failures.append(f"{path}: missing {needle!r}")
 
 
+for font in (
+    "app/assets/fonts/Shabnam-Light.ttf",
+    "app/assets/fonts/Shabnam-Regular.ttf",
+    "app/assets/fonts/Shabnam-Medium.ttf",
+    "app/assets/fonts/Shabnam-Bold.ttf",
+    "app/assets/fonts/OFL-Shabnam.txt",
+):
+    require(font)
+
 for document in (
     "docs/ENGINEERING_AUDIT.md",
     "docs/IMPLEMENTATION_ROADMAP.md",
@@ -57,6 +66,14 @@ require("app/lib/features/vpn_gate/vpn_gate_page.dart", "createVpnGateProfile")
 require("app/lib/core/models/log_entry.dart", "sanitizeLogMessage")
 require("app/lib/data/platform/native_vpn_bridge.dart", "NativeCapabilityPreflight")
 require("app/pubspec.lock", "sdks:")
+require("app/pubspec.yaml", "family: Shabnam")
+require(
+    "app/windows/flutter/generated_plugin_registrant.cc",
+    "FlutterSecureStorageWindowsPluginRegisterWithRegistrar",
+)
+require("packaging/windows/Product.wxs", 'UIRef Id="WixUI_InstallDir"')
+require(".github/workflows/release-candidate.yml", "Invoke-StartupSmoke")
+require("app/lib/app/startup.dart", "runStartupStep")
 
 profile = (ROOT / "app/lib/core/models/vpn_profile.dart").read_text(encoding="utf-8")
 serialized_block = profile[profile.index("Map<String, dynamic> toJson() =>", profile.index("class VpnProfile")) :]

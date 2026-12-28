@@ -17,9 +17,9 @@ class ProfileRepositoryException implements Exception {
   String toString() => '$code: $message';
 }
 
-/// Owns profile metadata and serializes every mutation. The serialized mutation
-/// queue makes unnamed VPN Gate allocation deterministic even when multiple UI,
-/// import, or synchronization operations arrive concurrently in one process.
+/// Owns profile metadata and serializes every mutation. The in-process queue
+/// plus cross-process file lock makes automatic profile-name allocation
+/// deterministic across concurrent UI, import, and synchronization operations.
 class ProfileRepository extends ChangeNotifier {
   ProfileRepository({SecretStore? secure}) : _secure = secure ?? SecureStorage();
 
@@ -165,19 +165,22 @@ class ProfileRepository extends ChangeNotifier {
     String? preSharedKey,
   }) =>
       _serialized(() async {
-        _validate(profile);
-        _ensureUniqueName(profile.name, exceptId: profile.id);
         final index = _profiles.indexWhere((item) => item.id == profile.id);
+        final savedProfile = index < 0 && profile.name.trim().isEmpty
+            ? profile.copyWith(name: _nextAutomaticName())
+            : profile;
+        _validate(savedProfile);
+        _ensureUniqueName(savedProfile.name, exceptId: savedProfile.id);
         final previousProfile = index >= 0 ? _profiles[index] : null;
-        final previousSecrets = await _secretSnapshot(profile.id);
+        final previousSecrets = await _secretSnapshot(savedProfile.id);
         if (index >= 0) {
-          _profiles[index] = profile;
+          _profiles[index] = savedProfile;
         } else {
-          _profiles.add(profile);
+          _profiles.add(savedProfile);
         }
         try {
           await _writeCompatibleSecrets(
-            profile,
+            savedProfile,
             password: password,
             wgPrivateKey: wgPrivateKey,
             preSharedKey: preSharedKey,
@@ -185,11 +188,11 @@ class ProfileRepository extends ChangeNotifier {
           await _persist();
         } catch (error) {
           if (previousProfile == null) {
-            _profiles.removeWhere((item) => item.id == profile.id);
+            _profiles.removeWhere((item) => item.id == savedProfile.id);
           } else {
             _profiles[index] = previousProfile;
           }
-          await _restoreSecretSnapshot(profile.id, previousSecrets);
+          await _restoreSecretSnapshot(savedProfile.id, previousSecrets);
           await _persist();
           rethrow;
         }
@@ -205,23 +208,29 @@ class ProfileRepository extends ChangeNotifier {
     required VpnType protocol,
     required VpnGateMetadata metadata,
     OpenVpnConfig? openvpn,
-    bool useDocumentedVpnGateCredentials = false,
-    bool useDocumentedL2tpDefaults = false,
   }) =>
       _serialized(() async {
         final name = requestedName.trim().isEmpty
-            ? _nextVpnGateDefaultName()
+            ? _nextAutomaticName()
             : requestedName;
+        final openVpnRequiresPassword = protocol == VpnType.openvpn &&
+            RegExp(
+              r'^\s*auth-user-pass(?:\s|$)',
+              multiLine: true,
+              caseSensitive: false,
+            ).hasMatch(openvpn?.configText ?? '');
+        final usesDocumentedCredentials =
+            protocol == VpnType.l2tpIpsec ||
+            protocol == VpnType.softEther ||
+            openVpnRequiresPassword;
         final profile = VpnProfile.create(
           kind: ProfileKind.vpnGate,
           name: name,
           server: server,
           vpnType: protocol,
-          username: useDocumentedVpnGateCredentials || useDocumentedL2tpDefaults
-              ? 'vpn'
-              : null,
+          username: usesDocumentedCredentials ? 'vpn' : null,
           l2tp: protocol == VpnType.l2tpIpsec
-              ? L2tpConfig(vpnGateDefaults: useDocumentedL2tpDefaults)
+              ? const L2tpConfig(vpnGateDefaults: true)
               : null,
           openvpn: openvpn,
           vpnGate: metadata,
@@ -229,18 +238,31 @@ class ProfileRepository extends ChangeNotifier {
         _validate(profile);
         _ensureUniqueName(profile.name);
         _profiles.add(profile);
-        if (useDocumentedVpnGateCredentials || useDocumentedL2tpDefaults) {
-          await _secure.write(SecureStorage.passwordKey(profile.id), 'vpn');
+        try {
+          // VPN Gate documents username/password "vpn" for its compatible
+          // L2TP/IPsec and SoftEther services. OpenVPN receives the same pair
+          // only when the published configuration explicitly requests
+          // auth-user-pass. WireGuard and unrelated protocols never enter this
+          // branch; unsupported transports remain fail-closed at capability
+          // preflight rather than being silently substituted.
+          if (usesDocumentedCredentials) {
+            await _secure.write(SecureStorage.passwordKey(profile.id), 'vpn');
+          }
+          if (protocol == VpnType.l2tpIpsec) {
+            await _secure.write(SecureStorage.preSharedKey(profile.id), 'vpn');
+          }
+          await _persist();
+        } catch (_) {
+          _profiles.removeWhere((item) => item.id == profile.id);
+          await _secure.delete(SecureStorage.passwordKey(profile.id));
+          await _secure.delete(SecureStorage.preSharedKey(profile.id));
+          rethrow;
         }
-        if (useDocumentedL2tpDefaults) {
-          await _secure.write(SecureStorage.preSharedKey(profile.id), 'vpn');
-        }
-        await _persist();
         notifyListeners();
         return profile;
       });
 
-  String _nextVpnGateDefaultName() {
+  String _nextAutomaticName() {
     final used = _profiles.map((profile) => _canonicalName(profile.name)).toSet();
     var number = 1;
     while (used.contains(_canonicalName('VPN $number'))) {
@@ -251,15 +273,9 @@ class ProfileRepository extends ChangeNotifier {
 
   Future<VpnProfile> duplicate(String id) => _serialized(() async {
         final source = _require(id);
-        var suffix = 2;
-        var name = '${source.name} copy';
-        while (_hasName(name)) {
-          name = '${source.name} copy $suffix';
-          suffix++;
-        }
         final copy = VpnProfile.create(
           kind: source.kind,
-          name: name,
+          name: _nextAutomaticName(),
           server: source.server,
           port: source.port,
           vpnType: source.vpnType,
@@ -270,12 +286,32 @@ class ProfileRepository extends ChangeNotifier {
           l2tp: source.l2tp,
           vpnGate: source.vpnGate,
         );
-        _profiles.add(copy);
         final secrets = await connectionSecrets(source);
-        await _copySecret(secrets, 'password', SecureStorage.passwordKey(copy.id));
-        await _copySecret(secrets, 'wireguardPrivateKey', SecureStorage.privateKeyKey(copy.id));
-        await _copySecret(secrets, 'preSharedKey', SecureStorage.preSharedKey(copy.id));
-        await _persist();
+        _profiles.add(copy);
+        try {
+          await _copySecret(
+            secrets,
+            'password',
+            SecureStorage.passwordKey(copy.id),
+          );
+          await _copySecret(
+            secrets,
+            'wireguardPrivateKey',
+            SecureStorage.privateKeyKey(copy.id),
+          );
+          await _copySecret(
+            secrets,
+            'preSharedKey',
+            SecureStorage.preSharedKey(copy.id),
+          );
+          await _persist();
+        } catch (_) {
+          _profiles.removeWhere((item) => item.id == copy.id);
+          await _secure.delete(SecureStorage.passwordKey(copy.id));
+          await _secure.delete(SecureStorage.privateKeyKey(copy.id));
+          await _secure.delete(SecureStorage.preSharedKey(copy.id));
+          rethrow;
+        }
         notifyListeners();
         return copy;
       });
@@ -479,10 +515,6 @@ class ProfileRepository extends ChangeNotifier {
       );
     }
   }
-
-  bool _hasName(String name) => _profiles.any(
-        (profile) => _canonicalName(profile.name) == _canonicalName(name),
-      );
 
   String _canonicalName(String name) => name.trim().toLowerCase();
 

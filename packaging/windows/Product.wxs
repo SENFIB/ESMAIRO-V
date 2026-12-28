@@ -3,8 +3,8 @@
   <Product
       Id="*"
       Name="ESMAIRO V"
-      Language="1065"
-      Version="0.2.2"
+      Language="1033"
+      Version="0.3.0"
       Manufacturer="SENFIB"
       UpgradeCode="1ED48851-B998-4D09-B153-C3EE4C22BA38">
     <Package
@@ -20,6 +20,12 @@
 
     <Property Id="ARPNOMODIFY" Value="1" />
     <Property Id="ARPNOREPAIR" Value="1" />
+    <!-- The previous package had no MSI UI tables, so a normal double-click
+         could complete with no visible wizard. WixUI_InstallDir provides an
+         explicit welcome, destination, progress, and completion flow while
+         preserving /qn automation for CI and enterprise deployment. -->
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <UIRef Id="WixUI_InstallDir" />
 
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="ProgramFiles64Folder">
@@ -39,6 +45,12 @@
             Target="[INSTALLFOLDER]esmairo_v.exe"
             WorkingDirectory="INSTALLFOLDER" />
         <RemoveFolder Id="RemoveApplicationProgramsFolder" On="uninstall" />
+        <RegistryValue
+            Root="HKLM"
+            Key="Software\SENFIB\ESMAIRO V"
+            Name="InstallLocation"
+            Type="string"
+            Value="[INSTALLFOLDER]" />
         <RegistryValue
             Root="HKLM"
             Key="Software\SENFIB\ESMAIRO V"

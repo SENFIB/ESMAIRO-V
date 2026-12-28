@@ -55,7 +55,6 @@ void main() {
         server: '203.0.113.1',
         protocol: VpnType.l2tpIpsec,
         metadata: metadata,
-        useDocumentedL2tpDefaults: true,
       ),
       repository.createVpnGateProfile(
         requestedName: '  ',
@@ -81,6 +80,55 @@ void main() {
     );
   });
 
+  test('normal profiles use the lowest free VPN number atomically and persist', () async {
+    final secrets = MemorySecretStore();
+    final repository = ProfileRepository(secure: secrets);
+    await repository.init();
+    final first = _manualProfile('vpn-1.example.com');
+    final second = _manualProfile('vpn-2.example.com');
+    final third = _manualProfile('vpn-3.example.com');
+
+    await Future.wait([
+      repository.addOrUpdate(first, password: 'secret-1'),
+      repository.addOrUpdate(second, password: 'secret-2'),
+      repository.addOrUpdate(third, password: 'secret-3'),
+    ]);
+    expect(repository.profiles.map((profile) => profile.name),
+        ['VPN 1', 'VPN 2', 'VPN 3']);
+
+    await repository.remove(second.id);
+    final replacement = _manualProfile('vpn-4.example.com');
+    await repository.addOrUpdate(replacement, password: 'secret-4');
+    expect(
+      repository.profiles.firstWhere((item) => item.id == replacement.id).name,
+      'VPN 2',
+    );
+    expect(
+      repository.profiles.firstWhere((item) => item.id == third.id).name,
+      'VPN 3',
+    );
+
+    final restored = ProfileRepository(secure: secrets);
+    await restored.init();
+    expect(
+      restored.profiles.firstWhere((item) => item.id == replacement.id).name,
+      'VPN 2',
+    );
+    expect(restored.profiles.any((item) => item.id == first.id), isTrue);
+  });
+
+  test('duplicate uses the lowest free VPN number without changing source ID', () async {
+    final repository = ProfileRepository(secure: MemorySecretStore());
+    await repository.init();
+    final source = _manualProfile('source.example.com').copyWith(name: 'Office');
+    await repository.addOrUpdate(source, password: 'secret');
+    final copy = await repository.duplicate(source.id);
+    expect(copy.name, 'VPN 1');
+    expect(copy.id, isNot(source.id));
+    expect(repository.profiles.firstWhere((item) => item.id == source.id).name,
+        'Office');
+  });
+
   test('OpenVPN defaults are applied only when format documents auth-user-pass', () async {
     final secrets = MemorySecretStore();
     final repository = ProfileRepository(secure: secrets);
@@ -93,11 +141,66 @@ void main() {
         publishedFormats: [VpnType.openvpn],
       ),
       openvpn: const OpenVpnConfig(configText: 'client\nauth-user-pass'),
-      useDocumentedVpnGateCredentials: true,
     );
     expect(profile.username, 'vpn');
-    expect(await secrets.read(SecureStorage.passwordKey(profile.id)), 'vpn');
-    expect(await secrets.read(SecureStorage.preSharedKey(profile.id)), isNull);
+    expect(await repository.connectionSecrets(profile), {'password': 'vpn'});
+
+    await expectLater(
+      repository.createVpnGateProfile(
+        requestedName: '',
+        server: '203.0.113.33',
+        protocol: VpnType.openvpn,
+        metadata: const VpnGateMetadata(
+          publishedFormats: [VpnType.openvpn],
+        ),
+        openvpn: const OpenVpnConfig(
+          configText: 'client\nauth-user-pass credentials.txt',
+        ),
+      ),
+      throwsA(isA<ProfileRepositoryException>()),
+    );
+
+    final certificateOnly = await repository.createVpnGateProfile(
+      requestedName: '',
+      server: '203.0.113.32',
+      protocol: VpnType.openvpn,
+      metadata: const VpnGateMetadata(
+        publishedFormats: [VpnType.openvpn],
+      ),
+      openvpn: const OpenVpnConfig(configText: 'client\ncert client.crt'),
+    );
+    expect(certificateOnly.username, isNull);
+    expect(await repository.connectionSecrets(certificateOnly), isEmpty);
+  });
+
+  test('VPN Gate L2TP and SoftEther map vpn credentials into connection pipeline', () async {
+    final repository = ProfileRepository(secure: MemorySecretStore());
+    await repository.init();
+    final l2tp = await repository.createVpnGateProfile(
+      requestedName: '',
+      server: '203.0.113.40',
+      protocol: VpnType.l2tpIpsec,
+      metadata: metadata,
+    );
+    expect(l2tp.username, 'vpn');
+    expect(
+      await repository.connectionSecrets(l2tp),
+      {'password': 'vpn', 'preSharedKey': 'vpn'},
+    );
+
+    final softEther = await repository.createVpnGateProfile(
+      requestedName: '',
+      server: '203.0.113.41',
+      protocol: VpnType.softEther,
+      metadata: const VpnGateMetadata(
+        publishedFormats: [VpnType.softEther],
+      ),
+    );
+    expect(softEther.username, 'vpn');
+    expect(
+      await repository.connectionSecrets(softEther),
+      {'password': 'vpn'},
+    );
   });
 
   test('separate repository instances coordinate through persisted lock state', () async {
@@ -257,4 +360,11 @@ Future<VpnProfile> _create(ProfileRepository repository, String server) =>
       server: server,
       protocol: VpnType.l2tpIpsec,
       metadata: metadata,
+    );
+
+VpnProfile _manualProfile(String server) => VpnProfile.create(
+      name: '',
+      server: server,
+      vpnType: VpnType.sstp,
+      username: 'user',
     );

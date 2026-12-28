@@ -205,7 +205,6 @@ class _VpnGatePageState extends State<VpnGatePage> {
     BuildContext context,
     VpnGateServer server,
   ) async {
-    final name = TextEditingController();
     var type = server.openVpnConfig.isNotEmpty
         ? VpnType.openvpn
         : VpnType.softEther;
@@ -217,16 +216,15 @@ class _VpnGatePageState extends State<VpnGatePage> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(
-                controller: name,
-                decoration: InputDecoration(
-                  labelText: context.isPersian
-                      ? 'نام پروفایل (اختیاری)'
-                      : 'Profile name (optional)',
-                  hintText: context.isPersian
-                      ? 'خودکار: VPN 1، VPN 2، …'
-                      : 'Automatically: VPN 1, VPN 2, …',
-                ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.auto_awesome_rounded),
+                title: Text(context.isPersian
+                    ? 'نام خودکار پروفایل'
+                    : 'Automatic profile name'),
+                subtitle: Text(context.isPersian
+                    ? 'کمترین نام آزاد VPN 1، VPN 2 و … انتخاب می‌شود.'
+                    : 'The lowest available VPN 1, VPN 2, … name is selected.'),
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<VpnType>(
@@ -270,7 +268,7 @@ class _VpnGatePageState extends State<VpnGatePage> {
     if (accepted != true || !context.mounted) return;
     await _create(
       context,
-      requestedName: name.text,
+      requestedName: '',
       server: server.ip,
       protocol: type,
       metadata: VpnGateMetadata(
@@ -282,22 +280,13 @@ class _VpnGatePageState extends State<VpnGatePage> {
       openvpn: type == VpnType.openvpn
           ? OpenVpnConfig(configText: server.openVpnConfig)
           : null,
-      documentedCredentials: type == VpnType.openvpn &&
-          RegExp(
-            r'^\s*auth-user-pass(?:\s|$)',
-            multiLine: true,
-            caseSensitive: false,
-          )
-              .hasMatch(server.openVpnConfig),
     );
   }
 
   Future<void> _showManualDialog(BuildContext context) async {
-    final name = TextEditingController();
     final server = TextEditingController();
     final openVpnConfig = TextEditingController();
     var type = VpnType.l2tpIpsec;
-    var documentedDefaults = true;
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -314,14 +303,15 @@ class _VpnGatePageState extends State<VpnGatePage> {
                     labelText: context.t('Server hostname or IP'),
                   ),
                 ),
-                TextField(
-                  controller: name,
-                  decoration: InputDecoration(
-                    labelText: context.isPersian
-                        ? 'نام پروفایل (اختیاری)'
-                        : 'Profile name (optional)',
-                    hintText: 'VPN 1',
-                  ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.auto_awesome_rounded),
+                  title: Text(context.isPersian
+                      ? 'نام خودکار پروفایل'
+                      : 'Automatic profile name'),
+                  subtitle: Text(context.isPersian
+                      ? 'کمترین نام آزاد VPN 1، VPN 2 و … انتخاب می‌شود.'
+                      : 'The lowest available VPN 1, VPN 2, … name is selected.'),
                 ),
                 DropdownButtonFormField<VpnType>(
                   value: type,
@@ -360,19 +350,21 @@ class _VpnGatePageState extends State<VpnGatePage> {
                           : 'Paste the server-provided .ovpn content',
                     ),
                   ),
-                if (type == VpnType.l2tpIpsec)
-                  CheckboxListTile(
+                if (type == VpnType.l2tpIpsec ||
+                    type == VpnType.softEther)
+                  ListTile(
                     contentPadding: EdgeInsets.zero,
-                    value: documentedDefaults,
-                    onChanged: (value) => setDialogState(
-                      () => documentedDefaults = value ?? false,
-                    ),
-                    title: Text(
-                      context.t('Use standard VPN Gate credentials'),
-                    ),
+                    leading: const Icon(Icons.key_rounded),
+                    title: Text(context.isPersian
+                        ? 'اطلاعات ورود استاندارد VPN Gate به‌صورت خودکار ذخیره می‌شود'
+                        : 'Standard VPN Gate credentials are stored automatically'),
                     subtitle: Text(context.isPersian
-                        ? 'نام کاربری vpn، گذرواژه vpn و IPsec PSK برابر vpn. فقط برای سروری استفاده کنید که سازگاری آن با VPN Gate مستند است.'
-                        : 'Username vpn · password vpn · IPsec PSK vpn. Use only for a server documented as VPN Gate-compatible.'),
+                        ? (type == VpnType.l2tpIpsec
+                            ? 'نام کاربری vpn، گذرواژه vpn و IPsec PSK برابر vpn'
+                            : 'نام کاربری vpn و گذرواژه vpn؛ موتور SoftEther هنوز پیاده‌سازی نشده است.')
+                        : (type == VpnType.l2tpIpsec
+                            ? 'Username vpn · password vpn · IPsec PSK vpn'
+                            : 'Username vpn · password vpn; the SoftEther transport is not implemented yet.')),
                   ),
               ],
             ),
@@ -393,7 +385,7 @@ class _VpnGatePageState extends State<VpnGatePage> {
     if (accepted != true || !context.mounted) return;
     await _create(
       context,
-      requestedName: name.text,
+      requestedName: '',
       server: server.text.trim(),
       protocol: type,
       metadata: VpnGateMetadata(
@@ -403,13 +395,6 @@ class _VpnGatePageState extends State<VpnGatePage> {
       openvpn: type == VpnType.openvpn
           ? OpenVpnConfig(configText: openVpnConfig.text.trim())
           : null,
-      documentedCredentials: type == VpnType.openvpn &&
-          RegExp(
-            r'^\s*auth-user-pass(?:\s|$)',
-            multiLine: true,
-            caseSensitive: false,
-          ).hasMatch(openVpnConfig.text),
-      documentedDefaults: documentedDefaults,
     );
   }
 
@@ -420,8 +405,6 @@ class _VpnGatePageState extends State<VpnGatePage> {
     required VpnType protocol,
     required VpnGateMetadata metadata,
     OpenVpnConfig? openvpn,
-    bool documentedCredentials = false,
-    bool documentedDefaults = false,
   }) async {
     try {
       await context.read<ProfileRepository>().createVpnGateProfile(
@@ -430,9 +413,6 @@ class _VpnGatePageState extends State<VpnGatePage> {
             protocol: protocol,
             metadata: metadata,
             openvpn: openvpn,
-            useDocumentedVpnGateCredentials: documentedCredentials,
-            useDocumentedL2tpDefaults:
-                protocol == VpnType.l2tpIpsec && documentedDefaults,
           );
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

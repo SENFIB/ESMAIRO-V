@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 class AppThemes {
   AppThemes._();
 
+  static const String fontFamily = 'Shabnam';
   static const Color _brand = Color(0xFF3B82F6);
   static const Color _brandDark = Color(0xFF60A5FA);
 
@@ -12,6 +13,7 @@ class AppThemes {
       useMaterial3: true,
       brightness: Brightness.light,
       colorSchemeSeed: _brand,
+      fontFamily: fontFamily,
     );
     return base.copyWith(
       scaffoldBackgroundColor: const Color(0xFFF5F7FA),
@@ -41,6 +43,7 @@ class AppThemes {
       useMaterial3: true,
       brightness: Brightness.dark,
       colorSchemeSeed: _brandDark,
+      fontFamily: fontFamily,
     );
     return base.copyWith(
       scaffoldBackgroundColor: const Color(0xFF0B0F17),

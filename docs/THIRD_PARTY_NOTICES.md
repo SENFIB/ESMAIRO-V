@@ -19,6 +19,7 @@
 | Android Gradle Plugin | 8.1.0, build only | Apache-2.0 | build tool; retain provenance |
 | Gradle wrapper | 8.3, build only | Apache-2.0 | official wrapper JAR is committed |
 | JUnit | 4.13.2, test only | EPL-1.0 | not shipped in application runtime |
+| Shabnam font | upstream archived `rastikerdar/shabnam-font`, bundled TTF weights 300/400/500/700 | SIL Open Font License 1.1; embedded Latin glyphs derived from Roboto under Apache-2.0 | full upstream notice is bundled at `app/assets/fonts/OFL-Shabnam.txt` |
 
 The MIT `LICENSE` at repository root covers ESMAIRO V-owned source. Windows RAS, IP Helper, and Android VPN framework calls use operating-system SDK APIs; their redistributable/runtime terms are governed by the corresponding platform SDK and OS agreements.
 

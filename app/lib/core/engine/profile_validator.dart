@@ -125,11 +125,15 @@ class ProfileValidator {
       final unsafeDirectives = <String>[
         '<key>',
         'pkcs12 ',
-        'auth-user-pass ',
         'http-proxy-user-pass ',
         'management-client-auth',
       ];
-      if (unsafeDirectives.any(lower.contains)) {
+      final externalCredentialFile = RegExp(
+        r'^\s*auth-user-pass\s+\S+',
+        multiLine: true,
+        caseSensitive: false,
+      ).hasMatch(text);
+      if (unsafeDirectives.any(lower.contains) || externalCredentialFile) {
         issues.add(const ValidationIssue(
           'openvpn',
           'PRIVATE_MATERIAL_REFERENCE',
