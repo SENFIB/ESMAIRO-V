@@ -81,7 +81,7 @@ The MSI schedules the elevated cleanup utility before file removal so owned RAS/
 
 ## Evidence نامزد جاری
 
-commit بسته‌بندی‌شده `2b19f8b919c2c4d6653fc6b8d5cca5c59e3f824d` است. [source run 52244691061](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52244691061) و [release run 52244693155](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52244693155) موفق‌اند. ID، direct link، stored bytes و Actions archive SHA-256 تازه در `RELEASE_NOTES.md` ثبت شده و package payloadها `SHA256SUMS.txt` داخلی دارند. تمام خروجی‌ها unsigned و غیر production هستند.
+نامزد تاریخی بسته‌بندی‌شده `2b19f8b919c2c4d6653fc6b8d5cca5c59e3f824d` است. [source run 52244691061](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52244691061) و [release run 52244693155](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52244693155) موفق‌اند. **Addendum 2026-12-27:** [source run 52261918784](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52261918784) و [unsigned release run 52262716100](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52262716100) برای commit `e61c4bd4cc7453e02bfb806806ee4dddee6a3489` موفق‌اند. ID، direct link، stored bytes و Actions archive SHA-256 تازه برای همین commit در `RELEASE_NOTES.md` ثبت شده‌اند؛ این artifacts به commit بعدی فقط مستندات نسبت داده نمی‌شوند. package payloadها `SHA256SUMS.txt` داخلی دارند. تمام خروجی‌ها unsigned و غیر production هستند و connectivity واقعی دستگاه/سرور `NOT VERIFIED` است.
 
 ## Signing preparation
 

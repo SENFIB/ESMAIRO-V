@@ -44,7 +44,7 @@ ESMAIRO V does not bundle or simulate the GPL OpenVPN engine. When the separatel
 
 The external API's status callback is application-wide and registration replays the current profile status. The adapter records that replay as a baseline, ignores the pre-existing profile UUID, and requires a consistent UUID for the accepted attempt. A different profile invalidates ownership and fails without calling global disconnect. Duplicate connect requests return `INVALID_STATE_TRANSITION` without resetting or disconnecting the active attempt. These are lifecycle safeguards, not evidence that a real external engine or provider connection works.
 
-The adapter accepts standard inline OpenVPN profiles, including the profile shape commonly distributed by Windscribe, but this is a compatibility implementation statement only. No live Windscribe account, server, authentication, or traffic test has been performed, and no provider-login bypass or credential sharing exists. ESMAIRO V-owned Android Always-on lockdown is rejected for this external engine because the external app cannot enforce ESMAIRO V's lockdown policy. Kill-switch, custom DNS override, split routing, and per-app routing are also rejected rather than silently ignored. Source/build and deterministic policy tests are `IMPLEMENTED`/`BUILD VERIFIED`/`TEST VERIFIED` when the corresponding CI jobs pass; real engine, Windscribe, device, and network behavior remain `NOT VERIFIED`/`BLOCKED`.
+The adapter accepts standard inline OpenVPN profiles, including the profile shape commonly distributed by Windscribe, but this is a compatibility implementation statement only. No live Windscribe account, server, authentication, or traffic test has been performed, and no provider-login bypass or credential sharing exists. ESMAIRO V-owned Android Always-on lockdown is rejected for this external engine because the external app cannot enforce ESMAIRO V's lockdown policy. Kill-switch, custom DNS override, split routing, and per-app routing are also rejected rather than silently ignored. Source/build and deterministic policy tests are `IMPLEMENTED`/`BUILD VERIFIED`/`TEST VERIFIED` in the source and release runs named for `e61c4bd` in `TEST_REPORT.md`; real engine, Windscribe, device, and network behavior remain `NOT VERIFIED`/`BLOCKED`.
 
 ## Android system lockdown and DNS protection
 
@@ -64,7 +64,7 @@ This gate and its policy predicates are `IMPLEMENTED`, `BUILD VERIFIED`, and `TE
 | Capability | API 26–29 | API 30+ |
 |---|---|---|
 | WireGuard transport | `IMPLEMENTED`, `BUILD VERIFIED` | same |
-| OpenVPN external adapter | `IMPLEMENTED`, `BUILD VERIFIED` when `de.blinkt.openvpn` is installed; device proof `BLOCKED` | same |
+| OpenVPN external adapter | `IMPLEMENTED`, `BUILD VERIFIED`; runtime availability requires `de.blinkt.openvpn`; device proof `BLOCKED` | same |
 | IKEv2 full tunnel | `NOT IMPLEMENTED` | `IMPLEMENTED`, `BUILD VERIFIED` |
 | IKEv2 EAP / PSK | `NOT IMPLEMENTED` | `IMPLEMENTED`, `BUILD VERIFIED` |
 | Certificate/KeyChain IKEv2 | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` |

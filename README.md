@@ -2,7 +2,7 @@
 
 Cross-platform Flutter VPN client under active engineering for Windows 10/11 x64 and Android 8+.
 
-> **Current release status: not production-ready.** Unsupported protocols fail closed. Hosted CI builds Windows RAS/routes/WFP and OpenVPN adapters, Android IKEv2/WireGuard/OpenVPN adapters, unsigned APK/AAB/ZIP/MSI packages, and an SBOM; deterministic tests and clean hosted MSI install/uninstall pass when reported by CI. OpenVPN requires a separately installed authorized engine. No transport, route, firewall, DNS, or leak behavior is `DEVICE VERIFIED`, and production signatures are unavailable.
+> **Current release status: not production-ready.** Unsupported protocols fail closed. Hosted [CI 52261918784](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52261918784) passed repository contracts, Flutter analysis/tests, Android debug/JVM tests, and Windows native build for `e61c4bd`; unsigned [release run 52262716100](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52262716100) produced APK/AAB/ZIP/MSI/SBOM candidates and passed hosted MSI install/uninstall for that commit. OpenVPN requires a separately installed authorized engine. No transport, route, firewall, DNS, or leak behavior is `DEVICE VERIFIED`, and production signatures are unavailable. Fresh artifact IDs and archive SHA-256 digests are recorded in `docs/RELEASE_NOTES.md`.
 
 ## Current capabilities
 
