@@ -55,7 +55,15 @@ jobs:
           path: source-restore
       - name: Restore exact workspace source
         shell: bash
-        run: tar -xzf source-restore/esmairo-exact-source.tar.gz
+        run: |
+          set -euo pipefail
+          archive="$(find source-restore -type f -name '*.tar.gz' -print -quit)"
+          if [ -z "$archive" ]; then
+            echo 'No source tar.gz was found in the downloaded artifact.'
+            exit 1
+          fi
+          printf 'Restoring source archive: %s\n' "$archive"
+          tar -xzf "$archive"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -180,7 +188,15 @@ jobs:
           path: source-restore
       - name: Restore exact workspace source
         shell: bash
-        run: tar -xzf source-restore/esmairo-exact-source.tar.gz
+        run: |
+          set -euo pipefail
+          archive="$(find source-restore -type f -name '*.tar.gz' -print -quit)"
+          if [ -z "$archive" ]; then
+            echo 'No source tar.gz was found in the downloaded artifact.'
+            exit 1
+          fi
+          printf 'Restoring source archive: %s\n' "$archive"
+          tar -xzf "$archive"
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: '3.24.5'
