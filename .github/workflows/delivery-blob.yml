@@ -8,8 +8,8 @@ permissions:
   contents: write
 
 env:
-  SOURCE_BLOB_SHA: 8fb92368be6f285c33b3a68e029df6561c4a913c
-  SOURCE_ARCHIVE_SHA256: ecfbf9445007a2f79d981d91dce44204e9c24d39d50f913db476ee4ce478ebb1
+  SOURCE_BLOB_SHA: f5d4a301eed5e4fbe140512a6f280d1fe6a9f840
+  SOURCE_ARCHIVE_SHA256: e111abe13683701e7546f740f111f0100b71701942d03027d5361727e17efd85
   DELIVERY_CHUNK_BYTES: 4194304
 
 jobs:
@@ -314,16 +314,14 @@ jobs:
             # the shortcut reference rather than assuming the WiX source was used.
             $darkExe = Join-Path $wixBin 'dark.exe'
             if (-not (Test-Path $darkExe)) { throw 'WiX dark.exe was not found.' }
-            $msiSource = Join-Path $wixDir 'msi-source'
-            New-Item -ItemType Directory -Force $msiSource | Out-Null
+            $msiSource = Join-Path $wixDir 'msi-source.wxs'
             & $darkExe -nologo $msi -out $msiSource *>&1 | Tee-Object ../reports/windows-msi-dark.txt
             if ($LASTEXITCODE -ne 0) { throw 'WiX MSI decompilation failed.' }
-            $iconTable = Get-ChildItem $msiSource -Recurse -Filter 'Icon.idt' | Select-Object -First 1
-            $shortcutTable = Get-ChildItem $msiSource -Recurse -Filter 'Shortcut.idt' | Select-Object -First 1
-            if (-not $iconTable -or -not $shortcutTable) { throw 'MSI icon/shortcut tables are missing.' }
-            $iconText = Get-Content $iconTable.FullName -Raw
-            $shortcutText = Get-Content $shortcutTable.FullName -Raw
-            if ($iconText -notmatch 'ESMAIROIcon' -or $shortcutText -notmatch 'ESMAIROIcon') {
+            if (-not (Test-Path $msiSource)) { throw 'WiX MSI decompilation did not produce source.' }
+            [xml]$msiXml = Get-Content $msiSource -Raw
+            $iconDeclared = $msiXml.SelectNodes('//*[local-name()="Icon" and @Id="ESMAIROIcon"]')
+            $shortcutUsesIcon = $msiXml.SelectNodes('//*[local-name()="Shortcut" and @Icon="ESMAIROIcon"]')
+            if ($iconDeclared.Count -eq 0 -or $shortcutUsesIcon.Count -eq 0) {
               throw 'MSI does not contain the ESMAIRO icon and shortcut reference.'
             }
 
