@@ -1,0 +1,589 @@
+name: ESMAIRO V exact workspace delivery build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SOURCE_BLOB_SHA: e19fd55696ac8323ac4a80db937d08817c3d6fe1
+  SOURCE_ARCHIVE_SHA256: 10cd7a8f85144624b599c6241f29208e9fd9f98d1714bac981e465f09d304537
+  DELIVERY_CHUNK_BYTES: 4194304
+
+jobs:
+  prepare-source:
+    name: Prepare exact workspace source
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Restore and verify exact workspace source archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/$SOURCE_BLOB_SHA" --jq .content | base64 -d > source.tar.gz
+          echo "$SOURCE_ARCHIVE_SHA256  source.tar.gz" | sha256sum -c -
+          tar -tzf source.tar.gz > source-files.txt
+          printf 'source_files=%s\n' "$(wc -l < source-files.txt)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: esmairo-exact-source
+          path: source.tar.gz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: esmairo-source-manifest
+          path: source-files.txt
+          if-no-files-found: error
+
+  android-release-candidate:
+    name: Android unsigned release candidate
+    runs-on: ubuntu-24.04
+    needs: prepare-source
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download exact workspace source
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: esmairo-exact-source
+          path: source-restore
+      - name: Restore exact workspace source
+        shell: bash
+        run: tar -xzf source-restore/esmairo-exact-source.tar.gz
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.24.5'
+          channel: stable
+          cache: true
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: Analyze and test release sources
+        working-directory: app
+        run: |
+          set -euo pipefail
+          mkdir -p ../reports
+          flutter pub get --enforce-lockfile
+          flutter analyze 2>&1 | tee ../reports/android-release-analyze.txt
+          flutter test --reporter expanded 2>&1 | tee ../reports/android-release-flutter-tests.txt
+          ./android/gradlew -p android :app:testReleaseUnitTest --no-daemon 2>&1 | \
+            tee ../reports/android-release-jvm-tests.txt
+      - name: Build and package unsigned release APK and AAB
+        working-directory: app
+        run: |
+          set -euo pipefail
+          flutter build apk --release 2>&1 | tee ../reports/android-release-build.txt
+          flutter build appbundle --release 2>&1 | tee -a ../reports/android-release-build.txt
+          apk="$(find build/app/outputs/flutter-apk -maxdepth 1 -type f \
+            -name 'app-release*.apk' -print -quit)"
+          aab="$(find build/app/outputs/bundle/release -maxdepth 1 -type f \
+            -name '*.aab' -print -quit)"
+          if [ -z "$apk" ] || [ -z "$aab" ]; then
+            echo "Both unsigned APK and AAB outputs are required." | \
+              tee -a ../reports/android-release-build.txt
+            exit 1
+          fi
+          APK_PATH="$apk" python3 - <<'PY'
+          import os
+          import zipfile
+
+          required = {
+              'assets/flutter_assets/assets/fonts/Shabnam-Light.ttf',
+              'assets/flutter_assets/assets/fonts/Shabnam-Regular.ttf',
+              'assets/flutter_assets/assets/fonts/Shabnam-Medium.ttf',
+              'assets/flutter_assets/assets/fonts/Shabnam-Bold.ttf',
+          }
+          with zipfile.ZipFile(os.environ['APK_PATH']) as package:
+              names = set(package.namelist())
+          missing = sorted(required - names)
+          if missing:
+              raise SystemExit(f'Android APK is missing Shabnam assets: {missing}')
+          print('Android APK contains all bundled Shabnam weights.')
+          PY
+          mkdir -p ../release/android
+          cp "$apk" ../release/android/ESMAIRO-V-android-unsigned.apk
+          cp "$aab" ../release/android/ESMAIRO-V-android-unsigned.aab
+          (cd ../release/android && sha256sum \
+            ESMAIRO-V-android-unsigned.apk \
+            ESMAIRO-V-android-unsigned.aab > SHA256SUMS.txt)
+      - name: Generate release CycloneDX SBOM
+        working-directory: app
+        run: |
+          set -euo pipefail
+          ./android/gradlew -p android :app:dependencies \
+            --configuration releaseRuntimeClasspath --no-daemon 2>&1 | \
+            tee ../reports/android-release-dependencies.txt
+          python3 ../scripts/generate_sbom.py \
+            --pub-lock pubspec.lock \
+            --gradle-report ../reports/android-release-dependencies.txt \
+            --output ../release/sbom/ESMAIRO-V.cdx.json
+          sha256sum ../release/sbom/ESMAIRO-V.cdx.json \
+            > ../release/sbom/SHA256SUMS.txt
+      - name: Surface Android release diagnostics
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          reports = sorted(Path('reports').glob('android-release-*.txt'))
+          lines = [line for report in reports
+                   for line in report.read_text(errors='replace').splitlines()]
+          indices = [index for index, line in enumerate(lines) if any(
+              token in line.lower()
+              for token in ('error', 'fatal', 'failed', 'exception', 'missing', 'r8')
+          )]
+          selected = sorted({
+              offset
+              for index in indices[-15:]
+              for offset in range(max(0, index - 2), min(len(lines), index + 8))
+          })
+          diagnostic = [lines[index] for index in selected][-80:] or lines[-80:]
+          message = '\n'.join(diagnostic).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          print(f'::error title=Android release candidate failed::{message}')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: android-release-candidate-report
+          path: reports/android-release-*.txt
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ESMAIRO-V-sbom
+          path: release/sbom/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ESMAIRO-V-android-unsigned
+          path: release/android/
+          if-no-files-found: error
+
+  windows-release-candidate:
+    name: Windows unsigned release candidate
+    runs-on: windows-2022
+    needs: prepare-source
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download exact workspace source
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: esmairo-exact-source
+          path: source-restore
+      - name: Restore exact workspace source
+        shell: bash
+        run: tar -xzf source-restore/esmairo-exact-source.tar.gz
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.24.5'
+          channel: stable
+          cache: true
+      - name: Build, test, package, and hash Windows release
+        shell: pwsh
+        working-directory: app
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force ../reports | Out-Null
+          function Invoke-StartupSmoke {
+            param(
+              [Parameter(Mandatory = $true)][string]$Executable,
+              [Parameter(Mandatory = $true)][string]$MarkerPath,
+              [Parameter(Mandatory = $true)][string]$Label
+            )
+            Remove-Item $MarkerPath -Force -ErrorAction SilentlyContinue
+            $process = Start-Process -FilePath $Executable -PassThru -ArgumentList @(
+              "`"--startup-smoke-marker=$MarkerPath`"",
+              '--startup-smoke-exit'
+            )
+            if (-not $process.WaitForExit(45000)) {
+              $process.Kill()
+              throw "$Label did not render the real main interface within 45 seconds."
+            }
+            if ($process.ExitCode -ne 0) {
+              throw "$Label startup smoke exited with code $($process.ExitCode)."
+            }
+            if (-not (Test-Path $MarkerPath)) {
+              throw "$Label did not write its main-interface readiness marker."
+            }
+            $marker = Get-Content $MarkerPath -Raw | ConvertFrom-Json
+            if (-not $marker.mainInterfaceRendered -or $marker.status -ne 'rendered') {
+              throw "$Label did not report a main-interface render."
+            }
+            if (-not $marker.healthy) {
+              $components = @($marker.startupIssues) -join ', '
+              throw "$Label rendered with startup failures: $components"
+            }
+            if ($marker.fontFamily -ne 'Shabnam') {
+              throw "$Label did not activate the bundled Shabnam font."
+            }
+          }
+          Start-Transcript -Path ../reports/windows-release-candidate.txt -Force
+          try {
+            flutter config --enable-windows-desktop
+            flutter pub get --enforce-lockfile
+            flutter build windows --release
+            if ($LASTEXITCODE -ne 0) { throw 'Windows Release build failed.' }
+            ctest --test-dir build/windows/x64 -C Release `
+              --output-on-failure --no-tests=error
+            if ($LASTEXITCODE -ne 0) { throw 'Windows Release tests failed.' }
+
+            $releaseDir = (Resolve-Path build/windows/x64/runner/Release).Path
+            $reportsDir = (Resolve-Path ../reports).Path
+            python3 ../scripts/verify_windows_icon.py --repo .. `
+              --exe "$releaseDir/esmairo_v.exe" *>&1 | Tee-Object ../reports/windows-portable-icon-verification.txt
+            if ($LASTEXITCODE -ne 0) { throw 'Portable executable icon verification failed.' }
+            $portableMarker = Join-Path $reportsDir 'windows-portable-startup.json'
+            Invoke-StartupSmoke `
+              -Executable "$releaseDir/esmairo_v.exe" `
+              -MarkerPath $portableMarker `
+              -Label 'Portable Windows application'
+
+            $fontManifest = Join-Path $releaseDir `
+              'data/flutter_assets/FontManifest.json'
+            if (-not (Test-Path $fontManifest) -or
+                (Get-Content $fontManifest -Raw) -notmatch 'Shabnam') {
+              throw 'Windows bundle does not contain the Shabnam font manifest.'
+            }
+
+            $cleanupOutput = @(& "$releaseDir/esmairo_v_cleanup.exe" 2>&1)
+            if ($LASTEXITCODE -ne 0) {
+              $detail = ($cleanupOutput | Select-Object -Last 12) -join ' | '
+              throw "The recovery utility was not idempotent: $detail"
+            }
+            $outputDir = New-Item -ItemType Directory -Force ../release/windows
+            Compress-Archive -Path "$releaseDir/*" `
+              -DestinationPath "$outputDir/ESMAIRO-V-windows-x64-unsigned.zip"
+
+            $wixBin = @(
+              (Get-Command heat.exe -ErrorAction SilentlyContinue | `
+                Select-Object -ExpandProperty Source -First 1 | Split-Path),
+              "${env:ProgramFiles(x86)}\WiX Toolset v3.14\bin",
+              "${env:ProgramFiles(x86)}\WiX Toolset v3.11\bin"
+            ) | Where-Object { $_ -and (Test-Path "$_\heat.exe") } | `
+              Select-Object -First 1
+            if (-not $wixBin) { throw 'WiX Toolset v3 was not found.' }
+            Write-Host "Using WiX from $wixBin"
+
+            $wixDir = New-Item -ItemType Directory -Force build/windows/wix
+            $harvest = "$wixDir/Harvest.wxs"
+            & "$wixBin\heat.exe" dir $releaseDir -nologo `
+              -cg ApplicationFiles -dr INSTALLFOLDER -srd -sfrag -gg `
+              -var var.ReleaseDir -out $harvest
+            if ($LASTEXITCODE -ne 0) { throw 'WiX harvesting failed.' }
+            & "$wixBin\candle.exe" -nologo -arch x64 `
+              "-dReleaseDir=$releaseDir" -out "$wixDir\" `
+              ../packaging/windows/Product.wxs $harvest
+            if ($LASTEXITCODE -ne 0) { throw 'WiX compilation failed.' }
+            $msi = "$outputDir/ESMAIRO-V-windows-x64-unsigned.msi"
+            $lightOutput = @(& "$wixBin\light.exe" -nologo -sice:ICE61 `
+              -ext WixUIExtension `
+              -out $msi "$wixDir/Product.wixobj" `
+              "$wixDir/Harvest.wixobj" 2>&1 | Tee-Object `
+              ../reports/windows-wix-light.txt)
+            if ($LASTEXITCODE -ne 0) {
+              $detail = ($lightOutput | Select-Object -Last 12) -join ' | '
+              throw "WiX linking failed: $detail"
+            }
+            if (-not (Test-Path $msi)) { throw 'WiX did not produce an MSI.' }
+
+            # Dark decompiles the actual MSI tables. Verify the icon table and
+            # the shortcut reference rather than assuming the WiX source was used.
+            $darkExe = Join-Path $wixBin 'dark.exe'
+            if (-not (Test-Path $darkExe)) { throw 'WiX dark.exe was not found.' }
+            $msiSource = Join-Path $wixDir 'msi-source'
+            New-Item -ItemType Directory -Force $msiSource | Out-Null
+            & $darkExe -nologo $msi -out $msiSource *>&1 | Tee-Object ../reports/windows-msi-dark.txt
+            if ($LASTEXITCODE -ne 0) { throw 'WiX MSI decompilation failed.' }
+            $iconTable = Get-ChildItem $msiSource -Recurse -Filter 'Icon.idt' | Select-Object -First 1
+            $shortcutTable = Get-ChildItem $msiSource -Recurse -Filter 'Shortcut.idt' | Select-Object -First 1
+            if (-not $iconTable -or -not $shortcutTable) { throw 'MSI icon/shortcut tables are missing.' }
+            $iconText = Get-Content $iconTable.FullName -Raw
+            $shortcutText = Get-Content $shortcutTable.FullName -Raw
+            if ($iconText -notmatch 'ESMAIROIcon' -or $shortcutText -notmatch 'ESMAIROIcon') {
+              throw 'MSI does not contain the ESMAIRO icon and shortcut reference.'
+            }
+
+            $installLog = (Resolve-Path ../reports).Path + '\\windows-msi-install.log'
+            $uninstallLog = (Resolve-Path ../reports).Path + '\\windows-msi-uninstall.log'
+            $install = Start-Process msiexec.exe -Wait -PassThru -ArgumentList @(
+              '/i', (Resolve-Path $msi).Path, '/qn', '/norestart',
+              '/l*v', $installLog
+            )
+            if ($install.ExitCode -notin @(0, 3010)) {
+              throw "MSI clean install failed with exit code $($install.ExitCode)."
+            }
+            $installedDirectory = Join-Path $env:ProgramFiles 'ESMAIRO V'
+            $installedExecutable = Join-Path $installedDirectory 'esmairo_v.exe'
+            $installedCleanup = Join-Path $installedDirectory `
+              'esmairo_v_cleanup.exe'
+            $programsFolders = @(
+              [Environment]::GetFolderPath(
+                [Environment+SpecialFolder]::CommonPrograms
+              ),
+              [Environment]::GetFolderPath(
+                [Environment+SpecialFolder]::Programs
+              )
+            ) | Where-Object { $_ }
+            $startMenuShortcut = $programsFolders | ForEach-Object {
+              Join-Path $_ 'ESMAIRO V\ESMAIRO V.lnk'
+            } | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if (-not (Test-Path $installedExecutable)) {
+              throw 'MSI installation did not deploy the application executable.'
+            }
+            if (-not (Test-Path $installedCleanup)) {
+              throw 'MSI installation did not deploy the cleanup utility.'
+            }
+            python3 ../scripts/verify_windows_icon.py --repo .. `
+              --exe $installedExecutable *>&1 | Tee-Object ../reports/windows-installed-icon-verification.txt
+            if ($LASTEXITCODE -ne 0) { throw 'Installed executable icon verification failed.' }
+            if (-not $startMenuShortcut -or
+                -not (Test-Path $startMenuShortcut)) {
+              throw 'MSI installation did not create the Start menu shortcut.'
+            }
+            $shortcutObject = (New-Object -ComObject WScript.Shell).CreateShortcut($startMenuShortcut)
+            if ($shortcutObject.IconLocation -notmatch 'esmairo_v[.]exe') {
+              throw 'Start menu shortcut does not reference the application icon.'
+            }
+            $installedMarker = Join-Path $reportsDir `
+              'windows-installed-startup.json'
+            Invoke-StartupSmoke `
+              -Executable $installedExecutable `
+              -MarkerPath $installedMarker `
+              -Label 'MSI-installed Windows application'
+
+            $uninstall = Start-Process msiexec.exe -Wait -PassThru `
+              -ArgumentList @('/x', (Resolve-Path $msi).Path, '/qn',
+                '/norestart', '/l*v', $uninstallLog)
+            if ($uninstall.ExitCode -notin @(0, 3010)) {
+              throw "MSI clean uninstall failed with exit code $($uninstall.ExitCode)."
+            }
+            if (Test-Path $installedCleanup) {
+              throw 'MSI uninstall left the cleanup utility installed.'
+            }
+            if (Test-Path $installedExecutable) {
+              throw 'MSI uninstall left the application executable installed.'
+            }
+            if (Test-Path $startMenuShortcut) {
+              throw 'MSI uninstall left the Start menu shortcut installed.'
+            }
+
+            Get-ChildItem $outputDir -File -Exclude SHA256SUMS.txt | `
+              ForEach-Object {
+                $hash = Get-FileHash $_.FullName -Algorithm SHA256
+                "$($hash.Hash.ToLower())  $($_.Name)"
+              } | Set-Content "$outputDir/SHA256SUMS.txt"
+          } catch {
+            $message = $_.Exception.Message.Replace('%', '%25')
+            Write-Host "::error title=Windows release candidate failed::$message"
+            throw
+          } finally {
+            Stop-Transcript
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows-release-candidate-report
+          path: |
+            reports/windows-*.txt
+            reports/windows-*-startup.json
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows-msi-validation-logs
+          path: reports/windows-msi-*.log
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ESMAIRO-V-windows-x64-unsigned
+          path: release/windows/
+          if-no-files-found: error
+  publish-delivery-blobs:
+    name: Publish verified delivery blobs
+    needs:
+      - android-release-candidate
+      - windows-release-candidate
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download Android release
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ESMAIRO-V-android-unsigned
+          path: downloaded/android
+      - name: Download Windows release
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ESMAIRO-V-windows-x64-unsigned
+          path: downloaded/windows
+      - name: Download Android reports
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: android-release-candidate-report
+          path: downloaded/android-reports
+      - name: Download Windows reports
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: windows-release-candidate-report
+          path: downloaded/windows-reports
+      - name: Download MSI validation logs
+        continue-on-error: true
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: windows-msi-validation-logs
+          path: downloaded/windows-msi-logs
+      - name: Download SBOM
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ESMAIRO-V-sbom
+          path: downloaded/sbom
+      - name: Download source file manifest
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: esmairo-source-manifest
+          path: downloaded/source-manifest
+      - name: Publish files as retrievable Git blobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import base64
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import time
+          import zipfile
+
+          root = Path("downloaded")
+          repo = os.environ["GITHUB_REPOSITORY"]
+          chunk_bytes = int(os.environ.get("DELIVERY_CHUNK_BYTES", "4194304"))
+          request_path = Path(os.environ["RUNNER_TEMP"]) / "esmairo-blob-request.json"
+
+
+          def create_blob(data):
+              request_path.write_text(json.dumps({
+                  "content": base64.b64encode(data).decode("ascii"),
+                  "encoding": "base64",
+              }), encoding="ascii")
+              last_error = ""
+              for attempt in range(4):
+                  result = subprocess.run(
+                      ["gh", "api", f"repos/{repo}/git/blobs", "-X", "POST",
+                       "--input", str(request_path), "--jq", ".sha"],
+                      text=True, capture_output=True,
+                  )
+                  if result.returncode == 0 and result.stdout.strip():
+                      return result.stdout.strip()
+                  last_error = (result.stderr or result.stdout).strip()
+                  if attempt < 3:
+                      time.sleep(2 ** attempt)
+              raise RuntimeError(f"Git blob creation failed: {last_error}")
+
+
+          files = sorted(path for path in root.rglob("*") if path.is_file())
+          if not files:
+              raise SystemExit("No downloaded delivery files were found.")
+          entries = []
+          seen = set()
+          for path in files:
+              relative = path.relative_to(root).as_posix()
+              if relative in seen:
+                  raise SystemExit(f"Duplicate delivery path: {relative}")
+              seen.add(relative)
+              digest = hashlib.sha256()
+              chunks = []
+              size = 0
+              with path.open("rb") as stream:
+                  while True:
+                      chunk = stream.read(chunk_bytes)
+                      if not chunk:
+                          break
+                      digest.update(chunk)
+                      size += len(chunk)
+                      chunk_sha = create_blob(chunk)
+                      chunks.append({"index": len(chunks), "sha": chunk_sha, "size": len(chunk)})
+              entry = {
+                  "path": relative,
+                  "size": size,
+                  "sha256": digest.hexdigest(),
+                  "chunks": chunks,
+                  "validation": {},
+              }
+              if path.suffix.lower() in {".apk", ".aab", ".zip"}:
+                  with zipfile.ZipFile(path) as package:
+                      bad_member = package.testzip()
+                      if bad_member:
+                          raise SystemExit(f"ZIP integrity failed for {relative}: {bad_member}")
+                      names = set(package.namelist())
+                      entry["validation"]["zip_integrity"] = "pass"
+                      if path.suffix.lower() == ".apk":
+                          required = {
+                              "assets/flutter_assets/assets/fonts/Shabnam-Light.ttf",
+                              "assets/flutter_assets/assets/fonts/Shabnam-Regular.ttf",
+                              "assets/flutter_assets/assets/fonts/Shabnam-Medium.ttf",
+                              "assets/flutter_assets/assets/fonts/Shabnam-Bold.ttf",
+                          }
+                          missing = sorted(required - names)
+                          if missing:
+                              raise SystemExit(f"APK is missing Shabnam assets: {missing}")
+                          entry["validation"]["shabnam_assets"] = "pass"
+              entries.append(entry)
+              print(f"PUBLISHED_FILE {relative} bytes={size} sha256={entry['sha256']} chunks={len(chunks)}")
+
+          by_path = {entry["path"]: entry for entry in entries}
+          for path in files:
+              if path.name != "SHA256SUMS.txt":
+                  continue
+              relative = path.relative_to(root).as_posix()
+              checked = 0
+              for line in path.read_text(encoding="utf-8-sig", errors="strict").splitlines():
+                  if not line.strip():
+                      continue
+                  parts = line.strip().split(None, 1)
+                  if len(parts) != 2:
+                      raise SystemExit(f"Invalid SHA256SUMS line in {relative}: {line}")
+                  expected, name = parts
+                  name = name.lstrip("*")
+                  candidate_path = (path.parent / name).resolve()
+                  try:
+                      candidate = candidate_path.relative_to(root.resolve()).as_posix()
+                  except ValueError:
+                      raise SystemExit(f"SHA256SUMS path escapes delivery root: {name}")
+                  if candidate not in by_path:
+                      raise SystemExit(f"SHA256SUMS references missing file: {candidate}")
+                  if by_path[candidate]["sha256"] != expected.lower():
+                      raise SystemExit(f"SHA256SUMS mismatch for {candidate}")
+                  checked += 1
+              by_path[relative]["validation"]["sha256sums"] = f"pass:{checked}"
+
+          source_list = root / "source-manifest" / "source-files.txt"
+          source_count = len(source_list.read_text(encoding="utf-8").splitlines()) if source_list.exists() else None
+          manifest = {
+              "schema": 1,
+              "repository": repo,
+              "run_id": os.environ.get("GITHUB_RUN_ID"),
+              "source": {
+                  "blob_sha": os.environ["SOURCE_BLOB_SHA"],
+                  "archive_sha256": os.environ["SOURCE_ARCHIVE_SHA256"],
+                  "file_count": source_count,
+              },
+              "chunk_bytes": chunk_bytes,
+              "files": entries,
+          }
+          manifest_bytes = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
+          manifest_sha = create_blob(manifest_bytes)
+          Path("delivery-manifest.json").write_bytes(manifest_bytes)
+          print(f"DELIVERY_MANIFEST={manifest_sha}")
+          print(f"DELIVERY_MANIFEST_SHA256={hashlib.sha256(manifest_bytes).hexdigest()}")
+          print(f"DELIVERY_FILE_COUNT={len(entries)}")
+          print(f"DELIVERY_TOTAL_BYTES={sum(entry['size'] for entry in entries)}")
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: esmairo-delivery-manifest
+          path: delivery-manifest.json
+          if-no-files-found: error
