@@ -2,7 +2,7 @@
 
 Cross-platform Flutter VPN client under active engineering for Windows 10/11 x64 and Android 8+.
 
-> **Current release status: not production-ready.** Unsupported protocols fail closed. Hosted CI builds Windows RAS/routes/WFP, Android IKEv2/WireGuard, unsigned APK/AAB/ZIP/MSI packages, and an SBOM; deterministic tests and clean hosted MSI install/uninstall pass. No transport, route, firewall, DNS, or leak behavior is `DEVICE VERIFIED`, and production signatures are unavailable.
+> **Current release status: not production-ready.** Unsupported protocols fail closed. Hosted CI builds Windows RAS/routes/WFP and OpenVPN adapters, Android IKEv2/WireGuard/OpenVPN adapters, unsigned APK/AAB/ZIP/MSI packages, and an SBOM; deterministic tests and clean hosted MSI install/uninstall pass when reported by CI. OpenVPN requires a separately installed authorized engine. No transport, route, firewall, DNS, or leak behavior is `DEVICE VERIFIED`, and production signatures are unavailable.
 
 ## Current capabilities
 
@@ -14,8 +14,9 @@ Cross-platform Flutter VPN client under active engineering for Windows 10/11 x64
 - Official VPN Gate CSV parsing without a proprietary API.
 - Pure Dart priority resolver and validation for app/domain/IPv4/IPv6/CIDR/range rules.
 - Persian locale and RTL by default with localized primary feature flows; English switch available.
-- Windows native backend: RAS for L2TP/IPsec, IKEv2 EAP, and SSTP, with full/split/bypass domain and IP/CIDR/range route-table policy.
-- Android native backends: official WireGuard GoBackend on Android 8/API 26+ and platform IKEv2 on Android 11/API 30+.
+- Windows native backend: RAS for L2TP/IPsec, IKEv2 EAP, and SSTP, with full/split/bypass domain and IP/CIDR/range route-table policy; OpenVPN Community is detected at runtime and driven through its real process/tunnel verification when installed.
+- Android native backends: official WireGuard GoBackend on Android 8/API 26+, platform IKEv2 on Android 11/API 30+, and the external OpenVPN for Android AIDL adapter when that authorized app is installed.
+- OpenVPN adapters are external-dependency adapters, not bundled packet engines; missing dependencies and unsupported Always-on/route/DNS combinations fail closed with accurate errors.
 - Android WireGuard application allow/exclude rules and genuine per-tunnel transfer counters; connected state waits for a current-attempt handshake.
 - Windows persistent dual-stack WFP strict/unexpected-disconnect protection and bounded classic DNS port-53 egress control.
 - Android protection gate for user-enabled system Always-on VPN lockdown, restricted to full tunnels without direct exceptions.
@@ -23,7 +24,7 @@ Cross-platform Flutter VPN client under active engineering for Windows 10/11 x64
 
 ## Not yet available
 
-- OpenVPN and SoftEther packet transports, plus Windows WireGuard.
+- SoftEther packet transports and Windows WireGuard. OpenVPN is available only through the external-dependency adapters described above; its real authentication, traffic, route, and recovery behavior remains `NOT VERIFIED` without an authorized engine/server/device lab.
 - Windows per-application routing, Android domain routing, and Android IKEv2 policy routes. Windows domain rules use a connect-time DNS snapshot, not dynamic hostname/flow classification.
 - DoH/DoT/private-resolver protection and real-device leak/crash/reboot proof; Windows protection currently covers WFP egress and classic TCP/UDP DNS only.
 - Production signing, upgrade/downgrade validation, and the real-device matrix.
@@ -35,7 +36,7 @@ The UI does not silently replace any of these with another protocol.
 - `app/lib/core` — profile/routing/lifecycle/error domain models.
 - `app/lib/data` — secure profile repository, VPN Gate discovery, native bridge.
 - `app/lib/features` — dashboard, profiles, VPN Gate, routing, DNS/settings, logs.
-- `app/android` — Kotlin platform IKEv2 integration.
+- `app/android` — Kotlin IKEv2, WireGuard, and external OpenVPN adapters.
 - `native/windows` — Windows RAS engine and Flutter plugin.
 - `app/windows` — standard Flutter Windows runner and native build wiring.
 - `docs` — audit, roadmap, and compatibility source of truth.

@@ -10,10 +10,12 @@ Flutter UI/controllers
        v
 Platform capability/validation boundary
        +-- Windows: protocol-specific RAS + IP Helper routes + owned WFP policy
+       |   + external OpenVPN Community process adapter (engine not bundled)
        +-- Android: official WireGuard GoBackend (API 26+) or VpnManager/Ikev2VpnProfile (API 30+)
+           + external OpenVPN for Android AIDL adapter (engine not bundled)
 ```
 
-A method-channel command is only command acceptance. The application becomes connected only after a native state event confirms the operating-system tunnel.
+A method-channel command is only command acceptance. The application becomes connected only after a native state event confirms the operating-system tunnel and the engine-specific proof required by that transport (RAS/platform tunnel state, current WireGuard handshake, or OpenVPN network plus bound-DNS verification).
 
 ## Shared domain
 
@@ -65,15 +67,17 @@ On API 30+, `PlatformIkev2Engine` builds an `Ikev2VpnProfile`, provisions it thr
 
 Platform IKEv2 accepts only full tunnel and gateway DNS. WireGuard supports application rules plus IPv4/IPv6 host, CIDR, and inclusive range rules while rejecting domains. Split VPN inclusions are intersected with peer cryptokey routes; full/bypass exceptions are subtracted into a bounded prefix set. Mixed app+IP split inclusions and overlapping opposite-choice rules fail closed.
 
+`OpenVpnExternalEngine` uses the separately installed OpenVPN for Android application's external AIDL API. It validates an ephemeral inline profile, requests external-API/VPN consent with bounded stage deadlines, tracks only a newly created VPN network, and emits `connected` after an accepted attempt's start/connecting status, engine `LEVEL_CONNECTED`, and a DNS response bound to that network. The application-wide status replay is baselined by profile UUID; a different profile invalidates ownership. Global external disconnect is used only after Binder accepts this adapter's `startVPN` and never for a pre-start, already-ended, duplicate, or already-disconnecting attempt; a failure while the accepted attempt still owns the session may request cleanup. Duplicate connects return `INVALID_STATE_TRANSITION` without disturbing the active attempt. The adapter rejects ESMAIRO V-owned Always-on lockdown and unsupported kill-switch/DNS/split/app-routing overrides. The external engine and Windscribe/provider authentication are not bundled or bypassed; live compatibility remains device/server `NOT VERIFIED`.
+
 Android kill-switch/DNS protection requests require ESMAIRO V to be detected as the system Always-on VPN with “Block connections without VPN” active. The app does not claim to enable this setting. Protection is restricted to full tunnel without direct exceptions; WireGuard also requires default routes for enabled families and an in-tunnel DNS server. Pure Kotlin tests cover these predicates, but framework/OEM behavior remains device-blocked.
 
-The former packet-dropping `VpnService` was removed. The only current Android `VpnService` is supplied by the official WireGuard library and forwards packets through WireGuard rather than discarding them.
+The former packet-dropping `VpnService` was removed. The in-process Android `VpnService` is supplied by the official WireGuard library and forwards packets through WireGuard rather than discarding them. OpenVPN uses the separate OpenVPN for Android application's own VpnService through its external API; ESMAIRO V does not bundle that engine.
 
 ## VPN Gate
 
 `VpnGateService` fetches the official public CSV endpoint with timeout and size limits. The parser validates server IPs, parses quoted CSV, decodes published OpenVPN configuration, and never synthesizes server details. Profiles retain VPN Gate identity and published metadata when renamed/exported.
 
-Standard `vpn` credentials and PSK are written only for a manually confirmed VPN Gate L2TP-compatible profile.
+Standard `vpn` credentials and PSK are written only for a manually confirmed VPN Gate L2TP-compatible profile. OpenVPN receives the documented `vpn` username/password only when its published inline profile explicitly contains a standalone `auth-user-pass` directive; other protocols receive no implicit provider credentials.
 
 ## Routing policy
 

@@ -40,6 +40,26 @@ void main() {
     }
   });
 
+  test('Windows dependency diagnostics do not mark unsupported protocols as missing', () {
+    final capabilities = NativeCapabilities.fromMap({
+      'interfaceVersion': 1,
+      'platform': 'windows',
+      'osVersion': '11',
+      'protocols': ['ikev2'],
+      'engineDiagnostics': {
+        'openvpn': {'availability': 'dependencyMissing'},
+        'softether': {'availability': 'unavailable'},
+      },
+    });
+
+    expect(capabilities.dependencyMissingProtocols, contains(VpnType.openvpn));
+    expect(
+      capabilities.dependencyMissingProtocols,
+      isNot(contains(VpnType.softether)),
+    );
+    expect(capabilities.protocols, isNot(contains(VpnType.openvpn)));
+  });
+
   test('connect refreshes volatile native capabilities', () async {
     const channel = MethodChannel('esmairo_v/vpn');
     var capabilityCalls = 0;

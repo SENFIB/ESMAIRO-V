@@ -23,7 +23,8 @@ Protected assets include passwords, PSKs, WireGuard private keys, profile identi
 ### Capability and lifecycle integrity
 
 - Unsupported transports and policy combinations fail closed; no transport substitution is allowed. The Dart bridge refreshes volatile native capabilities for each connect instead of authorizing from a cached Android lockdown snapshot.
-- Only RAS connected state, an Android `TRANSPORT_VPN` network, or a current-attempt WireGuard handshake can emit `connected`. On Android API 33+, platform IKEv2 additionally requires this app's `VpnProfileState.STATE_CONNECTED`; API 30–32 lacks that ownership API and retains network-callback verification.
+- Only engine-confirmed states can emit `connected`: RAS `RASCS_Connected`; a current-attempt Android `TRANSPORT_VPN` network for platform IKEv2; a current-attempt WireGuard handshake; or, for external OpenVPN, an accepted attempt's start/connecting status, engine `LEVEL_CONNECTED`, a new VPN network, and a DNS response bound to that network. External status replays are baselined by profile UUID, and a different profile invalidates ownership. On Android API 33+, platform IKEv2 additionally requires this app's `VpnProfileState.STATE_CONNECTED`; API 30–32 lacks that ownership API and retains network-callback verification. A command acceptance or a UI transition alone never emits `connected`.
+- Android external OpenVPN cleanup calls the external app's global `disconnect()` only after Binder accepts that adapter's `startVPN`, while the attempt is active and still owns the remote session. Pre-start failures, attempts whose remote session has already ended, duplicate connects, and repeated disconnects do not call it; a failure while an accepted attempt still owns the session may request cleanup. An observed profile UUID change invalidates ownership instead of disconnecting the other profile.
 - PPTP remains disabled.
 - Android avoids `QUERY_ALL_PACKAGES` and disables app-data backup.
 - Windows cleanup enumerates only ESMAIRO V-owned WFP provider/sublayer/filters, exact journaled routes, and `ESMAIRO-V-` RAS entries.
@@ -55,7 +56,8 @@ Protected assets include passwords, PSKs, WireGuard private keys, profile identi
 | DNS protection | Windows classic DNS and Android locked WireGuard DNS are `IMPLEMENTED`; leak suite `BLOCKED` | no DoH/DoT/private-resolver claim; unsupported combinations rejected |
 | Custom DNS | Android WireGuard `IMPLEMENTED`; Windows and Android IKEv2 `NOT IMPLEMENTED` | unsupported assignment rejected or gateway DNS used explicitly |
 | Per-app/domain/IP enforcement | Windows domain/IP + Android WireGuard app/static-IP `IMPLEMENTED`; Windows app and Android domain `NOT IMPLEMENTED` | unsupported/mixed combinations rejected |
-| OpenVPN/SoftEther/Windows WireGuard | `NOT IMPLEMENTED` | connect rejected; profiles are not transport claims |
+| OpenVPN external adapters | `IMPLEMENTED`, `BUILD VERIFIED`; engine/dependency and real device/server evidence `BLOCKED` | requires an authorized installed engine; unsupported policy fails closed; no provider-auth bypass |
+| SoftEther/Windows WireGuard | `NOT IMPLEMENTED` | connect rejected; profiles are not transport claims |
 | Android certificate/KeyChain IKEv2 | `NOT IMPLEMENTED` | certificate auth rejected |
 | Device connectivity/restoration | `BLOCKED` | no device claim |
 | Binary signing/trust | `BLOCKED` | artifacts are explicitly unsigned candidates |
@@ -74,7 +76,7 @@ Protected assets include passwords, PSKs, WireGuard private keys, profile identi
 
 The release workflow emits unsigned APK, AAB, Windows ZIP, WiX MSI, SHA-256 manifests, logs, and a CycloneDX 1.5 dependency SBOM. CI silently installs and uninstalls the MSI on a disposable hosted Windows machine and verifies cleanup-utility deployment/removal. This is `TEST VERIFIED` packaging evidence, not publisher trust, production signing, SmartScreen reputation, vulnerability attestation, or a clean-device matrix.
 
-See `docs/THIRD_PARTY_NOTICES.md`. Android pins the official Apache-2.0 WireGuard tunnel library. No OpenVPN, SoftEther, Windows WireGuard, Wintun, DNS-proxy, or WFP third-party packet engine is bundled.
+See `docs/THIRD_PARTY_NOTICES.md`. Android pins the official Apache-2.0 WireGuard tunnel library. No OpenVPN, SoftEther, Windows WireGuard, Wintun, DNS-proxy, or WFP third-party packet engine is bundled. The repository contains only the OpenVPN external-API client declarations and adapters; the Windows OpenVPN Community executable/driver and Android OpenVPN for Android application remain separate authorized dependencies.
 
 ## Logging and reporting
 

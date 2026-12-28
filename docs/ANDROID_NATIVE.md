@@ -32,6 +32,20 @@ ESMAIRO V pins the official Apache-2.0 `com.wireguard.android:tunnel` library. `
 
 Source/lifecycle integration is `IMPLEMENTED` and `BUILD VERIFIED`. Pure policy/retry/handshake predicates are `TEST VERIFIED`; framework callbacks, traffic, and handshake behavior are `BLOCKED` pending device validation.
 
+## OpenVPN external adapter
+
+ESMAIRO V does not bundle or simulate the GPL OpenVPN engine. When the separately installed, authorized `de.blinkt.openvpn` application exposes its external API, `OpenVpnExternalEngine`:
+
+1. resolves and binds that service, requests the external-API and Android VPN consent flows, and keeps every stage under a bounded deadline;
+2. builds an ephemeral inline profile in memory, including only credentials explicitly supplied through secure storage;
+3. watches for a newly created `TRANSPORT_VPN` network rather than treating an existing VPN network as its own;
+4. emits `connected` only after the engine reports `LEVEL_CONNECTED`, the candidate network belongs to the current attempt, and a DNS response traverses a socket bound to that network;
+5. fails on authentication, profile, service, timeout, or traffic-verification failure; it requests the external app's global disconnect only after this adapter's `startVPN` call was accepted and only while that attempt still owns the remote session; explicit disconnect has its own deadline.
+
+The external API's status callback is application-wide and registration replays the current profile status. The adapter records that replay as a baseline, ignores the pre-existing profile UUID, and requires a consistent UUID for the accepted attempt. A different profile invalidates ownership and fails without calling global disconnect. Duplicate connect requests return `INVALID_STATE_TRANSITION` without resetting or disconnecting the active attempt. These are lifecycle safeguards, not evidence that a real external engine or provider connection works.
+
+The adapter accepts standard inline OpenVPN profiles, including the profile shape commonly distributed by Windscribe, but this is a compatibility implementation statement only. No live Windscribe account, server, authentication, or traffic test has been performed, and no provider-login bypass or credential sharing exists. ESMAIRO V-owned Android Always-on lockdown is rejected for this external engine because the external app cannot enforce ESMAIRO V's lockdown policy. Kill-switch, custom DNS override, split routing, and per-app routing are also rejected rather than silently ignored. Source/build and deterministic policy tests are `IMPLEMENTED`/`BUILD VERIFIED`/`TEST VERIFIED` when the corresponding CI jobs pass; real engine, Windscribe, device, and network behavior remain `NOT VERIFIED`/`BLOCKED`.
+
 ## Android system lockdown and DNS protection
 
 The app does not claim to programmatically enable Android lockdown. The user must select ESMAIRO V as the system Always-on VPN and enable **Block connections without VPN**. At connect time:
@@ -50,6 +64,7 @@ This gate and its policy predicates are `IMPLEMENTED`, `BUILD VERIFIED`, and `TE
 | Capability | API 26–29 | API 30+ |
 |---|---|---|
 | WireGuard transport | `IMPLEMENTED`, `BUILD VERIFIED` | same |
+| OpenVPN external adapter | `IMPLEMENTED`, `BUILD VERIFIED` when `de.blinkt.openvpn` is installed; device proof `BLOCKED` | same |
 | IKEv2 full tunnel | `NOT IMPLEMENTED` | `IMPLEMENTED`, `BUILD VERIFIED` |
 | IKEv2 EAP / PSK | `NOT IMPLEMENTED` | `IMPLEMENTED`, `BUILD VERIFIED` |
 | Certificate/KeyChain IKEv2 | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` |
@@ -63,11 +78,11 @@ This gate and its policy predicates are `IMPLEMENTED`, `BUILD VERIFIED`, and `TE
 
 ## `VpnService` boundary
 
-A bare `VpnService` only creates a TUN and is not a transport. The former packet-dropping service was removed. Android receives a `VpnService` implementation only through the official WireGuard library, whose GoBackend forwards encrypted traffic. IKEv2 uses platform `VpnManager`.
+A bare `VpnService` only creates a TUN and is not a transport. The former packet-dropping service was removed. Android receives an in-process `VpnService` implementation through the official WireGuard library, whose GoBackend forwards encrypted traffic. IKEv2 uses platform `VpnManager`. OpenVPN uses the separately installed OpenVPN for Android application's own VpnService and external AIDL API; ESMAIRO V does not bundle that engine.
 
 ## JVM test scope
 
-`AndroidVpnPolicyTest` verifies capability advertisement, unsupported protocol/mode rejection, app and dual-stack IP policy, range conversion, split intersection, bypass subtraction, overlap/malformed rejection, full-tunnel lockdown constraints, family default-route requirements, DNS requirements, bounded reconnect, and current-attempt handshake predicates. It does not invoke Android VPN services and is not connectivity evidence.
+`AndroidVpnPolicyTest` verifies capability advertisement, unsupported protocol/mode rejection, app and dual-stack IP policy, range conversion, split intersection, bypass subtraction, overlap/malformed rejection, full-tunnel lockdown constraints (including rejection of ESMAIRO V-owned lockdown for external OpenVPN), family default-route requirements, DNS requirements, bounded reconnect, and current-attempt handshake predicates. `OpenVpnAttemptPolicyTest` covers duplicate-connect and global-cleanup ownership decisions; `OpenVpnStatusTrackerTest` covers replayed baselines, pre-start statuses, profile UUID changes, and callback re-registration. These JVM tests do not invoke Android VPN services and are not connectivity evidence.
 
 ## Device validation still required
 

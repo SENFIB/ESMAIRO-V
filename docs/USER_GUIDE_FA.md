@@ -28,7 +28,14 @@
 - Windows اتصال‌های L2TP/IPsec،‏ IKEv2 EAP و SSTP را به RAS می‌فرستد و برای قواعد دامنه و IP/CIDR/range حالت‌های تمام‌تونل، تفکیکی و عبور مستقیم را دارد.
 - Android 8 و جدیدتر WireGuard را با موتور رسمی WireGuard پشتیبانی می‌کند؛ وضعیت متصل پس از مشاهدهٔ دست‌دهی نمایش داده می‌شود و قواعد ایستای برنامه و IPv4/IPv6 host/CIDR/range قابل‌اعمال‌اند.
 - Android 11 و جدیدتر افزون بر WireGuard،‏ IKEv2 تمام‌تونل را از طریق موتور سیستمی Android پشتیبانی می‌کند.
-- OpenVPN،‏ SoftEther و WireGuard در Windows هنوز موتور اتصال ندارند.
+- OpenVPN در Windows با `openvpn.exe` رسمی OpenVPN Community و در Android با برنامهٔ جداگانهٔ OpenVPN for Android (`de.blinkt.openvpn`) از طریق adapterهای واقعی پشتیبانی می‌شود؛ این موتورها داخل ESMAIRO V بسته‌بندی نشده‌اند. فقدان engine یا درایور سازگار، اتصال را با خطای مشخص رد می‌کند.
+- SoftEther و WireGuard در Windows هنوز موتور اتصال ندارند.
+
+## OpenVPN و Windscribe
+
+برای OpenVPN، موتور سازگار و مجاز را جداگانه نصب کنید: OpenVPN Community روی Windows و OpenVPN for Android روی Android. سپس پروفایل inline `.ovpn` و اطلاعات ورود خود را وارد کنید. برنامه تنها از secure storage و consentهای صریح سیستم استفاده می‌کند؛ هیچ دور زدن احراز هویت یا اشتراک credential با provider ندارد. پروفایل‌های استاندارد inline که Windscribe منتشر می‌کند از نظر format توسط adapter پذیرفته می‌شوند، اما سازگاری زنده با حساب/سرور Windscribe بدون آزمون مجاز `NOT VERIFIED` است.
+
+روی Android اگر ESMAIRO V به‌عنوان Always-on VPN و «مسدودکردن اتصال‌های بدون VPN» فعال باشد، OpenVPN خارجی را رد می‌کند؛ برای استفاده از engine جداگانه این lockdown را غیرفعال کنید. kill-switch، DNS override، split routing و routing برنامه‌ای در این adapter پشتیبانی نمی‌شوند و به‌جای نادیده‌گرفتن، رد می‌شوند.
 
 ## اتصال و قطع اتصال
 
@@ -42,7 +49,7 @@
 - داده‌ها توسط سرورهای داوطلب منتشر می‌شوند و ممکن است قدیمی یا غیرقابل‌اعتماد باشند.
 - نام به‌صورت خودکار کمترین نام آزاد `VPN 1`،‏ `VPN 2` و مانند آن را می‌گیرد.
 - برای L2TP/IPsec و SoftEther سازگار، username/password برابر `vpn` خودکار در secure storage ذخیره می‌شود؛ L2TP همچنین PSK=`vpn` دارد. OpenVPN فقط وقتی config منتشرشده directive مستقل `auth-user-pass` داشته باشد این credential را می‌گیرد. WireGuard و protocolهای نامرتبط مستثنا هستند.
-- ذخیره‌شدن پروفایل OpenVPN یا SoftEther به معنی وجود موتور آن پروتکل نیست؛ این transportها در پلتفرم‌هایی که engine ندارند صریحاً fail closed می‌شوند.
+- ذخیره‌شدن پروفایل OpenVPN یا SoftEther به معنی نصب موتور آن پروتکل نیست؛ OpenVPN فقط با adapter و engine خارجی موجود اتصال می‌گیرد و در پلتفرم‌هایی که engine ندارند صریحاً fail closed می‌شود.
 
 همیشه از HTTPS سرتاسری استفاده کنید؛ یک رلهٔ داوطلب می‌تواند فراداده و ترافیک رمزگذاری‌نشده را مشاهده کند.
 

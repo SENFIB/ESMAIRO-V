@@ -28,7 +28,7 @@ Credentials are written through `SecretStore`; they are absent from profile JSON
 
 ## Protocol truth
 
-- A published OpenVPN configuration can be saved, but OpenVPN connection is `NOT IMPLEMENTED` until an OpenVPN transport is integrated.
+- A published OpenVPN configuration can be saved and can use the external Windows OpenVPN Community or Android OpenVPN for Android adapters when the corresponding authorized engine is installed. Missing engines and unsupported routing/protection combinations fail closed; no live provider connection is claimed without device/server evidence.
 - A SoftEther server can be represented, but embedded SoftEther connection is `NOT IMPLEMENTED`.
 - A manually confirmed L2TP/IPsec profile can be dispatched to the Windows RAS backend. Real VPN Gate L2TP connectivity is `BLOCKED` pending controlled/manual device validation.
 - Android has no L2TP backend; it rejects that profile.

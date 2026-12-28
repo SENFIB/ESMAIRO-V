@@ -28,7 +28,7 @@ Windows DNS protection is intentionally described as **classic DNS egress protec
 | L2TP/IPsec | RAS `IMPLEMENTED`, `BUILD VERIFIED` | `NOT IMPLEMENTED` | username/password + PSK | Windows domain/IP routing; device validation `BLOCKED` |
 | IKEv2/IPsec | RAS `IMPLEMENTED`, `BUILD VERIFIED` | `VpnManager` API 30+ `IMPLEMENTED`, `BUILD VERIFIED` | EAP username/password; Android PSK | Android full only; certificate/KeyChain pending; device validation `BLOCKED` |
 | SSTP | RAS `IMPLEMENTED`, `BUILD VERIFIED` | `NOT IMPLEMENTED` | username/password | Windows domain/IP routing; device validation `BLOCKED` |
-| OpenVPN | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | public `.ovpn` metadata + secure credential reference | profiles can be saved; connect rejected |
+| OpenVPN | external OpenVPN Community process adapter `IMPLEMENTED`, `BUILD VERIFIED`; engine not bundled | external OpenVPN for Android AIDL adapter `IMPLEMENTED`, `BUILD VERIFIED`; engine not bundled | inline `.ovpn` + secure credential references | requires an authorized installed engine and compatible TUN/VPN permission; real auth/traffic/route/recovery `NOT VERIFIED` |
 | WireGuard | `NOT IMPLEMENTED` | official GoBackend API 26+ `IMPLEMENTED`, `BUILD VERIFIED` | public peer config + secure private-key reference | app/static dual-stack IP policy; domain/mixed selectors rejected |
 | SoftEther VPN | `NOT IMPLEMENTED` | `NOT IMPLEMENTED` | metadata only | connect rejected |
 | PPTP | `NOT IMPLEMENTED` by policy | `NOT IMPLEMENTED` by policy | none | obsolete security design |
@@ -56,7 +56,7 @@ Windows DNS protection is intentionally described as **classic DNS egress protec
 - Published ping is labeled as published metadata, not a fresh measurement.
 - OpenVPN is listed only when valid Base64 configuration is present; SoftEther remains metadata because no transport is bundled.
 - Contextual `vpn` credentials are placed in secure storage only for documented compatible profiles.
-- Windows VPN Gate L2TP can use RAS; Android L2TP and all OpenVPN/SoftEther connections are rejected.
+- Windows VPN Gate L2TP can use RAS. OpenVPN profiles can use the external Windows/Android adapters when their engines are installed; Android L2TP and SoftEther connections remain rejected. No Windscribe or other provider authentication bypass is implemented.
 
 ## Domain-routing limitations
 

@@ -102,6 +102,14 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
             )
             return
         }
+        if (protocol == "openvpn" && !openvpn.canConnect()) {
+            result.error(
+                "INVALID_STATE_TRANSITION",
+                "An OpenVPN attempt is already active; disconnect or wait for its terminal state before retrying.",
+                mapOf("component" to "android_openvpn_state", "retryable" to false),
+            )
+            return
+        }
         activeProtocol = protocol
         when (protocol) {
             "ikev2" -> ikev2.connect(profile, credentials, mode, nativeSettings)

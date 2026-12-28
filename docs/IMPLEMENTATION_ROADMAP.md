@@ -6,13 +6,13 @@ A phase advances only when its named evidence exists. Source presence establishe
 |---:|---|---|---|
 | 1 | Audit/contracts | `IMPLEMENTED`, `TEST VERIFIED` | maintain contracts as capabilities change |
 | 2 | Windows build | `IMPLEMENTED`, `BUILD VERIFIED` | satisfied on Windows 2022 CI |
-| 3 | Windows RAS transport | IKEv2/L2TP/SSTP `IMPLEMENTED`, `BUILD VERIFIED`; lifecycle `TEST VERIFIED` | controlled Windows 10/11 endpoint/device matrix |
+| 3 | Windows RAS/OpenVPN transport | RAS IKEv2/L2TP/SSTP and external OpenVPN adapter `IMPLEMENTED`, `BUILD VERIFIED`; lifecycle `TEST VERIFIED` where host-tested | controlled Windows 10/11 endpoint/device matrix and installed OpenVPN engine |
 | 4 | Windows application routing | `NOT IMPLEMENTED` | signed redirect/callout + forwarding design and per-executable packet proof |
 | 5 | Windows domain/IP routes | `IMPLEMENTED`, `BUILD VERIFIED`, host `TEST VERIFIED` | live traffic/reconnect/cleanup proof; dynamic classifier only if snapshot semantics are insufficient |
-| 6 | Android transport | WireGuard API 26+ and IKEv2 API 30+ `IMPLEMENTED`, `BUILD VERIFIED`; routing/retry and API 33+ IKEv2 ownership-state policy `TEST VERIFIED` | physical-device/authorized-peer/API 30–current matrix |
+| 6 | Android transport | WireGuard API 26+, IKEv2 API 30+, and external OpenVPN adapter `IMPLEMENTED`, `BUILD VERIFIED`; routing/retry and API 33+ IKEv2 ownership-state policy `TEST VERIFIED` | physical-device/authorized-peer/API 30–current matrix and installed OpenVPN app |
 | 7 | Android app routing | WireGuard `IMPLEMENTED`, `BUILD VERIFIED`; IKEv2 `NOT IMPLEMENTED` | package traffic proof |
 | 8 | Android domain/IP routing | WireGuard static IP `IMPLEMENTED`, `BUILD VERIFIED`, policy `TEST VERIFIED`; domain/IKEv2 policy routes `NOT IMPLEMENTED` | device proof or a separately reviewed packet-forwarder/classifier architecture |
-| 9 | VPN Gate profiles | discovery/profile management `IMPLEMENTED`, `TEST VERIFIED`; connection `BLOCKED` by transport/device availability | authorized manual endpoint evidence |
+| 9 | VPN Gate profiles | discovery/profile management `IMPLEMENTED`, `TEST VERIFIED`; connection `BLOCKED` by external-engine/device availability | authorized manual endpoint evidence with the selected engine |
 | 10 | Protection | Windows WFP + Android system-lockdown gate `IMPLEMENTED`, `BUILD VERIFIED`, host-policy `TEST VERIFIED` | crash/reboot/network-change/leak device suites |
 | 11 | Flutter/localization | Persian RTL default + English selector `IMPLEMENTED`, `BUILD VERIFIED`, shared tests `TEST VERIFIED` | accessibility/golden/manual device review |
 | 12 | Packaging | unsigned APK/AAB/ZIP/MSI/SBOM `BUILD VERIFIED`; hosted MSI lifecycle `TEST VERIFIED` | signatures, provenance/vulnerability review, upgrade matrix, device release gate |
@@ -30,7 +30,7 @@ A phase advances only when its named evidence exists. Source presence establishe
 
 ### Transport
 
-1. Integrate separately maintained, license-compatible OpenVPN backends; profile import alone is not support.
+1. Validate the separately maintained, license-compatible external OpenVPN adapters with an authorized installed engine and controlled endpoint; profile import or adapter source alone is not connectivity support.
 2. Integrate Windows WireGuard with pinned provenance, service/adapter ownership, recovery, and tests.
 3. Integrate SoftEther only if a maintained redistributable client architecture and licensing/security review are accepted.
 4. Add Android certificate/KeyChain IKEv2 and API 26–29 IKEv2 only with legitimate platform/backend support.

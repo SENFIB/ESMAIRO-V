@@ -25,7 +25,7 @@ The MIT `LICENSE` at repository root covers ESMAIRO V-owned source. Windows RAS,
 
 ## Deliberately not bundled
 
-No OpenVPN, SoftEther, Wintun, DNS-proxy, or WFP callout third-party engine is bundled. Android WireGuard uses the official Apache-2.0 tunnel library; Windows WireGuard remains absent. Profiles and registry metadata for absent engines must not be mistaken for a distributed implementation. Release CI also emits a CycloneDX inventory of locked pub packages and the resolved Android runtime classpath; that machine-readable inventory supplements rather than replaces this license notice and human license review.
+No OpenVPN, SoftEther, Wintun, DNS-proxy, or WFP callout third-party packet engine is bundled. The repository contains OpenVPN external-API AIDL declarations and the `APIVpnProfile` client stub; its upstream copyright/exemption notice is retained. The Windows OpenVPN Community executable/driver and Android OpenVPN for Android application are separate authorized dependencies, not distributed by this repository. Android WireGuard uses the official Apache-2.0 tunnel library; Windows WireGuard remains absent. Profiles and registry metadata for absent engines must not be mistaken for a distributed implementation. Release CI also emits a CycloneDX inventory of locked pub packages and the resolved Android runtime classpath; that machine-readable inventory supplements rather than replaces this license notice and human license review.
 
 Before adding one of these engines:
 

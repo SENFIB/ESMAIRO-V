@@ -59,11 +59,11 @@ release run موفق: [52244693155](https://github.com/SENFIB/ESMAIRO-V/actions/
 
 - L2TP/IPsec: username=`vpn` در metadata قابل‌ارسال و password/PSK=`vpn` در secure storage؛ `connectionSecrets` دقیقاً password و preSharedKey را تحویل می‌دهد.
 - SoftEther: username/password=`vpn` ذخیره می‌شود، اما transport همچنان `NOT IMPLEMENTED` و capability preflight باید fail closed باشد.
-- OpenVPN: فقط config دارای directive مستقل `auth-user-pass` username/password=`vpn` می‌گیرد؛ config certificate-only credential ندارد. transport OpenVPN همچنان `NOT IMPLEMENTED` است.
+- OpenVPN: فقط config دارای directive مستقل `auth-user-pass` username/password=`vpn` می‌گیرد؛ config certificate-only credential ندارد. adapterهای external Windows/Android وجود دارند، اما اتصال واقعی engine/server همچنان `NOT VERIFIED` است.
 - WireGuard و protocolهای نامرتبط: هیچ VPN Gate credential پیش‌فرض دریافت نمی‌کنند.
 
 ## محدودیت‌های باقی‌مانده
 
 - physical Windows 10/11 و Android device matrix، signing، MSI upgrade/rollback/active-tunnel removal و network-dependent probes: `BLOCKED`.
-- Windows WireGuard/OpenVPN/SoftEther/per-app forwarding و Android OpenVPN/SoftEther/domain routing: `NOT IMPLEMENTED`.
+- Windows WireGuard/SoftEther/per-app forwarding و Android SoftEther/domain routing: `NOT IMPLEMENTED`. OpenVPN external adapters: `IMPLEMENTED`/`BUILD VERIFIED` در صورت pass شدن CI؛ engine، authentication، traffic و device recovery: `NOT VERIFIED`.
 - synchronous `RasDial` اکنون با Dart/native watchdog مهار می‌شود، اما cancellation واقعی خود call و trace روی endpoint واقعی هنوز `BLOCKED` است؛ هیچ ادعای connectivity از compile یا marker استنتاج نمی‌شود.

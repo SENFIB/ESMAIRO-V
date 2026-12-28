@@ -39,12 +39,19 @@ class OpenVpnExternalEngine(private val activity: Activity) {
     private var service: IOpenVPNAPIService? = null
     private var bound = false
     private var generation = 0
+    @Volatile
     private var attemptActive = false
     private var permissionGeneration = -1
-    private var startRequested = false
+    // Set only after Binder accepts startVPN. This is the ownership proof
+    // required before the external application's global disconnect API is used.
+    @Volatile
+    private var remoteStartAccepted = false
     private var disconnectRequested = false
     private var engineReportedConnected = false
     private var callbackRegistered = false
+    private var statusCallback: IOpenVPNStatusCallback? = null
+    private val statusTracker = OpenVpnStatusTracker()
+    private var attemptStatusStarted = false
     private var stageTimeout: Runnable? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var candidateNetwork: Network? = null
@@ -59,12 +66,17 @@ class OpenVpnExternalEngine(private val activity: Activity) {
         activity.packageManager.resolveService(intent, 0) != null
     }.getOrDefault(false)
 
+    fun canConnect(): Boolean = OpenVpnAttemptPolicy.canConnect(attemptActive)
+
     fun connect(
         profile: Map<*, *>,
         credentials: Map<*, *>,
         mode: String,
         settings: Map<*, *>,
     ) {
+        // VpnEngineChannel returns INVALID_STATE_TRANSITION for a duplicate
+        // request. Never tear down or reset the active attempt here.
+        if (!canConnect()) return
         if (!isAvailable()) {
             fail(
                 "DEPENDENCY_MISSING",
@@ -117,6 +129,7 @@ class OpenVpnExternalEngine(private val activity: Activity) {
             return
         }
 
+        resetStatusCallback()
         resetAttempt(keepService = true)
         generation++
         attemptActive = true
@@ -246,9 +259,11 @@ class OpenVpnExternalEngine(private val activity: Activity) {
             failRemote("OpenVPN was not ready to start the profile.")
             return
         }
-        startRequested = true
+        remoteStartAccepted = false
         disconnectRequested = false
         engineReportedConnected = false
+        attemptStatusStarted = false
+        statusTracker.clearAttempt()
         preexistingVpnNetworks = connectivity.allNetworks.filter { network ->
             connectivity.getNetworkCapabilities(network)
                 ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
@@ -268,6 +283,9 @@ class OpenVpnExternalEngine(private val activity: Activity) {
         )
         try {
             remote.startVPN(config)
+            // Binder acceptance, not merely a requested call, proves that this
+            // adapter may later request cleanup of the external engine.
+            remoteStartAccepted = true
             // Drop the in-process copy as soon as Binder has accepted it.
             pendingInlineConfig = null
         } catch (error: RemoteException) {
@@ -290,14 +308,42 @@ class OpenVpnExternalEngine(private val activity: Activity) {
         }
     }
 
-    private val statusCallback = object : IOpenVPNStatusCallback.Stub() {
-        override fun newStatus(uuid: String?, state: String?, message: String?, level: String?) {
-            handler.post { handleStatus(state.orEmpty(), level.orEmpty()) }
+    private fun handleStatus(
+        disposition: OpenVpnStatusDisposition,
+        state: String,
+        level: String,
+    ) {
+        when (disposition) {
+            OpenVpnStatusDisposition.STALE,
+            OpenVpnStatusDisposition.IGNORE -> return
+            OpenVpnStatusDisposition.PROFILE_CHANGED -> {
+                if (!attemptActive || currentProfileId == null) return
+                // The external application now belongs to another profile.
+                // Invalidate ownership before failing; never clean that profile up.
+                remoteStartAccepted = false
+                fail(
+                    "SERVER_UNAVAILABLE",
+                    "android_openvpn_state",
+                    "OpenVPN reported a different profile; ESMAIRO V will not disconnect it.",
+                )
+                return
+            }
+            OpenVpnStatusDisposition.ACCEPT -> Unit
         }
-    }
+        if (!attemptActive || currentProfileId == null || !remoteStartAccepted) return
 
-    private fun handleStatus(state: String, level: String) {
-        if (!attemptActive || currentProfileId == null) return
+        // A replayed LEVEL_CONNECTED without an observed start/connecting
+        // transition is not sufficient proof for this attempt.
+        if (level in setOf(
+                "LEVEL_START",
+                "LEVEL_CONNECTING_NO_SERVER_REPLY_YET",
+                "LEVEL_CONNECTING_SERVER_REPLIED",
+            )
+        ) {
+            attemptStatusStarted = true
+        }
+        if (level == "LEVEL_CONNECTED" && !attemptStatusStarted) return
+        if (disconnectRequested && level != "LEVEL_NOTCONNECTED") return
         when (level) {
             "LEVEL_AUTH_FAILED" -> failAndDisconnect(
                 "AUTHENTICATION_FAILED",
@@ -342,7 +388,6 @@ class OpenVpnExternalEngine(private val activity: Activity) {
                 candidateNetwork?.let(::verifyTunnelTraffic)
             }
             "LEVEL_NONETWORK", "LEVEL_VPNPAUSED" -> {
-                if (!startRequested || disconnectRequested) return
                 engineReportedConnected = false
                 emit("reconnecting")
                 scheduleStageTimeout(
@@ -351,10 +396,13 @@ class OpenVpnExternalEngine(private val activity: Activity) {
                 )
             }
             "LEVEL_NOTCONNECTED" -> {
-                if (!startRequested) return
                 if (disconnectRequested) {
                     finishDisconnected()
                 } else {
+                    // The accepted attempt is already over. Do not call the
+                    // application-wide disconnect API: another profile may now
+                    // own the external engine.
+                    remoteStartAccepted = false
                     fail(
                         "SERVER_UNAVAILABLE",
                         "android_openvpn_state",
@@ -362,9 +410,7 @@ class OpenVpnExternalEngine(private val activity: Activity) {
                     )
                 }
             }
-            "LEVEL_START" -> if (startRequested) {
-                emit("connecting")
-            }
+            "LEVEL_START" -> emit("connecting")
         }
     }
 
@@ -484,17 +530,24 @@ class OpenVpnExternalEngine(private val activity: Activity) {
             return
         }
         if (!attemptActive) {
-            runCatching { service?.disconnect() }
+            // A terminal or pre-start failure does not own a remote session.
             finishDisconnected()
             return
         }
+        if (disconnectRequested) return
+        val remote = service
+        val shouldDisconnect = OpenVpnAttemptPolicy.shouldDisconnectRemote(
+            attemptActive = attemptActive,
+            remoteStartAccepted = remoteStartAccepted,
+            disconnectRequested = disconnectRequested,
+        )
         disconnectRequested = true
         generation++
         permissionGeneration = -1
         cancelStageTimeout()
         emit("disconnecting")
-        val remote = service
-        if (remote == null) {
+        if (remote == null || !shouldDisconnect) {
+            // Binding/permission failures never authorized a global disconnect.
             finishDisconnected()
             return
         }
@@ -504,7 +557,9 @@ class OpenVpnExternalEngine(private val activity: Activity) {
                 "OpenVPN did not confirm disconnection within 15 seconds.",
                 DISCONNECT_TIMEOUT_MS,
             )
-        } catch (error: RemoteException) {
+        } catch (_: RemoteException) {
+            finishDisconnected()
+        } catch (_: RuntimeException) {
             finishDisconnected()
         }
     }
@@ -526,14 +581,19 @@ class OpenVpnExternalEngine(private val activity: Activity) {
     )
 
     private fun fail(code: String, component: String, message: String) {
-        val disconnectRemote = attemptActive && startRequested && service != null
+        val disconnectRemote = service != null &&
+            OpenVpnAttemptPolicy.shouldDisconnectRemote(
+                attemptActive = attemptActive,
+                remoteStartAccepted = remoteStartAccepted,
+                disconnectRequested = disconnectRequested,
+            )
         generation++
         attemptActive = false
         permissionGeneration = -1
         cancelStageTimeout()
         clearNetworkWatch()
         pendingInlineConfig = null
-        startRequested = false
+        remoteStartAccepted = false
         if (disconnectRemote) runCatching { service?.disconnect() }
         emit(
             "failed",
@@ -558,23 +618,69 @@ class OpenVpnExternalEngine(private val activity: Activity) {
         cancelStageTimeout()
         clearNetworkWatch()
         pendingInlineConfig = null
-        startRequested = false
+        remoteStartAccepted = false
         disconnectRequested = false
         engineReportedConnected = false
+        attemptStatusStarted = false
+        statusTracker.clearAttempt()
         candidateNetwork = null
         preexistingVpnNetworks = emptySet()
         if (!keepService) unbind()
     }
 
+    private fun resetStatusCallback() {
+        val callback = statusCallback
+        if (callbackRegistered && callback != null) {
+            runCatching { service?.unregisterStatusCallback(callback) }
+        }
+        callbackRegistered = false
+        statusCallback = null
+        statusTracker.reset()
+        attemptStatusStarted = false
+    }
+
     private fun registerCallback(remote: IOpenVPNAPIService) {
         if (callbackRegistered) return
-        remote.registerStatusCallback(statusCallback)
-        callbackRegistered = true
+        val registration = statusTracker.newRegistration()
+        val callback = object : IOpenVPNStatusCallback.Stub() {
+            override fun newStatus(
+                uuid: String?,
+                state: String?,
+                message: String?,
+                level: String?,
+            ) {
+                val disposition = statusTracker.status(
+                    registration = registration,
+                    uuid = uuid,
+                    attemptAccepted = attemptActive && remoteStartAccepted,
+                )
+                handler.post {
+                    if (!statusTracker.isCurrent(registration)) return@post
+                    handleStatus(disposition, state.orEmpty(), level.orEmpty())
+                }
+            }
+        }
+        statusCallback = callback
+        try {
+            remote.registerStatusCallback(callback)
+            callbackRegistered = true
+        } catch (error: Exception) {
+            if (statusCallback === callback) {
+                statusCallback = null
+                statusTracker.invalidate()
+            }
+            throw error
+        }
     }
 
     private fun unbind() {
-        if (callbackRegistered) runCatching { service?.unregisterStatusCallback(statusCallback) }
+        val callback = statusCallback
+        if (callbackRegistered && callback != null) {
+            runCatching { service?.unregisterStatusCallback(callback) }
+        }
         callbackRegistered = false
+        statusCallback = null
+        statusTracker.invalidate()
         service = null
         if (bound) runCatching { activity.unbindService(connection) }
         bound = false
@@ -633,12 +739,16 @@ class OpenVpnExternalEngine(private val activity: Activity) {
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             service = IOpenVPNAPIService.Stub.asInterface(binder)
-            if (attemptActive && currentProfileId != null) prepareExternalApi()
+            if (attemptActive && currentProfileId != null && !disconnectRequested) {
+                prepareExternalApi()
+            }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
             service = null
             callbackRegistered = false
+            statusCallback = null
+            statusTracker.invalidate()
             if (attemptActive && currentProfileId != null && !disconnectRequested) {
                 failRemote("The OpenVPN for Android service stopped unexpectedly.")
             }

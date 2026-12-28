@@ -8,6 +8,8 @@
 
 **CI:** [source verification 52244691061](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52244691061) — success
 
+> **Addendum 2026-12-27:** the current branch adds external-dependency OpenVPN process/AIDL adapters and bounded replay/timeout handling. The candidate and artifact table below are historical evidence for the commit named above, not fresh artifacts for the current HEAD. OpenVPN requires a separately installed authorized engine; live Windscribe and device/server connectivity remain `NOT VERIFIED`.
+
 **Release workflow:** [52244693155](https://github.com/SENFIB/ESMAIRO-V/actions/runs/52244693155) — success
 
 ## وضعیت
@@ -55,8 +57,8 @@
 
 ## محدودیت‌های صریح
 
-- Windows WireGuard، OpenVPN، SoftEther و per-application forwarding: `NOT IMPLEMENTED`.
-- Android OpenVPN، SoftEther، domain routing، platform-IKEv2 policy routes و certificate/KeyChain authentication: `NOT IMPLEMENTED`.
+- در این نامزد تاریخی، Windows WireGuard، SoftEther و per-application forwarding: `NOT IMPLEMENTED`. OpenVPN در HEAD فعلی فقط از طریق adapterهای external و engine جداگانه قابل استفاده است.
+- در این نامزد تاریخی، Android SoftEther، domain routing، platform-IKEv2 policy routes و certificate/KeyChain authentication: `NOT IMPLEMENTED`. OpenVPN external adapter با engine جداگانه و evidence واقعی دستگاه/سرور `NOT VERIFIED` است.
 - Windows dynamic domain classification، custom Windows/IKEv2 DNS و DoH/DoT/private-resolver enforcement: `NOT IMPLEMENTED`.
 - real endpoint connectivity، public-IP و DNS/leak، crash/reboot/sleep/network-change، MSI upgrade/active-tunnel uninstall، physical Windows/Android matrix، Authenticode و production Android signing: `BLOCKED`.
 
