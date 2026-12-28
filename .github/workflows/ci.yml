@@ -232,5 +232,5 @@ jobs:
     name: Optional unsigned release candidate
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_candidate }}
     permissions:
-      contents: read
-    uses: ./.github/workflows/release-candidate.yml
+      contents: write
+    uses: ./.github/workflows/delivery-blob.yml
