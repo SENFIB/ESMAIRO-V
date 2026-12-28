@@ -140,7 +140,10 @@ void main() {
       metadata: const VpnGateMetadata(
         publishedFormats: [VpnType.openvpn],
       ),
-      openvpn: const OpenVpnConfig(configText: 'client\nauth-user-pass'),
+      openvpn: const OpenVpnConfig(
+        configText:
+            'client\nremote vpn.example.test 1194\nremote-cert-tls server\nauth-user-pass',
+      ),
     );
     expect(profile.username, 'vpn');
     expect(await repository.connectionSecrets(profile), {'password': 'vpn'});
@@ -154,7 +157,8 @@ void main() {
           publishedFormats: [VpnType.openvpn],
         ),
         openvpn: const OpenVpnConfig(
-          configText: 'client\nauth-user-pass credentials.txt',
+          configText:
+            'client\nremote vpn.example.test 1194\nremote-cert-tls server\nauth-user-pass credentials.txt',
         ),
       ),
       throwsA(isA<ProfileRepositoryException>()),
@@ -167,7 +171,10 @@ void main() {
       metadata: const VpnGateMetadata(
         publishedFormats: [VpnType.openvpn],
       ),
-      openvpn: const OpenVpnConfig(configText: 'client\ncert client.crt'),
+      openvpn: const OpenVpnConfig(
+        configText:
+            'client\nremote vpn.example.test 1194\nremote-cert-tls server\n<cert>\nCERTIFICATE MATERIAL\n</cert>',
+      ),
     );
     expect(certificateOnly.username, isNull);
     expect(await repository.connectionSecrets(certificateOnly), isEmpty);

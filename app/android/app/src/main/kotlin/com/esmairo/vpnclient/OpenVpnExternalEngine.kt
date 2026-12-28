@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.net.ConnectivityManager
-import android.net.DatagramSocket
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -17,6 +16,7 @@ import android.os.RemoteException
 import de.blinkt.openvpn.api.IOpenVPNAPIService
 import de.blinkt.openvpn.api.IOpenVPNStatusCallback
 import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.InetSocketAddress
 import java.time.Instant
 import java.util.concurrent.Executors
@@ -420,9 +420,10 @@ class OpenVpnExternalEngine(private val activity: Activity) {
             0x00, 0x02, // NS
             0x00, 0x01, // IN
         )
-        DatagramSocket().use { socket ->
+        val socket = DatagramSocket()
+        try {
             socket.soTimeout = DNS_PROBE_TIMEOUT_MS
-            if (!network.bindSocket(socket)) return@use false
+            if (!network.bindSocket(socket)) return false
             socket.send(
                 DatagramPacket(query, query.size, InetSocketAddress(dns, 53)),
             )
@@ -436,6 +437,8 @@ class OpenVpnExternalEngine(private val activity: Activity) {
                 (response[1].toInt() and 0xff)
             return responseId == queryId &&
                 ((response[2].toInt() and 0x80) != 0)
+        } finally {
+            socket.close()
         }
     }
 

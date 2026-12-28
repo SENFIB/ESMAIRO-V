@@ -224,6 +224,13 @@ class WindowsRasApi final : public RasApi {
   void SleepFor(DWORD milliseconds) override { Sleep(milliseconds); }
 };
 
+RasApi* SystemRasApi() {
+  static WindowsRasApi api;
+  return &api;
+}
+
+}  // namespace
+
 DWORD RasApi::DialAsync(RASDIALPARAMSW* parameters, HRASCONN* connection,
                         ULONG_PTR callback_id) {
   // Test fakes and embedders that only implement the legacy synchronous Dial
@@ -237,13 +244,6 @@ DWORD RasApi::DialAsync(RASDIALPARAMSW* parameters, HRASCONN* connection,
                         result);
   return result;
 }
-
-RasApi* SystemRasApi() {
-  static WindowsRasApi api;
-  return &api;
-}
-
-}  // namespace
 
 RasEngine::RasEngine() : RasEngine(SystemRasApi(), nullptr) {}
 
