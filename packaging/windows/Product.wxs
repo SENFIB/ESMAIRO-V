@@ -31,7 +31,10 @@
       <Directory Id="ProgramFiles64Folder">
         <Directory Id="INSTALLFOLDER" Name="ESMAIRO V" />
       </Directory>
-      <Directory Id="CommonProgramMenuFolder">
+      <!-- ProgramMenuFolder is the Windows Installer standard directory. With
+           InstallScope=perMachine it resolves to the common Start Menu. The
+           prior custom CommonProgramMenuFolder id did not resolve there. -->
+      <Directory Id="ProgramMenuFolder">
         <Directory Id="ApplicationProgramsFolder" Name="ESMAIRO V" />
       </Directory>
     </Directory>
