@@ -129,8 +129,16 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          report = Path('reports/android-build.txt')
-          lines = report.read_text(errors='replace').splitlines() if report.exists() else []
+          reports = [
+              Path('reports/android-build.txt'),
+              Path('reports/android-unit-tests.txt'),
+          ]
+          lines = [
+              line
+              for report in reports
+              if report.exists()
+              for line in report.read_text(errors='replace').splitlines()
+          ]
           indices = [index for index, line in enumerate(lines) if any(
               token in line.lower()
               for token in ('error', 'fatal', 'failed', 'exception', 'unresolved', 'aar metadata')

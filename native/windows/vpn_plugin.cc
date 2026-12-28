@@ -8,6 +8,8 @@
 #include <flutter/plugin_registrar_windows.h>
 #include <flutter/standard_method_codec.h>
 
+#include <ws2def.h>
+#include <ws2ipdef.h>
 #include <iphlpapi.h>
 #include <raserror.h>
 #include <ws2tcpip.h>

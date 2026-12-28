@@ -3,6 +3,7 @@
 #include "openvpn_process_engine.h"
 
 #include <accctrl.h>
+#include <ws2ipdef.h>
 #include <iphlpapi.h>
 #include <sddl.h>
 #include <shlwapi.h>
@@ -150,7 +151,7 @@ bool ApplyPrivateAcl(const std::wstring& path, std::wstring* error,
     access[index].Trustee.TrusteeForm = TRUSTEE_IS_SID;
     access[index].Trustee.TrusteeType =
         index == 0 ? TRUSTEE_IS_USER : TRUSTEE_IS_WELL_KNOWN_GROUP;
-    access[index].Trustee.ptstr = reinterpret_cast<wchar_t*>(sids[index]);
+    access[index].Trustee.ptstrName = reinterpret_cast<wchar_t*>(sids[index]);
   }
   PACL acl = nullptr;
   DWORD result = SetEntriesInAclW(static_cast<ULONG>(access.size()),

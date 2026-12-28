@@ -98,7 +98,7 @@ class AndroidVpnPolicyTest {
     @Test
     fun unsupportedProtocolAndSplitModeAreRejected() {
         assertEquals(
-            "ENGINE_NOT_AVAILABLE",
+            "DEPENDENCY_MISSING",
             AndroidVpnPolicy.validateConnect(
                 34,
                 "openvpn",
