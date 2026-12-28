@@ -18,8 +18,8 @@
         Schedule="afterInstallInitialize" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
-    <Property Id="ARPNOMODIFY" Value="1" />
-    <Property Id="ARPNOREPAIR" Value="1" />
+    <!-- WixUI_InstallDir supplies the ARP properties as well as the dialogs;
+         declaring them again here produces duplicate WiX linker symbols. -->
     <!-- The previous package had no MSI UI tables, so a normal double-click
          could complete with no visible wizard. WixUI_InstallDir provides an
          explicit welcome, destination, progress, and completion flow while
