@@ -48,14 +48,14 @@ void main() {
       'protocols': ['ikev2'],
       'engineDiagnostics': {
         'openvpn': {'availability': 'dependencyMissing'},
-        'softether': {'availability': 'unavailable'},
+        'softEther': {'availability': 'unavailable'},
       },
     });
 
     expect(capabilities.dependencyMissingProtocols, contains(VpnType.openvpn));
     expect(
       capabilities.dependencyMissingProtocols,
-      isNot(contains(VpnType.softether)),
+      isNot(contains(VpnType.softEther)),
     );
     expect(capabilities.protocols, isNot(contains(VpnType.openvpn)));
   });
