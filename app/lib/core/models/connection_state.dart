@@ -1,3 +1,5 @@
+import 'package:esmairo_v/core/models/split_rule.dart';
+
 /// Connection lifecycle states (matches the brief exactly).
 enum ConnectionStatus {
   disconnected,

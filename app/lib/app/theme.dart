@@ -16,7 +16,7 @@ class AppThemes {
     );
     return base.copyWith(
       scaffoldBackgroundColor: const Color(0xFFF5F7FA),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         color: Colors.white,
