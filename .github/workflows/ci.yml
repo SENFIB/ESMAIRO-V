@@ -75,11 +75,8 @@ jobs:
           java-version: '17'
       - uses: android-actions/setup-android@v4
         with:
-          packages: |
-            platform-tools
-            platforms;android-36
-            build-tools;36.0.0
-            ndk;27.0.12077973
+          # setup-android splits this input on literal spaces.
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;27.0.12077973'
       - run: flutter --version
       - run: flutter pub get
       - name: Build Android APK

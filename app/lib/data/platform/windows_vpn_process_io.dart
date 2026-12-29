@@ -19,7 +19,7 @@ class WindowsVpnProcess {
   final _stderr = <String>[];
 
   Process? _process;
-  StreamSubscription<List<int>>? _stdoutSubscription;
+  StreamSubscription<String>? _stdoutSubscription;
   StreamSubscription<List<int>>? _stderrSubscription;
   Future<void>? _startFuture;
   int _nextId = 1;
@@ -83,7 +83,10 @@ class WindowsVpnProcess {
   Future<void> _ensureStarted() async {
     if (_disposed) throw VpnProcessException('Windows VPN transport is disposed');
     if (_process != null) return;
-    if (_startFuture != null) return _startFuture;
+    if (_startFuture != null) {
+      await _startFuture;
+      return;
+    }
     _startFuture = _start();
     try {
       await _startFuture;
