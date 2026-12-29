@@ -14,7 +14,7 @@ data class IpNetwork(val address: InetAddress, val prefixLength: Int) {
         val mask = if (shift == 0) BigInteger.ONE.shiftLeft(bits).subtract(BigInteger.ONE)
         else BigInteger.ONE.shiftLeft(bits).subtract(BigInteger.ONE)
             .shiftLeft(shift).and(BigInteger.ONE.shiftLeft(bits).subtract(BigInteger.ONE))
-        return toBigInteger(address).and(mask) == toBigInteger(other.address).and(mask)
+        return IpRules.toBigInteger(address).and(mask) == IpRules.toBigInteger(other.address).and(mask)
     }
 
     override fun toString(): String = "${address.hostAddress}/$prefixLength"

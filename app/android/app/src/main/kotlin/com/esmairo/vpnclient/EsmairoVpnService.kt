@@ -104,10 +104,20 @@ class EsmairoVpnService : VpnService() {
             for (i in 0 until customDns.length()) {
                 configuredDns.add(InetAddresses.parse(customDns.getString(i)))
             }
-            val dns = configuredDns.toList()
             val ipv4 = parsedRequest.settings.optBoolean("ipv4", true)
             val ipv6 = parsedRequest.settings.optBoolean("ipv6", true)
             require(ipv4 || ipv6) { "At least one IP family must be enabled" }
+            // Adding an address, route, or DNS server implicitly enables its
+            // family in VpnService. Filter all of them so a disabled family
+            // remains blocked instead of being accidentally allowed here.
+            val dns = configuredDns.toList().filter { address ->
+                (ipv4 && address.address.size == 4) || (ipv6 && address.address.size == 16)
+            }
+            val tunnelAddresses = config.`interface`.addresses.filter { network ->
+                (ipv4 && network.address.address.size == 4) ||
+                    (ipv6 && network.address.address.size == 16)
+            }
+            require(tunnelAddresses.isNotEmpty()) { "No tunnel address for the enabled IP families" }
             val plan = RoutePlanner.plan(
                 mode = parsedRequest.mode,
                 baseRoutes = baseRoutes,
@@ -140,8 +150,8 @@ class EsmairoVpnService : VpnService() {
                     setBlocking(true)
                     setMetered(false)
                 }
-                for (address in config.`interface`.addresses) {
-                    addAddress(address.address, address.mask)
+                for (network in tunnelAddresses) {
+                    addAddress(network.address, network.mask)
                 }
                 for (server in dns) addDnsServer(server.hostAddress)
                 for (domain in config.`interface`.dnsSearchDomains) addSearchDomain(domain)
@@ -149,24 +159,22 @@ class EsmairoVpnService : VpnService() {
                 for (pkg in plan.allowedApps) addAllowedApplication(pkg)
                 for (pkg in plan.disallowedApps) addDisallowedApplication(pkg)
                 setMtu(mtu)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    // allowFamily/disallowFamily control direct traffic outside
-                    // the routes. A full-tunnel Kill Switch must retain the
-                    // default block-all behavior for enabled families.
-                    val fullLockdown = parsedRequest.mode == "full" &&
-                        parsedRequest.settings.optBoolean("killSwitch", false) &&
-                        config.peers.size == 1 &&
-                        baseRoutes.any { route ->
-                            route.prefixLength == 0 &&
-                                ((ipv4 && route.isIpv4) || (ipv6 && !route.isIpv4))
-                        }
-                    if (fullLockdown) {
-                        if (!ipv4) disallowFamily(OsConstants.AF_INET)
-                        if (!ipv6) disallowFamily(OsConstants.AF_INET6)
-                    } else {
-                        if (ipv4) allowFamily(OsConstants.AF_INET) else disallowFamily(OsConstants.AF_INET)
-                        if (ipv6) allowFamily(OsConstants.AF_INET6) else disallowFamily(OsConstants.AF_INET6)
+                // There is no disallowFamily API. A family is blocked by
+                // default when it has no address, route, or DNS server; the
+                // lists above are filtered accordingly. In split/bypass modes
+                // explicitly allow only enabled families to use the underlying
+                // network. A single-peer full-tunnel Kill Switch keeps the
+                // default-route behavior instead of opening a fall-through.
+                val fullLockdown = parsedRequest.mode == "full" &&
+                    parsedRequest.settings.optBoolean("killSwitch", false) &&
+                    config.peers.size == 1 &&
+                    plan.routes.any { route ->
+                        route.prefixLength == 0 &&
+                            ((ipv4 && route.isIpv4) || (ipv6 && !route.isIpv4))
                     }
+                if (!fullLockdown) {
+                    if (ipv4) allowFamily(OsConstants.AF_INET)
+                    if (ipv6) allowFamily(OsConstants.AF_INET6)
                 }
                 setUnderlyingNetworks(null)
             }
@@ -178,15 +186,27 @@ class EsmairoVpnService : VpnService() {
             }
             val tun = builder.establish()
                 ?: throw IllegalStateException("VpnService.establish() returned null; VPN permission is required")
-            val retainedBlackhole: ParcelFileDescriptor
-            val engineFd: Int
-            try {
-                retainedBlackhole = ParcelFileDescriptor.adoptFd(Os.dup(tun.fileDescriptor))
-                engineFd = tun.detachFd()
+            val engineFd = try {
+                tun.detachFd()
             } catch (t: Throwable) {
                 runCatching { tun.close() }
                 throw t
             }
+            val duplicateFd = try {
+                Os.dup(engineFd)
+            } catch (t: Throwable) {
+                runCatching { Os.close(engineFd) }
+                throw t
+            }
+            val retainedBlackhole = try {
+                ParcelFileDescriptor.adoptFd(duplicateFd)
+            } catch (t: Throwable) {
+                runCatching { Os.close(duplicateFd) }
+                runCatching { Os.close(engineFd) }
+                throw t
+            }
+            // detachFd transferred ownership of engineFd to the native engine;
+            // adoptFd transferred ownership of duplicateFd to blackhole.
             runCatching { tun.close() }
             blackhole = retainedBlackhole
             val handle = WireGuardNative.turnOn("esmairo-vpn", engineFd, userspaceConfig)
