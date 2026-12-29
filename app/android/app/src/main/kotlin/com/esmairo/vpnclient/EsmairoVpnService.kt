@@ -12,7 +12,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
-import android.system.Os
 import android.system.OsConstants
 import androidx.core.app.NotificationCompat
 import com.wireguard.config.Config
@@ -186,27 +185,21 @@ class EsmairoVpnService : VpnService() {
             }
             val tun = builder.establish()
                 ?: throw IllegalStateException("VpnService.establish() returned null; VPN permission is required")
-            val engineFd = try {
-                tun.detachFd()
+            // Duplicate while tun still owns the original descriptor, then
+            // transfer only the original integer fd to the native engine.
+            val retainedBlackhole = try {
+                tun.dup() ?: throw IllegalStateException("Could not duplicate the VPN descriptor")
             } catch (t: Throwable) {
                 runCatching { tun.close() }
                 throw t
             }
-            val duplicateFd = try {
-                Os.dup(engineFd)
+            val engineFd = try {
+                tun.detachFd()
             } catch (t: Throwable) {
-                runCatching { Os.close(engineFd) }
+                runCatching { retainedBlackhole.close() }
+                runCatching { tun.close() }
                 throw t
             }
-            val retainedBlackhole = try {
-                ParcelFileDescriptor.adoptFd(duplicateFd)
-            } catch (t: Throwable) {
-                runCatching { Os.close(duplicateFd) }
-                runCatching { Os.close(engineFd) }
-                throw t
-            }
-            // detachFd transferred ownership of engineFd to the native engine;
-            // adoptFd transferred ownership of duplicateFd to blackhole.
             runCatching { tun.close() }
             blackhole = retainedBlackhole
             val handle = WireGuardNative.turnOn("esmairo-vpn", engineFd, userspaceConfig)

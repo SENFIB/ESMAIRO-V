@@ -185,7 +185,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           function Invoke-WixTool {
             param([string]$Tool, [string[]]$Arguments)
-            $output = @(& $Tool @Arguments 2>&1)
+            $output = @(& $Tool @Arguments *>&1)
             $exitCode = $LASTEXITCODE
             $log = Join-Path artifacts "$Tool.log"
             if ($output.Count -gt 0) {
@@ -206,7 +206,7 @@ jobs:
             Invoke-WixTool -Tool heat -Arguments @('dir', $appDir, '-cg', 'AppComponents', '-gg', '-sf', '-srd', '-dr', 'INSTALLFOLDER', '-var', 'var.AppDir', '-out', 'artifacts/app-files.wxs')
             Invoke-WixTool -Tool candle -Arguments @('native/windows/installer/esmairo.wxs', 'artifacts/app-files.wxs', '-arch', 'x64', "-dAppDir=$appDir", '-out', 'artifacts/')
             $objects = Get-ChildItem artifacts -Filter '*.wixobj' | ForEach-Object FullName
-            Invoke-WixTool -Tool light -Arguments ($objects + @("-dAppDir=$appDir", '-out', 'artifacts/ESMAIRO-V-Setup.msi'))
+            Invoke-WixTool -Tool light -Arguments ($objects + @('-arch', 'x64', "-dAppDir=$appDir", '-out', 'artifacts/ESMAIRO-V-Setup.msi'))
           } catch {
             Write-Output "::error::MSI packaging: $($_.Exception.Message)"
             throw
