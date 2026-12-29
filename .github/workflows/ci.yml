@@ -110,13 +110,19 @@ jobs:
       - name: Android unit tests
         run: |
           set -o pipefail
-          cd android && ./gradlew testDebugUnitTest 2>&1 | tee /tmp/esmairo-android-tests.log
+          cd android && ./gradlew testDebugUnitTest --console=plain --stacktrace 2>&1 | tee /tmp/esmairo-android-tests.log
       - name: Publish Android test diagnostics
         if: failure()
         run: |
           if [ -f /tmp/esmairo-android-tests.log ]; then
-            tail -200 /tmp/esmairo-android-tests.log | while IFS= read -r line; do
+            # The actionable compiler/dependency error can occur well before
+            # Gradle's final summary. Emit matching lines from the whole log,
+            # then retain a short tail for the build result.
+            grep -n -E -i 'what went wrong|execution failed|could not|failed|failure|exception|caused by|error|compilation|resolve|unsatisfied|no such|cannot|can.t' /tmp/esmairo-android-tests.log | head -100 | while IFS= read -r line; do
               [ -z "$line" ] || echo "::error::Android tests: $line"
+            done || true
+            tail -80 /tmp/esmairo-android-tests.log | while IFS= read -r line; do
+              [ -z "$line" ] || echo "::error::Android tests tail: $line"
             done
           fi
           mkdir -p "$GITHUB_WORKSPACE/ci-logs"
