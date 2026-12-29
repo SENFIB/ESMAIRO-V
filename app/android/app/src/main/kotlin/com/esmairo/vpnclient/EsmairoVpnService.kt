@@ -16,13 +16,10 @@ import android.system.OsConstants
 import androidx.core.app.NotificationCompat
 import com.wireguard.config.Config
 import com.wireguard.config.InetAddresses
-import com.wireguard.config.InetNetwork
 import org.json.JSONArray
-import org.json.JSONObject
 import java.io.FileInputStream
 import java.net.InetAddress
 import java.time.Instant
-import java.util.Collections
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -74,20 +71,27 @@ class EsmairoVpnService : VpnService() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (running || engineHandle >= 0 || blackhole != null) {
+            emitState("error", errorMessage = "Disconnect the active tunnel or its Kill Switch before reconnecting")
+            return START_NOT_STICKY
+        }
         lastRequestJson = requestJson
         cleanStop = false
         startForeground(NOTIF_ID, buildNotification("Connecting…"))
         emitState("connecting")
         executor.execute { establish(requestJson) }
-        return START_STICKY
+        // Never restart into a null intent: doing so could discard the only
+        // in-memory secrets or leave a kill-switch fd without its owner.
+        return START_NOT_STICKY
     }
 
     private fun establish(requestJson: String) {
         var request: NativeRequest? = null
         try {
-            request = NativeRequest.parse(requestJson)
-            currentRequest = request
-            val config = buildAndValidateConfig(request)
+            val parsedRequest = NativeRequest.parse(requestJson)
+            request = parsedRequest
+            currentRequest = parsedRequest
+            val config = buildAndValidateConfig(parsedRequest)
             val baseRoutes = config.peers.flatMap { peer ->
                 peer.allowedIps.map { network ->
                     IpNetwork(network.address, network.mask)
@@ -95,20 +99,20 @@ class EsmairoVpnService : VpnService() {
             }
             val configuredDns = linkedSetOf<InetAddress>()
             configuredDns.addAll(config.`interface`.dnsServers)
-            val customDns = request.settings.optJSONArray("customDns") ?: JSONArray()
+            val customDns = parsedRequest.settings.optJSONArray("customDns") ?: JSONArray()
             for (i in 0 until customDns.length()) {
                 configuredDns.add(InetAddresses.parse(customDns.getString(i)))
             }
             val dns = configuredDns.toList()
-            val ipv4 = request.settings.optBoolean("ipv4", true)
-            val ipv6 = request.settings.optBoolean("ipv6", true)
+            val ipv4 = parsedRequest.settings.optBoolean("ipv4", true)
+            val ipv6 = parsedRequest.settings.optBoolean("ipv6", true)
             require(ipv4 || ipv6) { "At least one IP family must be enabled" }
             val plan = RoutePlanner.plan(
-                mode = request.mode,
+                mode = parsedRequest.mode,
                 baseRoutes = baseRoutes,
-                rules = request.rules,
+                rules = parsedRequest.rules,
                 dnsServers = dns,
-                dnsLeakProtection = request.settings.optBoolean("dnsLeakProtection", false),
+                dnsLeakProtection = parsedRequest.settings.optBoolean("dnsLeakProtection", false),
                 ipv4 = ipv4,
                 ipv6 = ipv6,
             )
@@ -126,7 +130,7 @@ class EsmairoVpnService : VpnService() {
                 }
             }
             val userspaceConfig = config.toWgUserspaceString()
-            val mtu = request.settings.optInt("mtu", config.`interface`.mtu.orElse(1420))
+            val mtu = parsedRequest.settings.optInt("mtu", config.`interface`.mtu.orElse(1420))
             require(mtu in 576..65535) { "MTU must be between 576 and 65535" }
 
             val builder = Builder().apply {
@@ -145,8 +149,23 @@ class EsmairoVpnService : VpnService() {
                 for (pkg in plan.disallowedApps) addDisallowedApplication(pkg)
                 setMtu(mtu)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    if (ipv4) allowFamily(OsConstants.AF_INET) else disallowFamily(OsConstants.AF_INET)
-                    if (ipv6) allowFamily(OsConstants.AF_INET6) else disallowFamily(OsConstants.AF_INET6)
+                    // allowFamily/disallowFamily control direct traffic outside
+                    // the routes. A full-tunnel Kill Switch must retain the
+                    // default block-all behavior for enabled families.
+                    val fullLockdown = parsedRequest.mode == "full" &&
+                        parsedRequest.settings.optBoolean("killSwitch", false) &&
+                        config.peers.size == 1 &&
+                        baseRoutes.any { route ->
+                            route.prefixLength == 0 &&
+                                ((ipv4 && route.isIpv4) || (ipv6 && !route.isIpv4))
+                        }
+                    if (fullLockdown) {
+                        if (!ipv4) disallowFamily(OsConstants.AF_INET)
+                        if (!ipv6) disallowFamily(OsConstants.AF_INET6)
+                    } else {
+                        if (ipv4) allowFamily(OsConstants.AF_INET) else disallowFamily(OsConstants.AF_INET)
+                        if (ipv6) allowFamily(OsConstants.AF_INET6) else disallowFamily(OsConstants.AF_INET6)
+                    }
                 }
                 setUnderlyingNetworks(null)
             }
@@ -198,10 +217,19 @@ class EsmairoVpnService : VpnService() {
         } catch (t: Throwable) {
             val message = t.message ?: t.javaClass.simpleName
             running = false
-            stopEngineAndBlackhole(restoreNetwork = true)
-            emitState("error", errorMessage = message)
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            val killSwitch = request?.settings?.optBoolean("killSwitch", false) == true
+            if (killSwitch && blackhole != null) {
+                // The TUN interface already exists. Keep a duplicate fd alive
+                // and drain it instead of closing the interface and leaking.
+                stopEngineOnly()
+                startBlackholeDrain()
+                emitState("error", errorMessage = "$message; Kill Switch remains active")
+            } else {
+                stopEngineAndBlackhole(restoreNetwork = true)
+                emitState("error", errorMessage = message)
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
         }
     }
 
@@ -313,15 +341,20 @@ class EsmairoVpnService : VpnService() {
         drainThread?.start()
     }
 
-    private fun stopEngineAndBlackhole(restoreNetwork: Boolean) {
+    private fun stopEngineOnly() {
         watchdogTask?.cancel(false)
         watchdogTask = null
         val handle = engineHandle
         engineHandle = -1
         if (handle >= 0) runCatching { WireGuardNative.turnOff(handle) }
+    }
+
+    private fun stopEngineAndBlackhole(restoreNetwork: Boolean) {
+        stopEngineOnly()
+        if (!restoreNetwork) return
         val fd = blackhole
         blackhole = null
-        if (restoreNetwork && fd != null) runCatching { fd.close() }
+        runCatching { fd?.close() }
         drainThread?.interrupt()
         drainThread = null
     }
@@ -343,11 +376,50 @@ class EsmairoVpnService : VpnService() {
         super.onRevoke()
     }
 
-    override fun onDestroy() {
+    /** Marks an explicit user disconnect so onDestroy does not retain a blackhole. */
+    fun requestDisconnect() {
+        cleanStop = true
+    }
+
+    fun handleNetworkChange(context: Context) {
+        val request = currentRequest ?: return
+        val reconnect = request.settings.optBoolean("autoReconnect", false)
+        if (request.settings.optBoolean("killSwitch", false)) {
+            // A network change invalidates the upstream route. Stop forwarding
+            // but retain the blackhole; automatic reconnection is deliberately
+            // not attempted until the user explicitly reconnects.
+            running = false
+            stopEngineOnly()
+            startBlackholeDrain()
+            emitState("error", errorMessage = "Network changed; Kill Switch remains active")
+            return
+        }
+        val requestJson = lastRequestJson
+        cleanStop = true
         shutdown()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        if (reconnect && requestJson != null) {
+            cleanStop = false
+            reconnect(context)
+        } else {
+            stopSelf()
+        }
+    }
+
+    override fun onDestroy() {
+        val retainBlackhole = !cleanStop && blackhole != null &&
+            currentRequest?.settings?.optBoolean("killSwitch", false) == true
+        if (retainBlackhole) {
+            running = false
+            stopEngineOnly()
+            startBlackholeDrain()
+            emitState("error", errorMessage = "VPN service stopped; Kill Switch blackhole remains active")
+        } else {
+            shutdown()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        }
         executor.shutdownNow()
         watchdog.shutdownNow()
-        stopForeground(STOP_FOREGROUND_REMOVE)
         if (instance === this) instance = null
         super.onDestroy()
     }
@@ -414,6 +486,7 @@ class EsmairoVpnService : VpnService() {
 
     private fun buildNotification(text: String): Notification {
         val launch = packageManager.getLaunchIntentForPackage(packageName)
+            ?: Intent(this, MainActivity::class.java)
         val pending = PendingIntent.getActivity(
             this,
             0,
@@ -448,10 +521,7 @@ class EsmairoVpnService : VpnService() {
         }
 
         fun onNetworkChange(context: Context) {
-            val service = instance
-            if (service?.currentRequest?.settings?.optBoolean("autoReconnect", false) == true) {
-                reconnect(context)
-            }
+            instance?.handleNetworkChange(context)
         }
     }
 }

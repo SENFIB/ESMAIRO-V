@@ -20,10 +20,12 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
         when (call.method) {
             "connect" -> handleConnect(call, result)
             "disconnect" -> {
-                val stopped = activity.stopService(Intent(activity, EsmairoVpnService::class.java))
-                if (!stopped && EsmairoVpnService.instance == null) {
+                val service = EsmairoVpnService.instance
+                if (service == null) {
                     result.error("NOT_CONNECTED", "No active VPN service", null)
                 } else {
+                    service.requestDisconnect()
+                    activity.stopService(Intent(activity, EsmairoVpnService::class.java))
                     result.success(null)
                 }
             }

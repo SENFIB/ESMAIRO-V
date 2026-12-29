@@ -14,10 +14,8 @@ add_subdirectory("${EPHEMERAL_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/ephemeral")
 set(WRAPPER_DIR "${EPHEMERAL_DIR}/cpp_client_wrapper")
 target_include_directories(${WRAPPER_DIR} INTERFACE "${WRAPPER_DIR}")
 
-# --- ESMAIRO-V: include the native VPN engine from native/windows ---
-set(ESMAIRO_NATIVE "${CMAKE_SOURCE_DIR}/../../native/windows")
-add_library(esmairo_vpn_engine STATIC
-  "${ESMAIRO_NATIVE}/wintun_engine.cpp")
+# The Windows VPN transport is implemented by native/windows/wghelper. Dart
+# starts that helper directly; no placeholder C++ Wintun engine is linked here.
 
 add_executable(${BINARY_NAME} WIN32
   "flutter_window.cpp"
@@ -30,6 +28,5 @@ add_executable(${BINARY_NAME} WIN32
 )
 
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
-target_link_libraries(${BINARY_NAME} PRIVATE esmairo_vpn_engine)
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}/../..")
 target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")

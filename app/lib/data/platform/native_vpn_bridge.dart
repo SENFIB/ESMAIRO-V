@@ -6,18 +6,26 @@ import 'package:esmairo_v/core/models/network_settings.dart';
 import 'package:esmairo_v/core/models/split_rule.dart';
 import 'package:esmairo_v/core/models/vpn_profile.dart';
 
-/// Bridge to the native VPN engine (Android Kotlin / Windows C++).
+import 'windows_vpn_process_stub.dart'
+    if (dart.library.io) 'windows_vpn_process_io.dart' as windows_process;
+
+/// Bridge to the native VPN engine.
 ///
-/// Uses a [MethodChannel] for commands and an [EventChannel] for live state/stats.
-/// On platforms where the native plugin is absent (e.g. `flutter test` on Linux or
-/// the desktop dev host without the engine), calls surface a clear, non-faking error
-/// instead of pretending to connect.
+/// Android uses the Kotlin MethodChannel/EventChannel API. Windows uses the
+/// same JSON contract with a native Go helper process, which owns Wintun and
+/// wireguard-go. Neither path emits a successful connection before the native
+/// engine has completed its setup.
 class NativeVpnBridge {
   static const MethodChannel _channel = MethodChannel('esmairo_v/vpn');
   static const EventChannel _stateChannel = EventChannel('esmairo_v/vpn/state');
   static const EventChannel _statsChannel = EventChannel('esmairo_v/vpn/stats');
 
-  NativeVpnBridge();
+  final windows_process.WindowsVpnProcess _windowsProcess;
+
+  NativeVpnBridge({windows_process.WindowsVpnProcess? windowsProcess})
+      : _windowsProcess = windowsProcess ?? windows_process.WindowsVpnProcess();
+
+  bool get _isWindows => windows_process.WindowsVpnProcess.isSupported;
 
   Future<void> connect({
     required VpnProfile profile,
@@ -27,9 +35,8 @@ class NativeVpnBridge {
     Map<String, String> secrets = const {},
   }) async {
     try {
-      // A single JSON request keeps the Dart, Kotlin and Windows native
-      // contracts identical. Secrets are included only in this in-memory request;
-      // profile persistence and export continue to use the sanitized serializer.
+      // Secrets are included only in this in-memory request. Profile persistence
+      // and export continue to use the sanitized serializer.
       final request = <String, dynamic>{
         'profile': profile.toJson(),
         'rules': rules.map((r) => r.toJson()).toList(),
@@ -37,14 +44,21 @@ class NativeVpnBridge {
         'settings': settings.toJson(),
         'secrets': secrets,
       };
+      final requestJson = jsonEncode(request);
+      if (_isWindows) {
+        await _windowsProcess.connect(requestJson);
+        return;
+      }
       await _channel.invokeMethod<void>('connect', {
-        'requestJson': jsonEncode(request),
+        'requestJson': requestJson,
         // Keep the original fields for older native runners and diagnostics.
         'profile': profile.toJson(),
         'rules': rules.map((r) => r.toJson()).toList(),
         'mode': mode.name,
         'settings': settings.toJson(),
       });
+    } on windows_process.VpnProcessException catch (e) {
+      throw VpnEngineException(e.message);
     } on PlatformException catch (e) {
       throw VpnEngineException(
         'Native VPN engine error: ${e.message ?? e.code}. '
@@ -60,28 +74,39 @@ class NativeVpnBridge {
 
   Future<void> disconnect() async {
     try {
+      if (_isWindows) {
+        await _windowsProcess.disconnect();
+        return;
+      }
       await _channel.invokeMethod<void>('disconnect');
+    } on windows_process.VpnProcessException catch (e) {
+      throw VpnEngineException(e.message);
     } on MissingPluginException {
       // No-op on unsupported platforms.
-    } on PlatformException {
-      rethrow;
     }
   }
 
   Future<void> reconnectLast() async {
     try {
+      if (_isWindows) {
+        await _windowsProcess.reconnectLast();
+        return;
+      }
       await _channel.invokeMethod<void>('reconnectLast');
+    } on windows_process.VpnProcessException catch (e) {
+      throw VpnEngineException(e.message);
     } on MissingPluginException {
       // No-op on unsupported platforms.
     }
   }
 
-  /// Enumerate installed apps for per-app tunneling. Returns an empty list on
-  /// platforms without the native backend (so the UI can show a clear hint).
+  /// Enumerate installed applications through the native OS layer.
   Future<List<InstalledApp>> listApps() async {
     try {
-      final result = await _channel.invokeMethod<List<dynamic>>('listApps');
-      return (result ?? [])
+      final result = _isWindows
+          ? await _windowsProcess.listApps()
+          : await _channel.invokeMethod<List<dynamic>>('listApps');
+      return (result ?? const [])
           .whereType<Map<dynamic, dynamic>>()
           .map((e) => InstalledApp(
                 name: (e['name'] as String?) ?? 'Unknown',
@@ -89,14 +114,19 @@ class NativeVpnBridge {
                 path: (e['path'] as String?) ?? '',
               ))
           .toList();
+    } on windows_process.VpnProcessException catch (e) {
+      throw VpnEngineException(e.message);
     } on MissingPluginException {
       return const [];
-    } on PlatformException {
-      return const [];
+    } on PlatformException catch (e) {
+      throw VpnEngineException('Could not enumerate installed applications: ${e.message}');
     }
   }
 
   Stream<ConnectionStateData> get stateStream {
+    if (_isWindows) {
+      return _windowsProcess.stateStream.map(_parseState);
+    }
     return _stateChannel.receiveBroadcastStream().map((e) {
       final map = jsonDecode(jsonEncode(e)) as Map<String, dynamic>;
       return _parseState(map);
@@ -104,16 +134,21 @@ class NativeVpnBridge {
   }
 
   Stream<TransferStats> get statsStream {
+    if (_isWindows) {
+      return _windowsProcess.statsStream.map(_parseStats);
+    }
     return _statsChannel.receiveBroadcastStream().map((e) {
       final map = jsonDecode(jsonEncode(e)) as Map<String, dynamic>;
-      return TransferStats(
+      return _parseStats(map);
+    });
+  }
+
+  static TransferStats _parseStats(Map<String, dynamic> map) => TransferStats(
         rxTotalBytes: (map['rxTotalBytes'] as num? ?? 0).toInt(),
         txTotalBytes: (map['txTotalBytes'] as num? ?? 0).toInt(),
         rxSpeedBps: (map['rxSpeedBps'] as num? ?? 0).toDouble(),
         txSpeedBps: (map['txSpeedBps'] as num? ?? 0).toDouble(),
       );
-    });
-  }
 
   static ConnectionStateData _parseState(Map<String, dynamic> m) {
     final status = ConnectionStatus.values.firstWhere(
@@ -142,8 +177,11 @@ class NativeVpnBridge {
   /// Snapshot of the OS route table (text). Requires the native engine.
   Future<String> fetchRouteTable() async {
     try {
-      final r = await _channel.invokeMethod<String>('getRouteTable');
-      return r ?? '(empty)';
+      if (_isWindows) return await _windowsProcess.getRouteTable();
+      final result = await _channel.invokeMethod<String>('getRouteTable');
+      return result ?? '(empty)';
+    } on windows_process.VpnProcessException catch (e) {
+      throw VpnEngineException(e.message);
     } on MissingPluginException {
       return '(route table requires the native engine on Android / Windows)';
     } on PlatformException {
@@ -154,8 +192,13 @@ class NativeVpnBridge {
   /// Current DNS configuration/status. Requires the native engine.
   Future<Map<String, dynamic>> fetchDnsStatus() async {
     try {
-      final r = await _channel.invokeMethod<Map<dynamic, dynamic>>('getDnsStatus');
-      return Map<String, dynamic>.from(r ?? {});
+      if (_isWindows) {
+        return Map<String, dynamic>.from(await _windowsProcess.getDnsStatus());
+      }
+      final result = await _channel.invokeMethod<Map<dynamic, dynamic>>('getDnsStatus');
+      return Map<String, dynamic>.from(result ?? {});
+    } on windows_process.VpnProcessException catch (e) {
+      throw VpnEngineException(e.message);
     } on MissingPluginException {
       return const {'status': 'unavailable'};
     } on PlatformException {
@@ -166,11 +209,19 @@ class NativeVpnBridge {
   /// Trigger a network-change handling cycle (used to test reconnect logic).
   Future<void> simulateNetworkChange() async {
     try {
+      if (_isWindows) {
+        await _windowsProcess.simulateNetworkChange();
+        return;
+      }
       await _channel.invokeMethod<void>('simulateNetworkChange');
+    } on windows_process.VpnProcessException catch (e) {
+      throw VpnEngineException(e.message);
     } on MissingPluginException {
       // No-op on unsupported platforms.
     }
   }
+
+  void dispose() => _windowsProcess.dispose();
 }
 
 class VpnEngineException implements Exception {

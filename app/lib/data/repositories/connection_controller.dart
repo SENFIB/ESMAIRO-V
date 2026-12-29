@@ -19,6 +19,7 @@ class ConnectionController extends ChangeNotifier {
 
   ConnectionStateData _state = const ConnectionStateData();
   TransferStats _stats = const TransferStats();
+  String? _pendingProfileId;
 
   ConnectionController({
     required this.bridge,
@@ -37,6 +38,11 @@ class ConnectionController extends ChangeNotifier {
   void _onState(ConnectionStateData s) {
     _state = s;
     if (s.status == ConnectionStatus.connected) {
+      final pendingId = _pendingProfileId;
+      if (pendingId != null) {
+        _pendingProfileId = null;
+        profiles.markConnected(pendingId);
+      }
       _log(LogLevel.success, LogCategory.connection,
           'Connected to ${s.serverName ?? "server"} (${s.activeProtocol ?? "vpn"})');
     } else if (s.status == ConnectionStatus.disconnected) {
@@ -60,6 +66,7 @@ class ConnectionController extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    _pendingProfileId = profile.id;
     _log(LogLevel.info, LogCategory.connection, 'Connecting to "${profile.name}"…');
     try {
       final secrets = <String, String>{};
@@ -84,8 +91,10 @@ class ConnectionController extends ChangeNotifier {
         settings: settings.network,
         secrets: secrets,
       );
-      await profiles.markConnected(profile.id);
+      // The native engine emits "connected" only after transport setup. Do not
+      // mark the profile connected when the method merely returns "connecting".
     } on VpnEngineException catch (e) {
+      _pendingProfileId = null;
       _state = _state.copyWith(status: ConnectionStatus.error, errorMessage: e.message);
       _log(LogLevel.error, LogCategory.connection, e.message);
       notifyListeners();

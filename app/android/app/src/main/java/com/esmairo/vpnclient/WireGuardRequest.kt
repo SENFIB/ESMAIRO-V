@@ -78,8 +78,11 @@ object RoutePlanner {
         require(mode in setOf("full", "split", "bypass")) { "Unknown tunnel mode: $mode" }
         val enabled = rules.filter { it.enabled }.sortedByDescending { it.priority }
         val appRules = enabled.filter { it.type == "app" }
-        val networkRules = enabled.filter { it.type == "domain" || it.type == "ipRange" }
+        val networkRules = enabled.filter { it.type == "domain" || it.type == "ip" || it.type == "cidr" || it.type == "ipRange" }
         require(appRules.size + networkRules.size == enabled.size) { "Unknown rule type" }
+        require(networkRules.none { it.type == "domain" }) {
+            "Domain/subdomain rules require a DNS-aware forwarding engine; this VpnService backend does not support them"
+        }
         val familyRoutes = baseRoutes.filter { (ipv4 && it.isIpv4) || (ipv6 && !it.isIpv4) }
         require(familyRoutes.isNotEmpty()) { "No routes for the enabled IP families" }
 
