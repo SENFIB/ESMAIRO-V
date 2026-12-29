@@ -78,7 +78,7 @@ jobs:
       - uses: android-actions/setup-android@v4
         with:
           # setup-android splits this input on literal spaces.
-          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;27.0.12077973'
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;27.0.12077973 cmake;3.22.1'
       - run: flutter --version
       - run: flutter pub get
       - name: Build Android APK
@@ -147,8 +147,14 @@ jobs:
         run: |
           $log = Join-Path $env:TEMP 'esmairo-windows-build.log'
           if (Test-Path $log) {
-            Get-Content $log | Select-Object -Last 120 | ForEach-Object {
-              if ($_.Trim()) { Write-Output "::error::Windows build: $_" }
+            $lines = @(Get-Content $log)
+            $errors = @($lines | Where-Object { $_ -match '(?i)error|exception|failed|could not|cannot|unsupported|missing|not found' })
+            if ($errors.Count -gt 0) {
+              $errors | Select-Object -Last 80 | ForEach-Object { Write-Output "::error::Windows build: $_" }
+            } else {
+              $lines | Select-Object -Last 120 | ForEach-Object {
+                if ($_.Trim()) { Write-Output "::error::Windows build: $_" }
+              }
             }
           }
       - name: Install WiX if needed
@@ -171,10 +177,10 @@ jobs:
           New-Item -ItemType Directory -Force -Path artifacts | Out-Null
           & heat dir $appDir -cg AppComponents -gg -sf -srd -dr INSTALLFOLDER -var var.AppDir -out artifacts/app-files.wxs
           if ($LASTEXITCODE -ne 0) { throw 'heat failed' }
-          & candle native/windows/installer/esmairo.wxs artifacts/app-files.wxs -arch x64 -out artifacts/
+          & candle native/windows/installer/esmairo.wxs artifacts/app-files.wxs -arch x64 -d "AppDir=$appDir" -out artifacts/
           if ($LASTEXITCODE -ne 0) { throw 'candle failed' }
           $objects = Get-ChildItem artifacts -Filter '*.wixobj' | ForEach-Object FullName
-          & light $objects -out artifacts/ESMAIRO-V-Setup.msi
+          & light $objects -d "AppDir=$appDir" -out artifacts/ESMAIRO-V-Setup.msi
           if ($LASTEXITCODE -ne 0) { throw 'light failed' }
       - uses: actions/upload-artifact@v4
         with:

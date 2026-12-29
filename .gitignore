@@ -18,7 +18,9 @@ app/android/**/build/
 
 # Windows / native dependencies and build output
 app/windows/build/
-app/windows/flutter/
+# Keep the Flutter CMake shim in source control; ignore generated engine files.
+app/windows/flutter/*
+!app/windows/flutter/CMakeLists.txt
 app/windows/ephemeral/
 app/windows/runner/ephemeral/
 native/windows/.deps/
