@@ -40,14 +40,14 @@ func listInstalledApps() ([]map[string]string, error) {
 				if err != nil {
 					continue
 				}
-				displayName, _ := sub.GetValue("DisplayName")
+				displayName, _, _ := sub.GetValue("DisplayName")
 				if displayName == nil || strings.TrimSpace(fmt.Sprint(displayName)) == "" {
 					sub.Close()
 					continue
 				}
-				installLocation, _ := sub.GetValue("InstallLocation")
-				uninstallString, _ := sub.GetValue("UninstallString")
-				publisher, _ := sub.GetValue("Publisher")
+				installLocation, _, _ := sub.GetValue("InstallLocation")
+				uninstallString, _, _ := sub.GetValue("UninstallString")
+				publisher, _, _ := sub.GetValue("Publisher")
 				sub.Close()
 				exePath := executableFromUninstall(fmt.Sprint(uninstallString))
 				if exePath == "" {
@@ -95,7 +95,7 @@ func readAppPaths() map[string]string {
 					if err != nil {
 						continue
 					}
-					value, _ := sub.GetValue("")
+					value, _, _ := sub.GetValue("")
 					sub.Close()
 					if value != nil && strings.TrimSpace(fmt.Sprint(value)) != "" {
 						result[strings.ToLower(name)] = strings.TrimSpace(fmt.Sprint(value))

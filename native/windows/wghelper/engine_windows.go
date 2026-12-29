@@ -115,7 +115,7 @@ func (e *vpnEngine) Start(request *PreparedRequest) error {
 		return fail(err)
 	}
 
-	if request.Settings.KillSwitch {
+	if request.Request.Settings.KillSwitch {
 		// Install the block-all WFP transaction before routes/DNS are changed.
 		// The official filter permits this helper's upstream sockets and the
 		// tunnel interface, and blocks DNS except for configured tunnel DNS.
@@ -152,7 +152,7 @@ func (e *vpnEngine) startFailed(request *PreparedRequest, cause error) error {
 	e.mu.Unlock()
 	e.unregisterNetworkWatchers()
 
-	if firewallActive && request.Settings.KillSwitch {
+	if firewallActive && request.Request.Settings.KillSwitch {
 		// Fail closed: stop packet forwarding but retain the WFP transaction and
 		// tunnel routes. The user must explicitly disconnect to remove the block.
 		e.mu.Lock()
@@ -446,7 +446,7 @@ func bindSocket(binder conn.BindSocketToInterface, index uint32, ipv6 bool) (err
 
 func upstreamInterfaceIndex(endpoint netip.Addr, tunnelLUID winipcfg.LUID) (uint32, error) {
 	endpoint = endpoint.Unmap()
-	family := windows.AF_INET
+	family := winipcfg.AddressFamily(windows.AF_INET)
 	if endpoint.Is6() {
 		family = windows.AF_INET6
 	}

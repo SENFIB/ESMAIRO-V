@@ -1,5 +1,3 @@
-import 'package:esmairo_v/core/models/connection_state.dart';
-
 enum LogLevel { info, success, warning, error }
 
 extension LogLevelX on LogLevel {

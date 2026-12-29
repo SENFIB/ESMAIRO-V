@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:esmairo_v/core/models/network_settings.dart';
 import 'package:esmairo_v/data/platform/native_vpn_bridge.dart';
 import 'package:esmairo_v/data/storage/settings_store.dart';
 import 'package:esmairo_v/shared/widgets/common.dart';
