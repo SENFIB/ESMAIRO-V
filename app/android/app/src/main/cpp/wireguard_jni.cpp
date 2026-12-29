@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 // This is the C ABI emitted by Go's c-shared build in WireGuard for Android.
 // GoInt is word-sized; the official JNI wrapper uses long for the same field.
@@ -63,7 +64,14 @@ static void releaseString(JNIEnv* env, jstring value, const char* chars) {
 extern "C" JNIEXPORT jint JNICALL
 Java_com_esmairo_vpnclient_WireGuardNative_turnOn(
         JNIEnv* env, jclass, jstring interfaceName, jint tunFd, jstring settings) {
-    if (!loadApi()) return -1;
+    // Kotlin has detached ownership from ParcelFileDescriptor before this
+    // call. If we cannot enter WireGuard's Go entry point, close the fd here.
+    // Once wgTurnOn is invoked it owns the fd on both success and error paths;
+    // closing it again in this wrapper would risk closing a reused descriptor.
+    if (!loadApi()) {
+        if (tunFd >= 0) close(tunFd);
+        return -1;
+    }
     const char* nameChars = nullptr;
     const char* settingsChars = nullptr;
     GoString name = toGoString(env, interfaceName, &nameChars);
@@ -71,6 +79,7 @@ Java_com_esmairo_vpnclient_WireGuardNative_turnOn(
     if (nameChars == nullptr || settingsChars == nullptr) {
         releaseString(env, interfaceName, nameChars);
         releaseString(env, settings, settingsChars);
+        if (tunFd >= 0) close(tunFd);
         return -1;
     }
     jint result = api.turnOn(name, static_cast<int32_t>(tunFd), config);

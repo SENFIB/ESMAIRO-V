@@ -128,7 +128,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: esmairo-android-diagnostics
-          path: .ci-logs/
+          path: ${{ github.workspace }}/.ci-logs/
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:

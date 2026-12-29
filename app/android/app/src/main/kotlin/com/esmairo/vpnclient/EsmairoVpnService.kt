@@ -202,6 +202,10 @@ class EsmairoVpnService : VpnService() {
             }
             runCatching { tun.close() }
             blackhole = retainedBlackhole
+            // The JNI boundary owns engineFd from this point onward. WireGuard's
+            // Go entry point closes it on native error paths; the wrapper closes
+            // it only when it cannot enter that entry point. Do not close it a
+            // second time when turnOn returns a negative handle.
             val handle = WireGuardNative.turnOn("esmairo-vpn", engineFd, userspaceConfig)
             if (handle < 0) {
                 retainedBlackhole.close()
