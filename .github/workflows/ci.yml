@@ -89,14 +89,12 @@ jobs:
         if: failure()
         run: |
           if [ -f /tmp/esmairo-android-build.log ]; then
-            matches=$(grep -E '(^e: |error:|FAILURE:|Execution failed|Could not|Compilation failed|Exception|Undefined|unresolved|What went wrong)' /tmp/esmairo-android-build.log || true)
-            if [ -n "$matches" ]; then
-              printf '%s\n' "$matches" | tail -100 | while IFS= read -r line; do echo "::error::$line"; done
-            else
-              tail -160 /tmp/esmairo-android-build.log | while IFS= read -r line; do
-                [ -z "$line" ] || echo "::error::Android build: $line"
-              done
-            fi
+            # Gradle often prints the actionable error before its summary and
+            # may prefix lines with ANSI formatting. Keep the whole tail so the
+            # check run contains the actual compiler/dependency diagnostic.
+            tail -200 /tmp/esmairo-android-build.log | while IFS= read -r line; do
+              [ -z "$line" ] || echo "::error::Android build: $line"
+            done
           fi
       - name: Android unit tests
         run: |
@@ -106,14 +104,9 @@ jobs:
         if: failure()
         run: |
           if [ -f /tmp/esmairo-android-tests.log ]; then
-            matches=$(grep -E '(^e: |error:|FAILURE:|Execution failed|Could not|Compilation failed|Exception|Undefined|unresolved|What went wrong)' /tmp/esmairo-android-tests.log || true)
-            if [ -n "$matches" ]; then
-              printf '%s\n' "$matches" | tail -100 | while IFS= read -r line; do echo "::error::$line"; done
-            else
-              tail -160 /tmp/esmairo-android-tests.log | while IFS= read -r line; do
-                [ -z "$line" ] || echo "::error::Android tests: $line"
-              done
-            fi
+            tail -200 /tmp/esmairo-android-tests.log | while IFS= read -r line; do
+              [ -z "$line" ] || echo "::error::Android tests: $line"
+            done
           fi
       - uses: actions/upload-artifact@v4
         with:
@@ -190,18 +183,34 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $appDir = Join-Path $PWD 'app/build/windows_runner/release'
-          if (-not (Test-Path $appDir)) { throw "Flutter output missing: $appDir" }
-          Copy-Item native/windows/wghelper/bin/esmairo-vpn-helper.exe $appDir -Force
-          Copy-Item native/windows/wghelper/bin/wintun.dll $appDir -Force
-          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
-          & heat dir $appDir -cg AppComponents -gg -sf -srd -dr INSTALLFOLDER -var var.AppDir -out artifacts/app-files.wxs
-          if ($LASTEXITCODE -ne 0) { throw 'heat failed' }
-          & candle native/windows/installer/esmairo.wxs artifacts/app-files.wxs -arch x64 -d "AppDir=$appDir" -out artifacts/
-          if ($LASTEXITCODE -ne 0) { throw 'candle failed' }
-          $objects = Get-ChildItem artifacts -Filter '*.wixobj' | ForEach-Object FullName
-          & light $objects -d "AppDir=$appDir" -out artifacts/ESMAIRO-V-Setup.msi
-          if ($LASTEXITCODE -ne 0) { throw 'light failed' }
+          function Invoke-WixTool {
+            param([string]$Tool, [string[]]$Arguments)
+            $output = @(& $Tool @Arguments 2>&1)
+            $exitCode = $LASTEXITCODE
+            $log = Join-Path artifacts "$Tool.log"
+            if ($output.Count -gt 0) {
+              $output | Set-Content -Path $log
+              $output | ForEach-Object { Write-Output $_ }
+            }
+            if ($exitCode -ne 0) {
+              $detail = (@($output) | Select-Object -Last 30) -join [Environment]::NewLine
+              throw "$Tool failed with exit code $exitCode`: $detail"
+            }
+          }
+          try {
+            $appDir = Join-Path $PWD 'app/build/windows_runner/release'
+            if (-not (Test-Path $appDir)) { throw "Flutter output missing: $appDir" }
+            Copy-Item native/windows/wghelper/bin/esmairo-vpn-helper.exe $appDir -Force
+            Copy-Item native/windows/wghelper/bin/wintun.dll $appDir -Force
+            New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+            Invoke-WixTool -Tool heat -Arguments @('dir', $appDir, '-cg', 'AppComponents', '-gg', '-sf', '-srd', '-dr', 'INSTALLFOLDER', '-var', 'var.AppDir', '-out', 'artifacts/app-files.wxs')
+            Invoke-WixTool -Tool candle -Arguments @('native/windows/installer/esmairo.wxs', 'artifacts/app-files.wxs', '-arch', 'x64', '-d', "AppDir=$appDir", '-out', 'artifacts/')
+            $objects = Get-ChildItem artifacts -Filter '*.wixobj' | ForEach-Object FullName
+            Invoke-WixTool -Tool light -Arguments ($objects + @('-d', "AppDir=$appDir", '-out', 'artifacts/ESMAIRO-V-Setup.msi'))
+          } catch {
+            Write-Output "::error::MSI packaging: $($_.Exception.Message)"
+            throw
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: esmairo-windows-installer
