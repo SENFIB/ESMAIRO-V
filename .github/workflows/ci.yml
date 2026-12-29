@@ -198,7 +198,7 @@ jobs:
             }
           }
           try {
-            $appDir = Join-Path $PWD 'app/build/windows_runner/release'
+            $appDir = Join-Path $PWD 'app/build/windows/x64/runner/Release'
             if (-not (Test-Path $appDir)) { throw "Flutter output missing: $appDir" }
             Copy-Item native/windows/wghelper/bin/esmairo-vpn-helper.exe $appDir -Force
             Copy-Item native/windows/wghelper/bin/wintun.dll $appDir -Force
@@ -219,5 +219,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: esmairo-windows-portable
-          path: app/build/windows_runner/release/
+          path: app/build/windows/x64/runner/Release/
           if-no-files-found: error

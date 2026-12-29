@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.net.VpnService
 import android.os.Build
 import android.os.Handler
@@ -65,7 +66,7 @@ class EsmairoVpnService : VpnService() {
         val requestJson = intent.getStringExtra(EXTRA_REQUEST_JSON)
             ?: intent.getStringExtra("requestJson")
         if (requestJson.isNullOrBlank()) {
-            startForeground(NOTIF_ID, buildNotification("Invalid connection request"))
+            startVpnForeground(buildNotification("Invalid connection request"))
             emitState("error", errorMessage = "Missing native connection request")
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -77,7 +78,7 @@ class EsmairoVpnService : VpnService() {
         }
         lastRequestJson = requestJson
         cleanStop = false
-        startForeground(NOTIF_ID, buildNotification("Connecting…"))
+        startVpnForeground(buildNotification("Connecting…"))
         emitState("connecting")
         executor.execute { establish(requestJson) }
         // Never restart into a null intent: doing so could discard the only
@@ -475,6 +476,18 @@ class EsmairoVpnService : VpnService() {
             "txSpeedBps" to 0.0,
         )
         mainHandler.post { StatsStreamHandler.emit(map) }
+    }
+
+    private fun startVpnForeground(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                NOTIF_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+            )
+        } else {
+            startForeground(NOTIF_ID, notification)
+        }
     }
 
     private fun createNotificationChannel() {
