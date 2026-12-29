@@ -110,7 +110,7 @@ jobs:
       - name: Android unit tests
         run: |
           set -o pipefail
-          cd android && ./gradlew testDebugUnitTest --console=plain --stacktrace 2>&1 | tee /tmp/esmairo-android-tests.log
+          cd android && ./gradlew :app:testDebugUnitTest --console=plain --stacktrace 2>&1 | tee /tmp/esmairo-android-tests.log
       - name: Publish Android test diagnostics
         if: failure()
         run: |
