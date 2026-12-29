@@ -89,7 +89,14 @@ jobs:
         if: failure()
         run: |
           if [ -f /tmp/esmairo-android-build.log ]; then
-            grep -E '(^e: |error:|FAILURE:|Execution failed|Could not|Compilation failed|Exception|Undefined|unresolved)' /tmp/esmairo-android-build.log | tail -80 | while IFS= read -r line; do echo "::error::$line"; done
+            matches=$(grep -E '(^e: |error:|FAILURE:|Execution failed|Could not|Compilation failed|Exception|Undefined|unresolved|What went wrong)' /tmp/esmairo-android-build.log || true)
+            if [ -n "$matches" ]; then
+              printf '%s\n' "$matches" | tail -100 | while IFS= read -r line; do echo "::error::$line"; done
+            else
+              tail -160 /tmp/esmairo-android-build.log | while IFS= read -r line; do
+                [ -z "$line" ] || echo "::error::Android build: $line"
+              done
+            fi
           fi
       - name: Android unit tests
         run: |
@@ -99,7 +106,14 @@ jobs:
         if: failure()
         run: |
           if [ -f /tmp/esmairo-android-tests.log ]; then
-            grep -E '(^e: |error:|FAILURE:|Execution failed|Could not|Compilation failed|Exception|Undefined|unresolved)' /tmp/esmairo-android-tests.log | tail -80 | while IFS= read -r line; do echo "::error::$line"; done
+            matches=$(grep -E '(^e: |error:|FAILURE:|Execution failed|Could not|Compilation failed|Exception|Undefined|unresolved|What went wrong)' /tmp/esmairo-android-tests.log || true)
+            if [ -n "$matches" ]; then
+              printf '%s\n' "$matches" | tail -100 | while IFS= read -r line; do echo "::error::$line"; done
+            else
+              tail -160 /tmp/esmairo-android-tests.log | while IFS= read -r line; do
+                [ -z "$line" ] || echo "::error::Android tests: $line"
+              done
+            fi
           fi
       - uses: actions/upload-artifact@v4
         with:
@@ -115,7 +129,9 @@ jobs:
 
   windows:
     name: Windows Flutter build and installer
-    runs-on: windows-latest
+    # Flutter 3.35.7 selects the Visual Studio 2022 generator. Keep the
+    # matching toolchain available instead of following windows-latest to VS 2026.
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -150,11 +166,15 @@ jobs:
             $lines = @(Get-Content $log)
             $errors = @($lines | Where-Object { $_ -match '(?i)error|exception|failed|could not|cannot|unsupported|missing|not found' })
             if ($errors.Count -gt 0) {
-              $errors | Select-Object -Last 80 | ForEach-Object { Write-Output "::error::Windows build: $_" }
+              $errors | Select-Object -Last 100 | ForEach-Object { Write-Output "::error::Windows build: $_" }
             } else {
-              $lines | Select-Object -Last 120 | ForEach-Object {
+              $lines | Select-Object -Last 160 | ForEach-Object {
                 if ($_.Trim()) { Write-Output "::error::Windows build: $_" }
               }
+            }
+            # Include surrounding context for CMake/MSBuild diagnostics.
+            $lines | Select-Object -Last 80 | ForEach-Object {
+              if ($_.Trim()) { Write-Output "::notice::Windows build tail: $_" }
             }
           }
       - name: Install WiX if needed
