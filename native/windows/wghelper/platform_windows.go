@@ -40,25 +40,25 @@ func listInstalledApps() ([]map[string]string, error) {
 				if err != nil {
 					continue
 				}
-				displayName, _, _ := sub.GetValue("DisplayName")
-				if displayName == nil || strings.TrimSpace(fmt.Sprint(displayName)) == "" {
+				displayName, _, displayNameErr := sub.GetStringValue("DisplayName")
+				if displayNameErr != nil || strings.TrimSpace(displayName) == "" {
 					sub.Close()
 					continue
 				}
-				installLocation, _, _ := sub.GetValue("InstallLocation")
-				uninstallString, _, _ := sub.GetValue("UninstallString")
-				publisher, _, _ := sub.GetValue("Publisher")
+				installLocation, _, _ := sub.GetStringValue("InstallLocation")
+				uninstallString, _, _ := sub.GetStringValue("UninstallString")
+				publisher, _, _ := sub.GetStringValue("Publisher")
 				sub.Close()
-				exePath := executableFromUninstall(fmt.Sprint(uninstallString))
+				exePath := executableFromUninstall(uninstallString)
 				if exePath == "" {
 					exePath = appPaths[strings.ToLower(name)]
 				}
-				if exePath == "" && installLocation != nil {
-					exePath = fmt.Sprint(installLocation)
+				if exePath == "" && strings.TrimSpace(installLocation) != "" {
+					exePath = strings.TrimSpace(installLocation)
 				}
-				label := fmt.Sprint(displayName)
-				if publisher != nil && fmt.Sprint(publisher) != "" {
-					label += " · " + fmt.Sprint(publisher)
+				label := displayName
+				if strings.TrimSpace(publisher) != "" {
+					label += " · " + publisher
 				}
 				identity := strings.ToLower(label + "|" + exePath)
 				if seen[identity] {
@@ -95,10 +95,10 @@ func readAppPaths() map[string]string {
 					if err != nil {
 						continue
 					}
-					value, _, _ := sub.GetValue("")
+					value, _, valueErr := sub.GetStringValue("")
 					sub.Close()
-					if value != nil && strings.TrimSpace(fmt.Sprint(value)) != "" {
-						result[strings.ToLower(name)] = strings.TrimSpace(fmt.Sprint(value))
+					if valueErr == nil && strings.TrimSpace(value) != "" {
+						result[strings.ToLower(name)] = strings.TrimSpace(value)
 					}
 				}
 			}

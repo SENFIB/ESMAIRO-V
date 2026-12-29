@@ -31,8 +31,14 @@ jobs:
       - name: Publish analyzer diagnostics
         if: failure()
         run: |
-          grep -E '^(error|warning|info) •' /tmp/esmairo-flutter-analyze.log | \
-            sed -E 's/^(error|warning|info) • (.*)/::\1::\2/' || true
+          if grep -qE '^(error|warning|info) •' /tmp/esmairo-flutter-analyze.log; then
+            grep -E '^(error|warning|info) •' /tmp/esmairo-flutter-analyze.log | \
+              sed -E 's/^(error|warning|info) • (.*)/::\1::\2/' || true
+          else
+            tail -120 /tmp/esmairo-flutter-analyze.log | while IFS= read -r line; do
+              [ -z "$line" ] || echo "::error::Analyzer output: $line"
+            done
+          fi
       - run: flutter test
 
   native-static:
