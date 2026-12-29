@@ -156,7 +156,7 @@ class _StatusRing extends StatelessWidget {
             value: status == ConnectionStatus.connected ? 1 : null,
             strokeWidth: 8,
             color: color,
-            backgroundColor: color.withOpacity(0.2),
+            backgroundColor: color.withValues(alpha: 0.2),
           ),
           Icon(
             status == ConnectionStatus.connected
@@ -185,7 +185,7 @@ class _StatTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Theme.of(context).dividerColor.withOpacity(0.2)),
+        border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: 0.2)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

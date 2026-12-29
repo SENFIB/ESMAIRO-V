@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:esmairo_v/core/engine/vpn_engine.dart';
+import 'package:esmairo_v/core/models/vpn_profile.dart';
 import 'package:esmairo_v/data/storage/settings_store.dart';
 
 class AboutPage extends StatelessWidget {

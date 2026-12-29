@@ -335,7 +335,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: DropdownButtonFormField<T>(
-        value: value,
+        initialValue: value,
         decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
         items: items
             .map((e) => DropdownMenuItem(value: e, child: Text(labelOf(e))))

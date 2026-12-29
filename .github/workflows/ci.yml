@@ -138,7 +138,19 @@ jobs:
         run: pwsh -File native/windows/fetch_wintun.ps1 -Destination native/windows/wghelper/bin
       - name: Flutter Windows release
         working-directory: app
-        run: flutter build windows --release
+        run: |
+          flutter build windows --release 2>&1 | Tee-Object -FilePath "$env:TEMP\esmairo-windows-build.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Publish Windows build diagnostics
+        if: failure()
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:TEMP 'esmairo-windows-build.log'
+          if (Test-Path $log) {
+            Get-Content $log | Select-Object -Last 120 | ForEach-Object {
+              if ($_.Trim()) { Write-Output "::error::Windows build: $_" }
+            }
+          }
       - name: Install WiX if needed
         shell: pwsh
         run: |
