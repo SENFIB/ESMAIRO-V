@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:esmairo_v/core/engine/vpn_engine.dart';
 import 'package:esmairo_v/core/models/vpn_profile.dart';
 import 'package:esmairo_v/data/repositories/connection_controller.dart';
 import 'package:esmairo_v/data/repositories/profile_repository.dart';
@@ -177,6 +178,10 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
   late final TextEditingController _wgEndpoint;
   late final TextEditingController _wgAllowed;
   late final TextEditingController _wgDns;
+  late final TextEditingController _wgAddress;
+  late final TextEditingController _wgPsk;
+  late final TextEditingController _wgListenPort;
+  late final TextEditingController _wgMtu;
   late final TextEditingController _wgKeepalive;
 
   // OpenVPN
@@ -200,13 +205,19 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     _user = TextEditingController(text: p?.username ?? '');
     _pass = TextEditingController();
     _provider = p?.provider ?? VpnProvider.wireguard;
-    _type = p?.vpnType ?? VpnType.wireguard;
+    _type = p != null && VpnEngineRegistry.isImplemented(p.vpnType)
+        ? p.vpnType
+        : VpnType.wireguard;
 
     _wgPriv = TextEditingController(text: p?.wireguard?.privateKey ?? '');
     _wgPub = TextEditingController(text: p?.wireguard?.publicKey ?? '');
     _wgEndpoint = TextEditingController(text: p?.wireguard?.endpoint ?? '');
     _wgAllowed = TextEditingController(text: p?.wireguard?.allowedIPs ?? '0.0.0.0/0, ::/0');
     _wgDns = TextEditingController(text: p?.wireguard?.dns ?? '1.1.1.1');
+    _wgAddress = TextEditingController(text: p?.wireguard?.address ?? '10.0.0.2/24');
+    _wgPsk = TextEditingController(text: p?.wireguard?.presharedKey ?? '');
+    _wgListenPort = TextEditingController(text: '${p?.wireguard?.listenPort ?? 0}');
+    _wgMtu = TextEditingController(text: '${p?.wireguard?.mtu ?? 1420}');
     _wgKeepalive = TextEditingController(text: '${p?.wireguard?.persistentKeepalive ?? 25}');
 
     _ovpnConfig = TextEditingController(text: p?.openvpn?.configText ?? '');
@@ -224,7 +235,8 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
   void dispose() {
     for (final c in [
       _name, _server, _user, _pass, _wgPriv, _wgPub, _wgEndpoint, _wgAllowed,
-      _wgDns, _wgKeepalive, _ovpnConfig, _ovpnCa, _ovpnCert, _ovpnKey,
+      _wgDns, _wgAddress, _wgPsk, _wgListenPort, _wgMtu, _wgKeepalive,
+      _ovpnConfig, _ovpnCa, _ovpnCert, _ovpnKey,
       _ikeServer, _ikeAuth, _ikeIdentity, _ikePsk,
     ]) {
       c.dispose();
@@ -247,8 +259,16 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
               _dropdown<VpnProvider>('VPN Provider', _provider, VpnProvider.values,
                   (e) => e.label, (v) => setState(() => _provider = v)),
               _field('Server name or address', _server),
-              _dropdown<VpnType>('VPN Type', _type, VpnType.values,
-                  (e) => e.name.toUpperCase(), (v) => setState(() => _type = v)),
+              _dropdown<VpnType>('VPN Type', _type, VpnEngineRegistry.available(),
+                  (e) => e.name.toUpperCase(), (v) => setState(() {
+                        _type = v;
+                        _provider = switch (v) {
+                          VpnType.wireguard => VpnProvider.wireguard,
+                          VpnType.openvpn => VpnProvider.wireguard,
+                          VpnType.ikev2 => VpnProvider.wireguard,
+                          VpnType.builtIn => VpnProvider.windowsBuiltIn,
+                        };
+                      })),
               _field('Username', _user),
               _field('Password', _pass, obscure: true),
               const Divider(height: 24),
@@ -270,11 +290,15 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     switch (_type) {
       case VpnType.wireguard:
         return [
-          _field('Private Key', _wgPriv),
-          _field('Public Key', _wgPub),
+          _field('Private Key', _wgPriv, obscure: true),
+          _field('Peer Public Key', _wgPub),
+          _field('Tunnel Address (IP/prefix)', _wgAddress),
           _field('Endpoint (host:port)', _wgEndpoint),
           _field('Allowed IPs', _wgAllowed),
           _field('DNS', _wgDns),
+          _field('Pre-shared Key (optional)', _wgPsk, obscure: true),
+          _field('Listen Port (0 = automatic)', _wgListenPort),
+          _field('MTU', _wgMtu),
           _field('Persistent Keepalive (s)', _wgKeepalive),
         ];
       case VpnType.openvpn:
@@ -349,6 +373,10 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
             endpoint: _wgEndpoint.text.trim(),
             allowedIPs: _wgAllowed.text.trim(),
             dns: _wgDns.text.trim(),
+            address: _wgAddress.text.trim(),
+            presharedKey: _wgPsk.text.trim(),
+            listenPort: int.tryParse(_wgListenPort.text.trim()) ?? 0,
+            mtu: int.tryParse(_wgMtu.text.trim()) ?? 1420,
             persistentKeepalive: int.tryParse(_wgKeepalive.text.trim()) ?? 25,
           ),
         );

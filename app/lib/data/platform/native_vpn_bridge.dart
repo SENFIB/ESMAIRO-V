@@ -24,9 +24,22 @@ class NativeVpnBridge {
     required List<SplitRule> rules,
     required TunnelMode mode,
     required NetworkSettings settings,
+    Map<String, String> secrets = const {},
   }) async {
     try {
+      // A single JSON request keeps the Dart, Kotlin and Windows native
+      // contracts identical. Secrets are included only in this in-memory request;
+      // profile persistence and export continue to use the sanitized serializer.
+      final request = <String, dynamic>{
+        'profile': profile.toJson(),
+        'rules': rules.map((r) => r.toJson()).toList(),
+        'mode': mode.name,
+        'settings': settings.toJson(),
+        'secrets': secrets,
+      };
       await _channel.invokeMethod<void>('connect', {
+        'requestJson': jsonEncode(request),
+        // Keep the original fields for older native runners and diagnostics.
         'profile': profile.toJson(),
         'rules': rules.map((r) => r.toJson()).toList(),
         'mode': mode.name,

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
+import 'package:esmairo_v/core/engine/vpn_engine.dart';
 import 'package:esmairo_v/core/models/connection_state.dart';
 import 'package:esmairo_v/core/models/log_entry.dart';
 import 'package:esmairo_v/core/models/vpn_profile.dart';
@@ -51,13 +53,36 @@ class ConnectionController extends ChangeNotifier {
   }
 
   Future<void> connect(VpnProfile profile) async {
+    if (!VpnEngineRegistry.isImplemented(profile.vpnType)) {
+      final message = 'The ${profile.vpnType.name} engine is not implemented on this platform.';
+      _state = _state.copyWith(status: ConnectionStatus.error, errorMessage: message);
+      _log(LogLevel.error, LogCategory.connection, message);
+      notifyListeners();
+      return;
+    }
     _log(LogLevel.info, LogCategory.connection, 'Connecting to "${profile.name}"…');
     try {
+      final secrets = <String, String>{};
+      if (profile.vpnType == VpnType.wireguard && profile.wireguard != null) {
+        final secureKey = await profiles.readWgKey(profile.id);
+        final securePsk = await profiles.readWgPsk(profile.id);
+        if (secureKey != null && secureKey.isNotEmpty) {
+          secrets['privateKey'] = secureKey;
+        } else if (profile.wireguard!.privateKey.isNotEmpty) {
+          secrets['privateKey'] = profile.wireguard!.privateKey;
+        }
+        if (securePsk != null && securePsk.isNotEmpty) {
+          secrets['presharedKey'] = securePsk;
+        } else if (profile.wireguard!.presharedKey.isNotEmpty) {
+          secrets['presharedKey'] = profile.wireguard!.presharedKey;
+        }
+      }
       await bridge.connect(
         profile: profile,
         rules: split.rules,
         mode: split.mode,
         settings: settings.network,
+        secrets: secrets,
       );
       await profiles.markConnected(profile.id);
     } on VpnEngineException catch (e) {
@@ -74,12 +99,13 @@ class ConnectionController extends ChangeNotifier {
 
   Future<void> reconnectLast() async {
     final id = profiles.lastConnectedId;
-    final p = profiles.profiles.where((e) => e.id == id).firstOrNull;
-    if (p != null) {
-      await connect(p);
-    } else {
-      _log(LogLevel.warning, LogCategory.connection, 'No previous connection to reconnect.');
+    for (final p in profiles.profiles) {
+      if (p.id == id) {
+        await connect(p);
+        return;
+      }
     }
+    _log(LogLevel.warning, LogCategory.connection, 'No previous connection to reconnect.');
   }
 
   void _log(LogLevel level, LogCategory category, String message) {

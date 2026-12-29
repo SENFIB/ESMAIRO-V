@@ -17,10 +17,17 @@ enum VpnType { wireguard, openvpn, ikev2, builtIn }
 
 class WireGuardConfig {
   final String privateKey;
+  /// Peer public key. The local public key is derived by the WireGuard engine
+  /// from [privateKey], so this field must not be confused with that key.
   final String publicKey;
   final String endpoint; // host:port
   final String allowedIPs; // comma separated CIDRs
   final String dns;
+  /// Address assigned to the tunnel interface, for example 10.0.0.2/24.
+  final String address;
+  final String presharedKey;
+  final int listenPort;
+  final int mtu;
   final int persistentKeepalive;
 
   const WireGuardConfig({
@@ -29,24 +36,64 @@ class WireGuardConfig {
     required this.endpoint,
     required this.allowedIPs,
     required this.dns,
+    this.address = '10.0.0.2/24',
+    this.presharedKey = '',
+    this.listenPort = 0,
+    this.mtu = 1420,
     this.persistentKeepalive = 25,
   });
 
-  Map<String, dynamic> toJson() => {
-        'privateKey': privateKey,
+  WireGuardConfig copyWith({
+    String? privateKey,
+    String? publicKey,
+    String? endpoint,
+    String? allowedIPs,
+    String? dns,
+    String? address,
+    String? presharedKey,
+    int? listenPort,
+    int? mtu,
+    int? persistentKeepalive,
+  }) =>
+      WireGuardConfig(
+        privateKey: privateKey ?? this.privateKey,
+        publicKey: publicKey ?? this.publicKey,
+        endpoint: endpoint ?? this.endpoint,
+        allowedIPs: allowedIPs ?? this.allowedIPs,
+        dns: dns ?? this.dns,
+        address: address ?? this.address,
+        presharedKey: presharedKey ?? this.presharedKey,
+        listenPort: listenPort ?? this.listenPort,
+        mtu: mtu ?? this.mtu,
+        persistentKeepalive: persistentKeepalive ?? this.persistentKeepalive,
+      );
+
+  /// Secrets are opt-in. Normal profile persistence and JSON export must never
+  /// serialize private key material; the native connection request opts in and
+  /// carries secrets separately in memory.
+  Map<String, dynamic> toJson({bool includeSecrets = false}) => {
+        'privateKey': includeSecrets ? privateKey : '',
         'publicKey': publicKey,
         'endpoint': endpoint,
         'allowedIPs': allowedIPs,
         'dns': dns,
+        'address': address,
+        'presharedKey': includeSecrets ? presharedKey : '',
+        'listenPort': listenPort,
+        'mtu': mtu,
         'persistentKeepalive': persistentKeepalive,
       };
 
   factory WireGuardConfig.fromJson(Map<String, dynamic> j) => WireGuardConfig(
-        privateKey: j['privateKey'] as String,
-        publicKey: j['publicKey'] as String,
-        endpoint: j['endpoint'] as String,
-        allowedIPs: j['allowedIPs'] as String,
-        dns: j['dns'] as String,
+        privateKey: j['privateKey'] as String? ?? '',
+        publicKey: j['publicKey'] as String? ?? '',
+        endpoint: j['endpoint'] as String? ?? '',
+        allowedIPs: j['allowedIPs'] as String? ?? '',
+        dns: j['dns'] as String? ?? '',
+        address: j['address'] as String? ?? '10.0.0.2/24',
+        presharedKey: j['presharedKey'] as String? ?? '',
+        listenPort: (j['listenPort'] as num? ?? 0).toInt(),
+        mtu: (j['mtu'] as num? ?? 1420).toInt(),
         persistentKeepalive: (j['persistentKeepalive'] as num? ?? 25).toInt(),
       );
 }
@@ -165,7 +212,7 @@ class VpnProfile {
         isDefault: isDefault ?? this.isDefault,
       );
 
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson({bool includeSecrets = false}) => {
         'id': id,
         'provider': provider.name,
         'name': name,
@@ -173,7 +220,7 @@ class VpnProfile {
         'vpnType': vpnType.name,
         'username': username,
         'passwordRef': passwordRef,
-        'wireguard': wireguard?.toJson(),
+        'wireguard': wireguard?.toJson(includeSecrets: includeSecrets),
         'openvpn': openvpn?.toJson(),
         'ikev2': ikev2?.toJson(),
         'isDefault': isDefault,

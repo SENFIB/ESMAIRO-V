@@ -1,0 +1,64 @@
+name: Flutter, Android and Windows
+
+on:
+  push:
+    branches: [main, 'arena/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  flutter:
+    name: Flutter analyze and unit tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter --version
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+  android:
+    name: Android unit tests and APK
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          android-sdk: 36
+          ndks: 27.0.12077973
+      - run: flutter --version
+      - run: flutter pub get
+      - run: flutter build apk --release
+      - run: cd android && ./gradlew testDebugUnitTest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: esmairo-android-apk
+          path: app/build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: esmairo-android-test-reports
+          path: app/android/app/build/reports/tests/
+          if-no-files-found: ignore

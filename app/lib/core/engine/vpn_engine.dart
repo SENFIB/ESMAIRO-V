@@ -34,13 +34,10 @@ class VpnEngineRegistry {
   VpnEngineRegistry._();
 
   static final Set<VpnType> _implemented = {
-    // WireGuard / OpenVPN / IKEv2 are implemented natively on Android & Windows.
-    // They are marked supported so the UI exposes them; the native bridge reports
-    // a clear error if the build/runtime lacks the backend.
+    // Only advertise engines whose native packet path is implemented. OpenVPN,
+    // IKEv2 and the Windows built-in backend remain unavailable until their real
+    // engines are integrated; selecting one must not produce a fake connection.
     VpnType.wireguard,
-    VpnType.openvpn,
-    VpnType.ikev2,
-    VpnType.builtIn,
   };
 
   static bool isImplemented(VpnType type) => _implemented.contains(type);
