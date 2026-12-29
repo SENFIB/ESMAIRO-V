@@ -103,6 +103,10 @@ jobs:
           find "$PWD/build" "$PWD/android" -type f -name '*.apk' -print 2>/dev/null | sort
           echo "Expected Flutter APK directory:"
           find "$PWD/build/app/outputs/flutter-apk" -maxdepth 1 -type f -print 2>/dev/null | sort
+          mkdir -p "$GITHUB_WORKSPACE/.ci-logs"
+          if [ -f /tmp/esmairo-android-build.log ]; then
+            cp /tmp/esmairo-android-build.log "$GITHUB_WORKSPACE/.ci-logs/"
+          fi
       - name: Android unit tests
         run: |
           set -o pipefail
@@ -115,6 +119,17 @@ jobs:
               [ -z "$line" ] || echo "::error::Android tests: $line"
             done
           fi
+          mkdir -p "$GITHUB_WORKSPACE/.ci-logs"
+          if [ -f /tmp/esmairo-android-tests.log ]; then
+            cp /tmp/esmairo-android-tests.log "$GITHUB_WORKSPACE/.ci-logs/"
+          fi
+      - name: Upload Android diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: esmairo-android-diagnostics
+          path: .ci-logs/
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: esmairo-android-apk
