@@ -256,10 +256,11 @@ func parseDNS(values []string) ([]netip.Addr, error) {
 			if lookupErr != nil || len(addresses) == 0 {
 				return nil, fmt.Errorf("cannot resolve DNS server %q", value)
 			}
-			address, ok := netip.AddrFromSlice(addresses[0])
+			resolved, ok := netip.AddrFromSlice(addresses[0])
 			if !ok {
 				return nil, fmt.Errorf("invalid DNS address %q", value)
 			}
+			address = resolved
 		}
 		address = address.Unmap()
 		if !seen[address.String()] {

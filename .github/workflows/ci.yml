@@ -24,7 +24,15 @@ jobs:
           cache: true
       - run: flutter --version
       - run: flutter pub get
-      - run: flutter analyze
+      - name: Flutter analyze
+        run: |
+          set -o pipefail
+          flutter analyze 2>&1 | tee /tmp/esmairo-flutter-analyze.log
+      - name: Publish analyzer diagnostics
+        if: failure()
+        run: |
+          grep -E '^(error|warning|info) •' /tmp/esmairo-flutter-analyze.log | \
+            sed -E 's/^(error|warning|info) • (.*)/::\1::\2/' || true
       - run: flutter test
 
   native-static:
@@ -54,14 +62,17 @@ jobs:
         with:
           channel: stable
           cache: true
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
         with:
-          android-sdk: 36
-          ndks: 27.0.12077973
+          packages: |
+            platform-tools
+            platforms;android-36
+            build-tools;36.0.0
+            ndk;27.0.12077973
       - run: flutter --version
       - run: flutter pub get
       - run: flutter build apk --release
