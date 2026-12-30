@@ -14,6 +14,7 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
     companion object {
         const val VPN_REQUEST_CODE = 1001
         var pendingConnectIntent: Intent? = null
+        var pendingConnectCancelled: Boolean = false
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -23,6 +24,7 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
                 val service = EsmairoVpnService.instance
                 if (pendingConnectIntent != null) {
                     pendingConnectIntent = null
+                    pendingConnectCancelled = true
                     StateStreamHandler.emit(mapOf("status" to "disconnected"))
                     result.success(null)
                 } else if (service == null) {
@@ -30,7 +32,10 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
                         StateStreamHandler.emit(mapOf("status" to "disconnected"))
                         result.success(null)
                     } else {
-                        result.error("NOT_CONNECTED", "No active VPN service", null)
+                        // Disconnect is idempotent: there is no native tunnel to
+                        // clean up, and the public state is already disconnected.
+                        StateStreamHandler.emit(mapOf("status" to "disconnected"))
+                        result.success(null)
                     }
                 } else {
                     service.requestDisconnect()
@@ -91,6 +96,11 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
             result.error("KILL_SWITCH_ACTIVE", "Disconnect the retained Kill Switch before reconnecting", null)
             return
         }
+        if (pendingConnectIntent != null) {
+            result.error("CONSENT_PENDING", "Android VPN permission is already awaiting a response", null)
+            return
+        }
+        pendingConnectCancelled = false
         val intent = Intent(activity, EsmairoVpnService::class.java)
             .putExtra(EsmairoVpnService.EXTRA_REQUEST_JSON, requestJson)
         try {

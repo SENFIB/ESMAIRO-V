@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:esmairo_v/core/models/connection_state.dart';
 import 'package:esmairo_v/core/models/network_settings.dart';
@@ -29,13 +30,23 @@ class NativeVpnBridge {
 
   /// Native rule capabilities are deliberately conservative. The pure Dart
   /// resolver supports more combinations than these OS backends can enforce.
-  bool get supportsAppRules => !_isWindows;
+  bool get _isAndroid => defaultTargetPlatform == TargetPlatform.android;
+  bool get supportsAppRules => _isAndroid;
   bool get supportsDomainRules => false;
-  String get ruleSupportMessage => _isWindows
-      ? 'Windows native enforcement supports IP/CIDR VPN routes in split mode. '
-          'App and domain rules, and direct network exceptions, are rejected.'
-      : 'Android native enforcement supports app rules and IP/CIDR VPN routes in split mode. '
-          'Domain rules and direct network exceptions are rejected.';
+  bool get supportsNetworkRules => _isAndroid || _isWindows;
+  bool get supportsDirectNetworkRules => _isAndroid;
+  String get ruleSupportMessage {
+    if (_isWindows) {
+      return 'Windows native enforcement supports IP/CIDR VPN routes in split mode. '
+          'App rules, domain rules, and direct network exceptions are rejected.';
+    }
+    if (_isAndroid) {
+      return 'Android supports app rules and prioritized IP/CIDR/range VPN or direct routes. '
+          'Domain rules and mixed app/network rules require a forwarding engine and are rejected. '
+          'Kill Switch and DNS leak protection require an unbroken full tunnel.';
+    }
+    return 'Native routing is available only on Android and Windows.';
+  }
 
   Future<void> connect({
     required VpnProfile profile,

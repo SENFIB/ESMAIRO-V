@@ -1,65 +1,69 @@
 # ESMAIRO-V — Windows native engine
 
-Real VPN engine for Windows 10/11 built directly on the official OS APIs:
+The Windows application uses a real **Go helper process** for WireGuard transport.
+The helper owns Wintun, wireguard-go, Windows routes/DNS, upstream socket pinning,
+and the optional WFP Kill Switch. Flutter communicates with it through a small
+newline-delimited JSON process protocol in `app/lib/data/platform/`.
 
-- **Tunnel device:** [Wintun](https://www.wintun.net) (kernel adapter + userspace `wintun.dll`
-  session). Chosen over the deprecated Tap-Windows for performance and signed-driver support.
-- **Per-app / per-IP filtering + Kill Switch:** [Windows Filtering Platform (WFP)](https://learn.microsoft.com/windows/win32/fwp/wfp-start-page)
-  via `fwpmu.dll` (`FWPM_LAYER_ALE_AUTH_CONNECT_V4/V6` callouts).
+There is no separate Flutter C++ VPN plugin in the release build. The runner under
+`app/windows/runner/` hosts Flutter and the generated plugin registrant; the helper
+is built from `native/windows/wghelper/` and copied beside `esmairo_v.exe` by CI.
 
-## Files
-- `wintun_engine.h` / `wintun_engine.cpp` — Wintun session + WFP filtering (real API usage).
-- `vpn_plugin.cc` — Flutter `MethodChannel` glue matching the Android contract.
-- Flutter runner integration lives under `app/windows/runner/` (modified `main.cpp` registers the plugin).
+## Implemented and explicitly limited
+
+- WireGuard is the only implemented VPN protocol. OpenVPN, IKEv2, and the Windows
+  built-in backend are not implemented and must not be reported as connected.
+- Wintun + wireguard-go provide the packet transport. Upstream sockets are pinned
+  to the pre-tunnel interface before routes are changed.
+- Windows split mode supports numeric IP/CIDR/range VPN routes. Domain rules,
+  per-application rules, mixed app/network rules, and direct network exceptions
+  are rejected by the current Windows planner rather than silently ignored.
+- Kill Switch is available only for a full tunnel. DNS leak protection requires
+  that Kill Switch. A failed teardown is reported as an error and can be retried;
+  it is not reported as a clean disconnect.
+- `Connected` is emitted only after wireguard-go reports a real peer handshake.
 
 ## Build prerequisites
-1. Windows 10/11 with **administrator** privileges (WFP + adapter creation require it).
-2. Visual Studio 2022 + "Desktop development with C++" + Windows SDK.
-3. Flutter 3.22+ SDK (for the runner scaffold: `flutter create .` inside `app/`).
-4. `wintun.dll` (amd64) placed next to the final executable.
 
-## Build
-```bat
-cd app
-flutter create .            REM scaffolds/refreshes the Windows runner
+1. Go 1.23+ and Flutter 3.35.7 (the versions used by CI).
+2. Windows 10/11 x64 with Visual Studio 2022, the Windows SDK, and the C++ desktop
+   workload for the Flutter runner.
+3. Administrator privileges at runtime for Wintun and WFP.
+4. WiX Toolset v3 for MSI packaging and the installer smoke tests.
+
+From the repository root on Windows:
+
+```powershell
+New-Item -ItemType Directory -Force -Path native/windows/wghelper/bin
+Push-Location native/windows/wghelper
+go build -o bin/esmairo-vpn-helper.exe .
+pop-location
+pwsh -File native/windows/fetch_wintun.ps1 -Destination native/windows/wghelper/bin
+Push-Location app
+flutter pub get
 flutter build windows --release
-copy wintun.dll build\windows\x64\runner\Release\
+pop-location
+Copy-Item native/windows/wghelper/bin/esmairo-vpn-helper.exe app/build/windows/x64/runner/Release
+Copy-Item native/windows/wghelper/bin/wintun.dll app/build/windows/x64/runner/Release
 ```
+
+CI performs the complete Flutter build, WiX packaging, and installation scenarios.
+A physical Windows computer and a real WireGuard server are still required to
+validate packet transport, DNS, IPv6, Kill Switch behavior, and the UI.
 
 ## MSI installation and shortcuts
 
 The WiX package installs the complete Flutter release, `esmairo-vpn-helper.exe`,
 `wintun.dll`, and `esmairo_v_icon.ico` into `Program Files\ESMAIRO-V` on x64
-Windows. It creates a Start Menu shortcut and an App Paths entry for
-`esmairo_v.exe`. A Desktop shortcut is created by default in the Public Desktop
-(`C:\Users\Public\Desktop`) because this is a per-machine installation; the Start Menu
-shortcut is also in the common Programs folder.
-
-To disable the Desktop shortcut during installation, pass the public MSI property
-`DESKTOP_SHORTCUT=0` (use `DESKTOP_SHORTCUT=1` to enable it explicitly):
+Windows. It creates Start Menu and App Paths entries. A Public Desktop shortcut
+is created by default for this per-machine package; pass
+`DESKTOP_SHORTCUT=0` to suppress it:
 
 ```bat
 msiexec /i ESMAIRO-V-Setup.msi DESKTOP_SHORTCUT=0
 ```
 
-The Start Menu shortcut is always installed. Uninstall removes the managed
-application files and shortcuts. `native/windows/test_msi.ps1` verifies the
-installed file set against the Flutter release, shortcut targets/icons, the
-executable icon resource, Wintun loading, helper startup, application launch,
-and uninstall cleanup. CI runs both the default and `DESKTOP_SHORTCUT=0`
-scenarios. A visual check on the user's physical Windows computer is still
-required; a CI smoke test is not a substitute for that check.
-
-## What is real vs. NOT TESTED
-- ✅ Real: Wintun adapter/session code paths, WFP filter construction (block-by-default kill
-  switch, per-app allow/deny, per-CIDR permit/block), MethodChannel contract parity.
-- ⛔ NOT TESTED (no Windows SDK / admin / device in the authoring sandbox — see
-  `TEST_REPORT.md`): actual packet transport, live kill-switch behaviour, build on CI.
-  The transport layer (`WintunAllocateSendPacket` → encrypt → `protect()` → socket) is
-  stubbed with the correct call sequence and must be completed against your chosen
-  protocol backend (WireGuard-go / OpenVPN / a commercial IKEv2 stack).
-
-## Kill switch guarantee
-On tunnel loss we keep a **block-by-default** WFP filter installed (lowest weight) that only
-permits the Wintun adapter + whitelisted flows, so protected traffic can never leak onto the
-direct interface. The filter is removed atomically on a clean disconnect.
+`native/windows/test_msi.ps1` verifies installed files, shortcut targets/icons,
+native library loading, helper startup, application launch, repair/upgrade, and
+uninstall cleanup. These are automated Windows-runner checks, not a substitute
+for a visual check on the user's physical computer.

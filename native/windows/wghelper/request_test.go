@@ -172,6 +172,15 @@ func TestHandshakeConfirmationIsExplicit(t *testing.T) {
 	}
 }
 
+func TestStatusErrorIsNotReportedAsSuccessfulCommand(t *testing.T) {
+	if err := statusError(map[string]any{"status": "disconnected"}); err != nil {
+		t.Fatalf("clean status returned an error: %v", err)
+	}
+	if err := statusError(map[string]any{"status": "error", "errorMessage": "cleanup failed"}); err == nil {
+		t.Fatal("error status was reported as a successful command")
+	}
+}
+
 func TestInvalidKeysAndFamiliesAreRejected(t *testing.T) {
 	request := testRequest("full")
 	request.Profile.WireGuard.PrivateKey = "not-a-key"

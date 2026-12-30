@@ -88,7 +88,10 @@ class EsmairoVpnService : VpnService() {
     }
 
     private fun establish(requestJson: String) {
-        if (cleanStop) return
+        if (cleanStop) {
+            cancelEstablishment()
+            return
+        }
         var request: NativeRequest? = null
         try {
             val parsedRequest = NativeRequest.parse(requestJson)
@@ -125,14 +128,18 @@ class EsmairoVpnService : VpnService() {
                     (ipv6 && network.address.address.size == 16)
             }
             require(tunnelAddresses.isNotEmpty()) { "No tunnel address for the enabled IP families" }
+            val killSwitchRequested = parsedRequest.settings.optBoolean("killSwitch", false)
+            val dnsLeakProtection = parsedRequest.settings.optBoolean("dnsLeakProtection", false)
             val plan = RoutePlanner.plan(
                 mode = parsedRequest.mode,
                 baseRoutes = baseRoutes,
                 rules = parsedRequest.rules,
                 dnsServers = dns,
-                dnsLeakProtection = parsedRequest.settings.optBoolean("dnsLeakProtection", false),
+                dnsLeakProtection = dnsLeakProtection,
                 ipv4 = ipv4,
                 ipv6 = ipv6,
+                killSwitch = killSwitchRequested,
+                singlePeer = config.peers.size == 1,
             )
             currentPlan = plan
             dnsServers = dns
@@ -143,11 +150,20 @@ class EsmairoVpnService : VpnService() {
             for (peer in config.peers) {
                 val endpoint = peer.endpoint.orElse(null)
                     ?: throw IllegalArgumentException("WireGuard peer is missing an endpoint")
-                if (endpoint.resolved.orElse(null) == null) {
-                    throw IllegalArgumentException("Cannot resolve WireGuard endpoint ${endpoint.host}")
+                val resolvedEndpoint = endpoint.resolved.orElse(null)
+                    ?: throw IllegalArgumentException("Cannot resolve WireGuard endpoint ${endpoint.host}")
+                val resolvedAddress = IpRules.parseNumeric(resolvedEndpoint.host)
+                    ?: throw IllegalArgumentException("WireGuard endpoint resolved to a non-numeric address")
+                val endpointIsIpv4 = resolvedAddress.address.size == 4
+                require((ipv4 && endpointIsIpv4) || (ipv6 && !endpointIsIpv4)) {
+                    "WireGuard endpoint family is disabled"
                 }
             }
-            val userspaceConfig = config.toWgUserspaceString()
+            val userspaceConfig = filterUserspaceConfigFamilies(
+                config.toWgUserspaceString(),
+                ipv4 = ipv4,
+                ipv6 = ipv6,
+            )
             val mtu = parsedRequest.settings.optInt("mtu", config.`interface`.mtu.orElse(1420))
             require(mtu in 576..65535) { "MTU must be between 576 and 65535" }
 
@@ -172,9 +188,12 @@ class EsmairoVpnService : VpnService() {
                 // explicitly allow only enabled families to use the underlying
                 // network. A single-peer full-tunnel Kill Switch keeps the
                 // default-route behavior instead of opening a fall-through.
-                val fullLockdown = parsedRequest.mode == "full" &&
-                    parsedRequest.settings.optBoolean("killSwitch", false) &&
-                    config.peers.size == 1 &&
+                // Match the official backend: a single-peer default route is
+                // already a lockdown, even when the optional Kill Switch UI
+                // setting is off. allowFamily() must not re-open a fall-through
+                // for that configuration. Split/direct-exception plans do not
+                // have a default route and deliberately permit fall-through.
+                val fullLockdown = config.peers.size == 1 &&
                     plan.routes.any { route ->
                         route.prefixLength == 0 &&
                             ((ipv4 && route.isIpv4) || (ipv6 && !route.isIpv4))
@@ -236,7 +255,7 @@ class EsmairoVpnService : VpnService() {
             // second time when turnOn returns a negative handle.
             val handle = WireGuardNative.turnOn("esmairo-vpn", engineFd, userspaceConfig)
             if (handle < 0) {
-                retainedBlackhole.close()
+                runCatching { retainedBlackhole.close() }
                 blackhole = null
                 throw IllegalStateException("Official WireGuard engine failed to start (code $handle)")
             }
@@ -305,6 +324,19 @@ class EsmairoVpnService : VpnService() {
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
+
+    /** Keep the userspace AllowedIPs set consistent with the OS route plan. */
+    private fun filterUserspaceConfigFamilies(
+        configuration: String,
+        ipv4: Boolean,
+        ipv6: Boolean,
+    ): String = configuration.split('\n').mapNotNull { line ->
+        if (!line.startsWith("allowed_ip=")) return@mapNotNull line
+        val network = IpRules.parseNetwork(line.substringAfter('='))
+            ?: throw IllegalArgumentException("Invalid AllowedIPs entry in native configuration")
+        val enabled = (ipv4 && network.isIpv4) || (ipv6 && !network.isIpv4)
+        if (enabled) line else null
+    }.joinToString("\n")
 
     private fun buildAndValidateConfig(request: NativeRequest): Config {
         val wg = request.wireGuard ?: throw IllegalArgumentException("Missing WireGuard configuration")

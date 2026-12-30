@@ -27,8 +27,8 @@ fully testable and the engine can be swapped/extended per platform.
         │  calls
         ▼
  VpnEngine (abstract)  ── MethodChannel ──►  Native implementation
-   │                                            ├─ Android : Kotlin VpnService (VpnService API)
-   └─ SplitTunnelEngine (pure Dart, tested)     └─ Windows : C++ / Wintun + WFP
+   │                                            ├─ Android : Kotlin VpnService + wireguard-go
+   └─ SplitTunnelEngine (pure Dart, tested)     └─ Windows : Go helper / Wintun + WFP
 ```
 
 Key design decisions:
@@ -38,9 +38,10 @@ Key design decisions:
 - **Split Tunneling decision logic** lives in **pure Dart** (`SplitTunnelEngine`) and is
   fully unit-tested — the routing/priority algorithm is real and deterministic.
 - **Native transport:** Android uses the official `VpnService` (Builder + addAllowed/
-  addDisallowedApplication). Windows uses **Wintun** for the tunnel and the
-  **Windows Filtering Platform (WFP)** for the kill switch. Windows does not currently
-  enforce per-app or per-domain routing rules.
+  addDisallowedApplication) and the official wireguard-go AAR. Windows uses a Go
+  helper with **Wintun** for the tunnel and the **Windows Filtering Platform (WFP)**
+  for the kill switch. Windows does not currently enforce per-app or per-domain
+  routing rules.
 - **Secure storage:** `flutter_secure_storage` → Android Keystore / Windows DPAPI / Credential Manager.
 
 ### Folder map
@@ -53,8 +54,8 @@ Key design decisions:
 | `app/lib/data` | Repositories, secure storage, native platform bridge |
 | `app/lib/features/*` | The 9 UI sections (dashboard, connections, split tunneling, rules, network settings, logs, about) |
 | `app/android` | Flutter Android project + Kotlin `VpnService` native engine |
-| `app/windows` | Flutter Windows project + C++ Wintun/WFP native engine |
-| `native/*` | Stand-alone native engine reference/specs |
+| `app/windows` | Flutter Windows runner; packages the native helper beside the app |
+| `native/windows/wghelper` | Go/Wintun/wireguard-go helper and WFP/route/DNS transport |
 | `scripts` | `splittunnel_engine.py` — runnable reference of the rule engine |
 
 ---
@@ -66,10 +67,11 @@ Key design decisions:
   server name, public IP, uptime, up/down speed, data used, active protocol, tunnel mode.
 - ✅ Multiple VPN profiles (create / edit / delete / default / reconnect-last).
 - ✅ Import/Export profiles (JSON export of metadata; secrets stay in the device's OS secure store and are not exported).
-- ✅ Protocols: WireGuard, OpenVPN, IKEv2, Windows Built-in (shown only when implemented).
+- ✅ WireGuard native engine on Android and Windows. OpenVPN, IKEv2, and Windows
+  Built-in are explicitly marked unsupported; they cannot produce a Connected state.
 - ✅ **Split Tunneling decision logic** with 3 modes: Full Tunnel / Split Tunnel / Bypass.
-  - Android: per-app rules and IP/CIDR VPN routes in split mode; domain rules and direct
-    network exceptions are rejected by the native planner.
+  - Android: per-app rules and prioritized IP/CIDR/range VPN/direct routes; domain
+    rules and mixed app/network rules are rejected by the native planner.
   - Windows: IP/CIDR VPN routes in split mode; app/domain rules and direct network
     exceptions are rejected by the native planner.
   - The pure Dart resolver supports the broader rule model for testing and future

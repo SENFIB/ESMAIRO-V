@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="*" Name="ESMAIRO-V" Language="1033" Version="0.1.0"
+  <Product Id="*" Name="ESMAIRO-V" Language="1033" Version="$(var.AppVersion)"
            Manufacturer="SENFIB" UpgradeCode="6f0d3f1e-7f4e-4f5f-b3f0-7a7f0f3f6f21">
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" />
-    <MajorUpgrade DowngradeErrorMessage="A newer ESMAIRO-V is already installed." />
+    <MajorUpgrade DowngradeErrorMessage="A newer ESMAIRO-V is already installed."
+                  AllowSameVersionUpgrades="yes" />
     <MediaTemplate EmbedCab="yes" />
 
     <!-- The same icon is embedded in the executable and used by shortcuts/ARP. -->

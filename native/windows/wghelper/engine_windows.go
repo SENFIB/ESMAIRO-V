@@ -43,6 +43,7 @@ type vpnEngine struct {
 	connectedAt    string
 
 	firewallActive bool
+	cleanupFailed  bool
 	interfaceWatch *winipcfg.InterfaceChangeCallback
 	routeWatch     *winipcfg.RouteChangeCallback
 	networkHandling bool
@@ -64,10 +65,11 @@ func (e *vpnEngine) Start(request *PreparedRequest) error {
 	defer e.opMu.Unlock()
 
 	e.mu.Lock()
-	if e.wg != nil || e.firewallActive {
+	if e.wg != nil || e.firewallActive || e.cleanupFailed {
 		e.mu.Unlock()
 		return fmt.Errorf("a VPN connection or its Kill Switch cleanup is still active")
 	}
+	e.cleanupFailed = false
 	e.prepared = request
 	e.connected = false
 	e.connecting = true
@@ -176,8 +178,11 @@ func (e *vpnEngine) startFailed(request *PreparedRequest, cause error) error {
 		return cause
 	}
 
-	e.cleanupResources(false)
-	e.emitState("error", cause.Error())
+	if err := e.cleanupResources(false); err != nil {
+		e.emitState("error", cause.Error()+"; cleanup also failed: "+err.Error())
+	} else {
+		e.emitState("error", cause.Error())
+	}
 	return cause
 }
 
@@ -190,9 +195,16 @@ func (e *vpnEngine) Stop() map[string]any {
 	e.connecting = false
 	e.mu.Unlock()
 	e.unregisterNetworkWatchers()
-	e.cleanupResources(true)
+	cleanupErr := e.cleanupResources(true)
 	e.mu.Lock()
 	e.stopping = false
+	if cleanupErr != nil {
+		message := "cleanup failed: " + cleanupErr.Error()
+		e.lastError = message
+		e.mu.Unlock()
+		e.emitState("error", message)
+		return e.Status()
+	}
 	e.lastError = ""
 	e.connectedAt = ""
 	e.prepared = nil
@@ -203,7 +215,9 @@ func (e *vpnEngine) Stop() map[string]any {
 
 // cleanupResources closes the data plane first. If WFP is active it remains in
 // place while routes, addresses and DNS are removed, then is disabled last.
-func (e *vpnEngine) cleanupResources(disableFirewall bool) {
+// Any failure is returned and retained so Stop can be retried without opening a
+// fail-open window or reporting a false clean disconnect.
+func (e *vpnEngine) cleanupResources(disableFirewall bool) error {
 	e.mu.Lock()
 	wg := e.wg
 	tunDevice := e.tunDevice
@@ -211,18 +225,32 @@ func (e *vpnEngine) cleanupResources(disableFirewall bool) {
 	firewallActive := e.firewallActive
 	e.mu.Unlock()
 
+	var cleanupErr error
+	rememberError := func(err error) {
+		if err != nil && cleanupErr == nil {
+			cleanupErr = err
+		}
+	}
 	if wg != nil {
 		wg.Close()
 	} else if tunDevice != nil {
-		_ = tunDevice.Close()
+		rememberError(tunDevice.Close())
 	}
 	if luid != 0 {
-		flushInterface(luid)
+		rememberError(flushInterface(luid))
 	}
-	if firewallActive && disableFirewall {
-		firewall.DisableFirewall()
+	newFirewallActive := firewallActive
+	if firewallActive && disableFirewall && cleanupErr == nil {
+		if err := firewall.DisableFirewall(); err != nil {
+			rememberError(fmt.Errorf("disabling WFP Kill Switch: %w", err))
+		} else {
+			newFirewallActive = false
+		}
 	}
 	if tunDevice != nil {
+		// device.Close() normally closes the TUN as well. A second close is
+		// best-effort only; reporting its idempotent-close error would create a
+		// false cleanup failure.
 		_ = tunDevice.Close()
 	}
 
@@ -230,16 +258,20 @@ func (e *vpnEngine) cleanupResources(disableFirewall bool) {
 	e.wg = nil
 	e.tunDevice = nil
 	e.bind = nil
-	e.luid = 0
-	e.firewallActive = false
+	e.firewallActive = newFirewallActive
+	e.cleanupFailed = cleanupErr != nil
 	e.connected = false
 	e.connecting = false
+	if cleanupErr == nil && !newFirewallActive {
+		e.luid = 0
+	}
 	if e.statsStop != nil {
 		close(e.statsStop)
 		e.statsStop = nil
 	}
 	e.statsDone = nil
 	e.mu.Unlock()
+	return cleanupErr
 }
 
 func (e *vpnEngine) Status() map[string]any {
@@ -412,7 +444,11 @@ func (e *vpnEngine) NetworkChanged() (map[string]any, error) {
 	}
 
 	e.opMu.Unlock()
-	_ = e.Stop()
+	status := e.Stop()
+	if status["status"] == "error" {
+		// A failed cleanup must not be followed by an automatic reconnect.
+		return status, nil
+	}
 	if request.Request.Settings.AutoReconnect {
 		time.Sleep(500 * time.Millisecond)
 		prepared, err := request.Request.Prepare()
@@ -580,12 +616,23 @@ func configureInterface(luid winipcfg.LUID, request *PreparedRequest) error {
 	return nil
 }
 
-func flushInterface(luid winipcfg.LUID) {
+func flushInterface(luid winipcfg.LUID) error {
+	var firstErr error
 	for _, family := range []winipcfg.AddressFamily{windows.AF_INET, windows.AF_INET6} {
-		_ = luid.FlushRoutes(family)
-		_ = luid.FlushIPAddresses(family)
-		_ = luid.FlushDNS(family)
+		for _, operation := range []struct {
+			name string
+			call func() error
+		}{
+			{"routes", func() error { return luid.FlushRoutes(family) }},
+			{"addresses", func() error { return luid.FlushIPAddresses(family) }},
+			{"DNS", func() error { return luid.FlushDNS(family) }},
+		} {
+			if err := operation.call(); err != nil && firstErr == nil {
+				firstErr = fmt.Errorf("flushing interface %s: %w", operation.name, err)
+			}
+		}
 	}
+	return firstErr
 }
 
 const handshakeConfirmationTimeout = 60 * time.Second
@@ -695,8 +742,10 @@ func (e *vpnEngine) handleDeviceLost(wg *device.Device, reason string) {
 		e.emitState("error", reason+"; Kill Switch remains active")
 		return
 	}
-	_ = e.Stop()
-	e.emitState("error", reason)
+	status := e.Stop()
+	if status["status"] != "error" {
+		e.emitState("error", reason)
+	}
 }
 
 func counterValues(configuration string) (int64, int64) {

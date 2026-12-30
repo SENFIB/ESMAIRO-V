@@ -196,8 +196,13 @@ Win32Window::MessageHandler(HWND hwnd,
       if (min_max_info != nullptr) {
         // Leave the maximum fields untouched so normal resizing and
         // maximizing continue to use the Windows defaults.
-        min_max_info->ptMinTrackSize.x = kMinimumWindowWidth;
-        min_max_info->ptMinTrackSize.y = kMinimumWindowHeight;
+        // MINMAXINFO uses physical pixels. Scale the logical minimum for the
+        // current monitor so a high-DPI display cannot reduce the app below
+        // 900x650 logical pixels.
+        const UINT dpi = GetDpiForWindow(hwnd);
+        const double scale_factor = (dpi == 0 ? 96.0 : dpi / 96.0);
+        min_max_info->ptMinTrackSize.x = Scale(kMinimumWindowWidth, scale_factor);
+        min_max_info->ptMinTrackSize.y = Scale(kMinimumWindowHeight, scale_factor);
       }
       return 0;
     }

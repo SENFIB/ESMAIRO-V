@@ -35,7 +35,13 @@ class MainActivity : FlutterActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == VpnEngineChannel.VPN_REQUEST_CODE) {
             val intent = VpnEngineChannel.pendingConnectIntent
+            val cancelled = VpnEngineChannel.pendingConnectCancelled
             VpnEngineChannel.pendingConnectIntent = null
+            VpnEngineChannel.pendingConnectCancelled = false
+            if (cancelled) {
+                StateStreamHandler.emit(mapOf("status" to "disconnected"))
+                return
+            }
             if (resultCode == Activity.RESULT_OK && intent != null) {
                 try {
                     startVpn(this, intent)

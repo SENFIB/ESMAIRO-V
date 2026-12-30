@@ -291,9 +291,17 @@ jobs:
             if ($null -eq $icu) { throw 'Flutter ICU data file is missing' }
             New-Item -ItemType Directory -Force -Path artifacts | Out-Null
             Invoke-WixTool -Tool heat -Arguments @('dir', $appDir, '-cg', 'AppComponents', '-gg', '-sf', '-srd', '-dr', 'INSTALLFOLDER', '-var', 'var.AppDir', '-out', 'artifacts/app-files.wxs')
-            Invoke-WixTool -Tool candle -Arguments @('native/windows/installer/esmairo.wxs', 'artifacts/app-files.wxs', '-arch', 'x64', "-dAppDir=$appDir", '-out', 'artifacts/')
+            Invoke-WixTool -Tool candle -Arguments @('native/windows/installer/esmairo.wxs', 'artifacts/app-files.wxs', '-arch', 'x64', "-dAppDir=$appDir", '-dAppVersion=0.1.0', '-out', 'artifacts/')
             $objects = Get-ChildItem artifacts -Filter '*.wixobj' | ForEach-Object FullName
             Invoke-WixTool -Tool light -Arguments ($objects + @("-dAppDir=$appDir", '-out', 'artifacts/ESMAIRO-V-Setup.msi'))
+            # Build a separate, higher-version package only for the upgrade
+            # lifecycle test. It is never uploaded as a release asset.
+            $upgradeDir = Join-Path $PWD 'artifacts/upgrade-test'
+            New-Item -ItemType Directory -Force -Path $upgradeDir | Out-Null
+            Invoke-WixTool -Tool candle -Arguments @('native/windows/installer/esmairo.wxs', 'artifacts/app-files.wxs', '-arch', 'x64', "-dAppDir=$appDir", '-dAppVersion=0.1.1', '-out', ($upgradeDir + [System.IO.Path]::DirectorySeparatorChar))
+            $upgradeObjects = Get-ChildItem $upgradeDir -Filter '*.wixobj' | ForEach-Object FullName
+            $upgradeMsi = Join-Path $PWD 'artifacts/ESMAIRO-V-UpgradeTest.msi'
+            Invoke-WixTool -Tool light -Arguments ($upgradeObjects + @("-dAppDir=$appDir", '-out', $upgradeMsi))
             $portableZip = Join-Path $PWD 'artifacts/ESMAIRO-V-Portable.zip'
             Compress-Archive -Path (Join-Path $appDir '*') -DestinationPath $portableZip -Force
             if (-not (Test-Path $portableZip -PathType Leaf)) {
@@ -339,7 +347,8 @@ jobs:
           if (-not (Test-Path $msi)) { throw "MSI was not generated: $msi" }
           # Run each scenario in a fresh PowerShell process. The second scenario
           # verifies that DESKTOP_SHORTCUT=0 really suppresses the Desktop link.
-          pwsh -NoProfile -File native/windows/test_msi.ps1 -MsiPath "$msi" -AppDir "$appDir" -DesktopShortcut 1
+          $upgradeMsi = Join-Path $PWD 'artifacts/ESMAIRO-V-UpgradeTest.msi'
+          pwsh -NoProfile -File native/windows/test_msi.ps1 -MsiPath "$msi" -AppDir "$appDir" -DesktopShortcut 1 -UpgradeMsiPath "$upgradeMsi"
           if ($LASTEXITCODE -ne 0) { throw 'Default MSI installation verification failed' }
           pwsh -NoProfile -File native/windows/test_msi.ps1 -MsiPath "$msi" -AppDir "$appDir" -DesktopShortcut 0
           if ($LASTEXITCODE -ne 0) { throw 'MSI verification without Desktop shortcut failed' }

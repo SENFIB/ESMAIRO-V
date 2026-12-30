@@ -180,9 +180,16 @@ func EnableFirewall(luid uint64, doNotRestrict bool, restrictToDNSServers []neti
 	return nil
 }
 
-func DisableFirewall() {
-	if wfpSession != 0 {
-		fwpmEngineClose0(wfpSession)
-		wfpSession = 0
+// DisableFirewall removes the dynamic WFP transaction. Closing a dynamic
+// session also removes its filters, but the close error must be returned: a
+// caller must not report a clean disconnect while the block may still be active.
+func DisableFirewall() error {
+	if wfpSession == 0 {
+		return nil
 	}
+	if err := fwpmEngineClose0(wfpSession); err != nil {
+		return wrapErr(err)
+	}
+	wfpSession = 0
+	return nil
 }

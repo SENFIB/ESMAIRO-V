@@ -68,7 +68,8 @@ func execute(command Command, engine engineAPI) (any, error) {
 		}
 		return engine.Status(), nil
 	case "disconnect":
-		return engine.Stop(), nil
+		result := engine.Stop()
+		return result, statusError(result)
 	case "status":
 		return engine.Status(), nil
 	case "listApps":
@@ -78,8 +79,22 @@ func execute(command Command, engine engineAPI) (any, error) {
 	case "getDnsStatus":
 		return engine.DNSStatus(), nil
 	case "simulateNetworkChange":
-		return engine.NetworkChanged()
+		result, err := engine.NetworkChanged()
+		if err != nil {
+			return result, err
+		}
+		return result, statusError(result)
 	default:
 		return nil, fmt.Errorf("unknown operation %q", command.Op)
 	}
+}
+
+func statusError(result map[string]any) error {
+	if status, _ := result["status"].(string); status != "error" {
+		return nil
+	}
+	if message, _ := result["errorMessage"].(string); message != "" {
+		return fmt.Errorf("%s", message)
+	}
+	return fmt.Errorf("native engine entered an error state")
 }

@@ -299,18 +299,25 @@ class _IpRulesTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final split = context.watch<SplitTunnelStore>();
-    final supportsIpRules = split.mode != TunnelMode.bypass;
+    final bridge = context.read<NativeVpnBridge>();
+    final supportsIpRules = bridge.supportsNetworkRules;
+    final supportsDirect = bridge.supportsDirectNetworkRules;
     final rules = split.rules.where((r) => r.type == RuleType.ipRange).toList();
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         if (!supportsIpRules)
-          const EmptyHint('Bypass mode does not support IP/CIDR exceptions in the current native planners. '
+          const EmptyHint('IP/CIDR rules require the Android or Windows native planner. '
               'Saved network rules will be rejected; remove them before connecting.')
         else ...[
-          const AppText('Add IPv4 / IPv6 / CIDR / range VPN routes (for example 10.0.0.0/24). '
-              'Direct network exceptions are not supported by the native planners.',
-              style: TextStyle(fontSize: 13)),
+          AppText(
+            supportsDirect
+                ? 'Add IPv4 / IPv6 / CIDR / range rules. VPN and direct exceptions are compiled with priority; '
+                    'domain rules and mixed app/network rules remain unsupported.'
+                : 'Add IPv4 / IPv6 / CIDR / range VPN routes (for example 10.0.0.0/24). '
+                    'This Windows planner rejects direct network exceptions.',
+            style: const TextStyle(fontSize: 13),
+          ),
           const SizedBox(height: 8),
           _ManualAddRow(
             hint: '1.2.3.0/24',
