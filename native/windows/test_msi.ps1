@@ -72,7 +72,9 @@ function Assert-Shortcut {
         $icon = [string]$link.IconLocation
         Write-Output "Shortcut $Path -> $target; working=$working; icon=$icon"
         Assert-True ($target -ieq $ExpectedTarget) "Shortcut target is incorrect: $Path -> $target"
-        Assert-True ($working -ieq $InstallDir) "Shortcut working directory is incorrect: $Path -> $working"
+        $expectedWorking = $InstallDir.TrimEnd([System.IO.Path]::DirectorySeparatorChar)
+        $actualWorking = $working.TrimEnd([System.IO.Path]::DirectorySeparatorChar)
+        Assert-True ($actualWorking -ieq $expectedWorking) "Shortcut working directory is incorrect: $Path -> $working"
         Assert-True (-not [string]::IsNullOrWhiteSpace($icon)) "Shortcut has no icon: $Path"
     } finally {
         if ($null -ne $link) {
