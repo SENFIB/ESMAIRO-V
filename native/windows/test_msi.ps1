@@ -89,6 +89,7 @@ function Assert-Shortcut {
 function Assert-NativeChecks {
     $source = @'
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 public static class EsmairoNativeChecks {
     [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
@@ -99,6 +100,30 @@ public static class EsmairoNativeChecks {
     private static extern bool FreeLibrary(IntPtr module);
     [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
     private static extern IntPtr LoadLibrary(string fileName);
+    private delegate bool EnumResNameProc(IntPtr module, IntPtr type, IntPtr name, IntPtr param);
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+    private static extern bool EnumResourceNames(IntPtr module, IntPtr type, EnumResNameProc callback, IntPtr param);
+
+    public static string ResourceDiagnostics(string path, int resourceId) {
+        IntPtr module = LoadLibraryEx(path, IntPtr.Zero, 0x00000002);
+        if (module == IntPtr.Zero) {
+            return "LoadLibraryEx failed; Win32 error=" + Marshal.GetLastWin32Error();
+        }
+        try {
+            IntPtr resource = FindResource(module, new IntPtr(resourceId), new IntPtr(3));
+            int error = Marshal.GetLastWin32Error();
+            List<string> names = new List<string>();
+            EnumResNameProc callback = delegate(IntPtr m, IntPtr t, IntPtr name, IntPtr p) {
+                names.Add(name.ToInt64().ToString());
+                return true;
+            };
+            EnumResourceNames(module, new IntPtr(3), callback, IntPtr.Zero);
+            return string.Format("module=0x{0:X}; resource=0x{1:X}; Win32 error={2}; group-icon names={3}",
+                module.ToInt64(), resource.ToInt64(), error, string.Join(",", names.ToArray()));
+        } finally {
+            FreeLibrary(module);
+        }
+    }
 
     public static bool HasIconResource(string path, int resourceId) {
         // LOAD_LIBRARY_AS_DATAFILE; RT_GROUP_ICON is resource type 3.
@@ -122,7 +147,8 @@ public static class EsmairoNativeChecks {
     if ($null -eq ('EsmairoNativeChecks' -as [type])) {
         Add-Type -TypeDefinition $source -Language CSharp
     }
-    Assert-True ([EsmairoNativeChecks]::HasIconResource($Exe, 101)) "esmairo_v.exe has no IDI_APP_ICON resource"
+    $iconDiagnostics = [EsmairoNativeChecks]::ResourceDiagnostics($Exe, 101)
+    Assert-True ([EsmairoNativeChecks]::HasIconResource($Exe, 101)) "esmairo_v.exe has no IDI_APP_ICON resource; $iconDiagnostics"
     Assert-True ([EsmairoNativeChecks]::CanLoadLibrary($Wintun)) "Installed wintun.dll cannot be loaded: $Wintun"
     Write-Output 'Verified executable icon resource and native wintun.dll load'
 }
