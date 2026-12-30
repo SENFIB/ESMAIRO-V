@@ -120,11 +120,11 @@ class _AppShellState extends State<AppShell> {
           for (var i = 0; i < 5; i++)
             NavigationDestination(
               icon: Icon(_items[i].icon),
-              label: AppText(_items[i].label),
+              label: AppLocalizations.of(context).translate(_items[i].label),
             ),
           const NavigationDestination(
             icon: Icon(Icons.more_horiz_rounded),
-            label: AppText('More'),
+            label: AppLocalizations.of(context).translate('More'),
           ),
         ],
       ),

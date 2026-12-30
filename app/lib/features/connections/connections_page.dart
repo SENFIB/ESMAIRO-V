@@ -407,9 +407,9 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
         dns: _wgDns.text.trim(),
         address: _wgAddress.text.trim(),
         presharedKey: _wgPsk.text.trim(),
-        listenPort: listenPort!,
-        mtu: mtu!,
-        persistentKeepalive: keepalive!,
+        listenPort: listenPort,
+        mtu: mtu,
+        persistentKeepalive: keepalive,
       ),
       isDefault: existing?.isDefault ?? widget.repo.profiles.isEmpty,
     );

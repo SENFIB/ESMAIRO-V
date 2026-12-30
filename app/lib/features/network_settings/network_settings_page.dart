@@ -40,7 +40,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
       if (!mounted) return;
       setState(() {
         _routeTable = 'Route inspection failed: $e';
-        _dnsStatus = const {'status': 'unavailable', 'errorMessage': '$e'};
+        _dnsStatus = <String, dynamic>{'status': 'unavailable', 'errorMessage': '$e'};
         _loading = false;
       });
     }
