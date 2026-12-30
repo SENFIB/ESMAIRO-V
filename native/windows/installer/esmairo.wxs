@@ -30,7 +30,7 @@
                        KeyPath="yes" />
         <RegistryValue Root="HKLM"
                        Key="Software\Microsoft\Windows\CurrentVersion\App Paths\esmairo_v.exe"
-                       Name="" Type="string" Value="[INSTALLFOLDER]esmairo_v.exe" />
+                       Type="string" Value="[INSTALLFOLDER]esmairo_v.exe" />
         <RegistryValue Root="HKLM"
                        Key="Software\Microsoft\Windows\CurrentVersion\App Paths\esmairo_v.exe"
                        Name="Path" Type="string" Value="[INSTALLFOLDER]" />
