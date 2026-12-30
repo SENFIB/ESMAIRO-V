@@ -392,5 +392,17 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $tag = "final-$env:GITHUB_SHA"
-          pwsh -NoProfile -File native/windows/publish_final_release.ps1 -Tag $tag -Repository "$env:GITHUB_REPOSITORY" -TargetCommit "$env:GITHUB_SHA" -ApkInput (Join-Path $PWD 'release-input/android') -MsiInput (Join-Path $PWD 'release-input/msi') -PortableZipInput (Join-Path $PWD 'release-input/portable')
-          if ($LASTEXITCODE -ne 0) { throw 'Final release publication or download verification failed' }
+          $log = Join-Path $env:TEMP 'esmairo-final-release.log'
+          # Keep the complete publication log and expose its actionable lines as
+          # annotations. The release script intentionally verifies every download.
+          & pwsh -NoProfile -File native/windows/publish_final_release.ps1 -Tag $tag -Repository "$env:GITHUB_REPOSITORY" -TargetCommit "$env:GITHUB_SHA" -ApkInput (Join-Path $PWD 'release-input/android') -MsiInput (Join-Path $PWD 'release-input/msi') -PortableZipInput (Join-Path $PWD 'release-input/portable') 2>&1 | Tee-Object -FilePath $log
+          $exitCode = $LASTEXITCODE
+          if ($exitCode -ne 0) {
+            $lines = @(Get-Content -LiteralPath $log)
+            $lines | Where-Object { $_ -match '(?i)error|exception|failed|could not|cannot|missing|expected|gh failed' } |
+              Select-Object -Last 100 | ForEach-Object {
+                $line = $_.ToString().Replace("`r", ' ').Replace("`n", ' ')
+                Write-Output "::error::Final release: $line"
+              }
+            exit $exitCode
+          }
