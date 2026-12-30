@@ -1,6 +1,7 @@
 package com.esmairo.vpnclient
 
 import java.math.BigInteger
+import java.net.Inet6Address
 import java.net.InetAddress
 
 /** A numeric IP network used by the native route planner. */
@@ -101,7 +102,10 @@ object IpRules {
             bytes[index * 2] = (group ushr 8).toByte()
             bytes[index * 2 + 1] = group.toByte()
         }
-        return InetAddress.getByAddress(bytes)
+        // InetAddress.getByAddress() collapses IPv4-mapped IPv6 addresses to
+        // Inet4Address on some runtimes. Keep the address family explicit so
+        // mapped IPv6 rules are not accidentally treated as IPv4 routes.
+        return Inet6Address.getByAddress(null, bytes, -1)
     }
 
     private fun parseGroups(value: String): List<Int>? {
