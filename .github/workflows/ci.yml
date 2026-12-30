@@ -5,6 +5,12 @@ on:
     branches: [main, 'arena/**']
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_windows:
+        description: 'Publish and verify the corrected Windows files in a GitHub Release'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -153,6 +159,9 @@ jobs:
     # Flutter 3.35.7 selects the Visual Studio 2022 generator. Keep the
     # matching toolchain available instead of following windows-latest to VS 2026.
     runs-on: windows-2022
+    # Release publication is restricted to an explicit workflow_dispatch input.
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -304,3 +313,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Default MSI installation verification failed' }
           pwsh -NoProfile -File native/windows/test_msi.ps1 -MsiPath "$msi" -AppDir "$appDir" -DesktopShortcut 0
           if ($LASTEXITCODE -ne 0) { throw 'MSI verification without Desktop shortcut failed' }
+      - name: Publish and verify Windows GitHub Release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_windows == true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = "windows-corrected-$env:GITHUB_SHA"
+          pwsh -NoProfile -File native/windows/publish_release.ps1 -Tag $tag -Repository "$env:GITHUB_REPOSITORY" -TargetCommit "$env:GITHUB_SHA" -MsiPath (Join-Path $PWD 'artifacts/ESMAIRO-V-Setup.msi') -PortableZipPath (Join-Path $PWD 'artifacts/ESMAIRO-V-Portable.zip') -ChecksumPath (Join-Path $PWD 'artifacts/Windows-SHA256.txt')
+          if ($LASTEXITCODE -ne 0) { throw 'Windows release publication or URL verification failed' }
