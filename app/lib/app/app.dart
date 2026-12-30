@@ -122,7 +122,7 @@ class _AppShellState extends State<AppShell> {
               icon: Icon(_items[i].icon),
               label: AppLocalizations.of(context).translate(_items[i].label),
             ),
-          const NavigationDestination(
+          NavigationDestination(
             icon: Icon(Icons.more_horiz_rounded),
             label: AppLocalizations.of(context).translate('More'),
           ),

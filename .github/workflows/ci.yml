@@ -11,6 +11,11 @@ on:
         required: false
         default: false
         type: boolean
+      publish_release:
+        description: 'Publish and verify final same-commit APK, MSI, ZIP and SHA256 assets'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -323,3 +328,34 @@ jobs:
           $tag = "windows-corrected-$env:GITHUB_SHA"
           pwsh -NoProfile -File native/windows/publish_release.ps1 -Tag $tag -Repository "$env:GITHUB_REPOSITORY" -TargetCommit "$env:GITHUB_SHA" -MsiPath (Join-Path $PWD 'artifacts/ESMAIRO-V-Setup.msi') -PortableZipPath (Join-Path $PWD 'artifacts/ESMAIRO-V-Portable.zip') -ChecksumPath (Join-Path $PWD 'artifacts/Windows-SHA256.txt')
           if ($LASTEXITCODE -ne 0) { throw 'Windows release publication or URL verification failed' }
+
+  final-release:
+    name: Publish final same-commit APK/MSI/ZIP release
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
+    needs: [flutter, native-static, android, windows]
+    runs-on: windows-2022
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: esmairo-android-apk
+          path: release-input/android
+      - uses: actions/download-artifact@v4
+        with:
+          name: esmairo-windows-installer
+          path: release-input/msi
+      - uses: actions/download-artifact@v4
+        with:
+          name: esmairo-windows-portable
+          path: release-input/portable
+      - name: Publish and verify final GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = "final-$env:GITHUB_SHA"
+          pwsh -NoProfile -File native/windows/publish_final_release.ps1 -Tag $tag -Repository "$env:GITHUB_REPOSITORY" -TargetCommit "$env:GITHUB_SHA" -ApkInput (Join-Path $PWD 'release-input/android') -MsiInput (Join-Path $PWD 'release-input/msi') -PortableZipInput (Join-Path $PWD 'release-input/portable')
+          if ($LASTEXITCODE -ne 0) { throw 'Final release publication or download verification failed' }
