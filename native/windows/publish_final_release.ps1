@@ -26,7 +26,7 @@ function Resolve-SingleFile {
             $testOnly = @($matches | Where-Object { $_.Name -ilike 'ESMAIRO-V-UpgradeTest.msi' })
             if ($testOnly.Count -gt 0) {
                 Write-Output "::notice::Excluding test-only MSI package(s): $($testOnly.Name -join ', ')"
-                $matches = @($matches | Where-Object { $_.Name -notilike 'ESMAIRO-V-UpgradeTest.msi' })
+                $matches = @($matches | Where-Object { $_.Name -notlike 'ESMAIRO-V-UpgradeTest.msi' })
             }
         }
         if ($RequiredName) {
