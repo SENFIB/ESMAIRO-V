@@ -39,7 +39,7 @@
 
     <DirectoryRef Id="ApplicationProgramsFolder">
       <Component Id="StartMenuShortcut" Guid="4c4a0037-ac49-5e91-9556-5dba304ab6b5">
-        <RegistryValue Root="HKLM" Key="Software\SENFIB\ESMAIRO-V"
+        <RegistryValue Root="HKCU" Key="Software\SENFIB\ESMAIRO-V"
                        Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
         <Shortcut Id="StartMenuShortcutLink" Name="ESMAIRO-V"
                   Description="Launch ESMAIRO-V"
@@ -54,7 +54,7 @@
       <Component Id="DesktopShortcut" Guid="d8847ca3-9745-5435-ba92-b7e0d1e3c7b6">
         <!-- REMOVE keeps cleanup reliable if the property is changed at uninstall. -->
         <Condition>DESKTOP_SHORTCUT = "1" Or REMOVE</Condition>
-        <RegistryValue Root="HKLM" Key="Software\SENFIB\ESMAIRO-V"
+        <RegistryValue Root="HKCU" Key="Software\SENFIB\ESMAIRO-V"
                        Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
         <Shortcut Id="DesktopShortcutLink" Name="ESMAIRO-V"
                   Description="Launch ESMAIRO-V"
