@@ -239,6 +239,33 @@ jobs:
             Write-Output "::error::MSI packaging: $($_.Exception.Message)"
             throw
           }
+      - name: Verify MSI installation and application launch
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msi = Join-Path $PWD 'artifacts/ESMAIRO-V-Setup.msi'
+          if (-not (Test-Path $msi)) { throw "MSI was not generated: $msi" }
+          $installLog = Join-Path $env:TEMP 'esmairo-msi-install.log'
+          $installArgs = "/i `"$msi`" /qn /norestart /log `"$installLog`""
+          $install = Start-Process -FilePath 'msiexec.exe' -ArgumentList $installArgs -Wait -PassThru
+          if ($install.ExitCode -ne 0) {
+            throw "MSI installation failed with exit code $($install.ExitCode). See $installLog"
+          }
+          $installDir = Join-Path ${env:ProgramFiles} 'ESMAIRO-V'
+          $exe = Join-Path $installDir 'esmairo_v.exe'
+          if (-not (Test-Path $exe)) { throw "Installed executable not found: $exe" }
+          $app = $null
+          try {
+            $app = Start-Process -FilePath $exe -WorkingDirectory $installDir -PassThru
+            Start-Sleep -Seconds 10
+            $app.Refresh()
+            if ($app.HasExited) { throw "Application exited during launch smoke test." }
+            Write-Output "MSI installation and application launch succeeded (PID $($app.Id))."
+          } finally {
+            if ($null -ne $app -and -not $app.HasExited) { $app.Kill() }
+            $uninstall = Start-Process -FilePath 'msiexec.exe' -ArgumentList "/x `"$msi`" /qn /norestart" -Wait -PassThru
+            if ($uninstall.ExitCode -ne 0) { Write-Warning "MSI cleanup returned exit code $($uninstall.ExitCode)." }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: esmairo-windows-installer

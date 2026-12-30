@@ -18,6 +18,10 @@ namespace {
 
 constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
 
+// Win32 tracking sizes are expressed in physical pixels.
+constexpr LONG kMinimumWindowWidth = 900;
+constexpr LONG kMinimumWindowHeight = 650;
+
 /// Registry key for app theme preference.
 ///
 /// A value of 0 indicates apps should use dark mode. A non-zero or missing
@@ -186,6 +190,17 @@ Win32Window::MessageHandler(HWND hwnd,
         PostQuitMessage(0);
       }
       return 0;
+
+    case WM_GETMINMAXINFO: {
+      auto* min_max_info = reinterpret_cast<MINMAXINFO*>(lparam);
+      if (min_max_info != nullptr) {
+        // Leave the maximum fields untouched so normal resizing and
+        // maximizing continue to use the Windows defaults.
+        min_max_info->ptMinTrackSize.x = kMinimumWindowWidth;
+        min_max_info->ptMinTrackSize.y = kMinimumWindowHeight;
+      }
+      return 0;
+    }
 
     case WM_DPICHANGED: {
       auto newRectSize = reinterpret_cast<RECT*>(lparam);
