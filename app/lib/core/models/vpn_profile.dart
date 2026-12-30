@@ -113,16 +113,18 @@ class OpenVpnConfig {
     this.authUserPass = true,
   });
 
-  Map<String, dynamic> toJson() => {
-        'configText': configText,
-        'caCert': caCert,
-        'clientCert': clientCert,
-        'tlsKey': tlsKey,
+  Map<String, dynamic> toJson({bool includeSecrets = false}) => {
+        // OpenVPN is not currently exposed as an engine. Never export inline
+        // configuration, certificates or private key material by accident.
+        'configText': includeSecrets ? configText : '',
+        'caCert': includeSecrets ? caCert : '',
+        'clientCert': includeSecrets ? clientCert : '',
+        'tlsKey': includeSecrets ? tlsKey : '',
         'authUserPass': authUserPass,
       };
 
   factory OpenVpnConfig.fromJson(Map<String, dynamic> j) => OpenVpnConfig(
-        configText: j['configText'] as String,
+        configText: j['configText'] as String? ?? '',
         caCert: j['caCert'] as String? ?? '',
         clientCert: j['clientCert'] as String? ?? '',
         tlsKey: j['tlsKey'] as String? ?? '',
@@ -143,15 +145,15 @@ class Ikev2Config {
     this.psk = '',
   });
 
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson({bool includeSecrets = false}) => {
         'server': server,
         'authType': authType,
         'eapIdentity': eapIdentity,
-        'psk': psk,
+        'psk': includeSecrets ? psk : '',
       };
 
   factory Ikev2Config.fromJson(Map<String, dynamic> j) => Ikev2Config(
-        server: j['server'] as String,
+        server: j['server'] as String? ?? '',
         authType: j['authType'] as String? ?? 'eap-mschapv2',
         eapIdentity: j['eapIdentity'] as String? ?? '',
         psk: j['psk'] as String? ?? '',
@@ -221,8 +223,8 @@ class VpnProfile {
         'username': username,
         'passwordRef': passwordRef,
         'wireguard': wireguard?.toJson(includeSecrets: includeSecrets),
-        'openvpn': openvpn?.toJson(),
-        'ikev2': ikev2?.toJson(),
+        'openvpn': openvpn?.toJson(includeSecrets: includeSecrets),
+        'ikev2': ikev2?.toJson(includeSecrets: includeSecrets),
         'isDefault': isDefault,
       };
 

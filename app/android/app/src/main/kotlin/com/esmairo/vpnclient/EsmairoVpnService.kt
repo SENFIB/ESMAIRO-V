@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.system.Os
 import android.system.OsConstants
 import androidx.core.app.NotificationCompat
 import com.wireguard.config.Config
@@ -47,6 +48,8 @@ class EsmairoVpnService : VpnService() {
     @Volatile private var currentRequest: NativeRequest? = null
     @Volatile private var currentPlan: PlannedConnection? = null
     @Volatile private var connectedAt: String? = null
+    @Volatile private var lastError: String? = null
+    @Volatile private var connectingStartedMs: Long = 0L
     @Volatile private var dnsServers: List<InetAddress> = emptyList()
     @Volatile private var routes: List<IpNetwork> = emptyList()
 
@@ -86,11 +89,17 @@ class EsmairoVpnService : VpnService() {
     }
 
     private fun establish(requestJson: String) {
+        if (cleanStop) return
         var request: NativeRequest? = null
         try {
             val parsedRequest = NativeRequest.parse(requestJson)
             request = parsedRequest
             currentRequest = parsedRequest
+            if (cleanStop) {
+                cancelEstablishment()
+                return
+            }
+            emitState("connecting")
             val config = buildAndValidateConfig(parsedRequest)
             val baseRoutes = config.peers.flatMap { peer ->
                 peer.allowedIps.map { network ->
@@ -178,6 +187,10 @@ class EsmairoVpnService : VpnService() {
                 setUnderlyingNetworks(null)
             }
 
+            if (cleanStop) {
+                cancelEstablishment()
+                return
+            }
             // Fail before creating a TUN fd if the official native library cannot
             // be loaded; this avoids a connected-looking but non-working tunnel.
             if (WireGuardNative.version().isNullOrBlank()) {
@@ -185,6 +198,11 @@ class EsmairoVpnService : VpnService() {
             }
             val tun = builder.establish()
                 ?: throw IllegalStateException("VpnService.establish() returned null; VPN permission is required")
+            if (cleanStop) {
+                runCatching { tun.close() }
+                cancelEstablishment()
+                return
+            }
             // Duplicate while tun still owns the original descriptor, then
             // transfer only the original integer fd to the native engine.
             val retainedBlackhole = try {
@@ -192,6 +210,12 @@ class EsmairoVpnService : VpnService() {
             } catch (t: Throwable) {
                 runCatching { tun.close() }
                 throw t
+            }
+            if (cleanStop) {
+                runCatching { retainedBlackhole.close() }
+                runCatching { tun.close() }
+                cancelEstablishment()
+                return
             }
             val engineFd = try {
                 tun.detachFd()
@@ -202,6 +226,11 @@ class EsmairoVpnService : VpnService() {
             }
             runCatching { tun.close() }
             blackhole = retainedBlackhole
+            if (cleanStop) {
+                runCatching { Os.close(engineFd) }
+                cancelEstablishment()
+                return
+            }
             // The JNI boundary owns engineFd from this point onward. WireGuard's
             // Go entry point closes it on native error paths; the wrapper closes
             // it only when it cannot enter that entry point. Do not close it a
@@ -213,6 +242,10 @@ class EsmairoVpnService : VpnService() {
                 throw IllegalStateException("Official WireGuard engine failed to start (code $handle)")
             }
             engineHandle = handle
+            if (cleanStop) {
+                cancelEstablishment()
+                return
+            }
             var protectedSockets = 0
             val fd4 = WireGuardNative.getSocketV4(handle)
             val fd6 = WireGuardNative.getSocketV6(handle)
@@ -227,14 +260,27 @@ class EsmairoVpnService : VpnService() {
             if (protectedSockets == 0) {
                 throw IllegalStateException("WireGuard engine did not expose its upstream sockets")
             }
-            connectedAt = Instant.now().toString()
+            if (cleanStop) {
+                cancelEstablishment()
+                return
+            }
+            // wireguard-go has started, but the UI must not say Connected until
+            // the peer's cryptographic handshake is confirmed by IpcGet.
+            connectedAt = null
+            connectingStartedMs = System.currentTimeMillis()
             running = true
             startWatchdog(handle)
-            emitState("connected")
-            emitStats(readStats(handle))
+            // onStartCommand already emitted Connecting. Do not emit it again
+            // here: a concurrent disconnect must not be overwritten by a stale
+            // connecting event after the engine has been torn down.
+            if (!cleanStop) emitStats(readStats(handle))
         } catch (t: Throwable) {
             val message = t.message ?: t.javaClass.simpleName
             running = false
+            if (cleanStop) {
+                cancelEstablishment()
+                return
+            }
             val killSwitch = request?.settings?.optBoolean("killSwitch", false) == true
             if (killSwitch && blackhole != null) {
                 // The TUN interface already exists. Keep a duplicate fd alive
@@ -249,6 +295,16 @@ class EsmairoVpnService : VpnService() {
                 stopSelf()
             }
         }
+    }
+
+    /** Cancels an in-flight establish() without leaving a TUN/native fd behind. */
+    private fun cancelEstablishment() {
+        cleanStop = true
+        stopEngineAndBlackhole(restoreNetwork = true)
+        connectedAt = null
+        emitState("disconnected")
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     private fun buildAndValidateConfig(request: NativeRequest): Config {
@@ -303,6 +359,14 @@ class EsmairoVpnService : VpnService() {
                     onEngineLost(handle)
                 } else {
                     emitStats(parseStats(config))
+                    if (connectedAt == null) {
+                        if (hasConfirmedHandshake(config)) {
+                            connectedAt = Instant.now().toString()
+                            emitState("connected")
+                        } else if (System.currentTimeMillis() - connectingStartedMs > 60_000) {
+                            onEngineLost(handle, "WireGuard handshake was not confirmed")
+                        }
+                    }
                 }
             } catch (t: Throwable) {
                 onEngineLost(handle)
@@ -310,7 +374,17 @@ class EsmairoVpnService : VpnService() {
         }, 1, 1, TimeUnit.SECONDS)
     }
 
-    private fun onEngineLost(handle: Int) {
+    private fun hasConfirmedHandshake(config: String): Boolean {
+        for (line in config.lineSequence()) {
+            if (line.startsWith("last_handshake_time_sec=")) {
+                val seconds = line.substringAfter('=').toLongOrNull() ?: 0L
+                if (seconds > 0) return true
+            }
+        }
+        return false
+    }
+
+    private fun onEngineLost(handle: Int, reason: String = "WireGuard tunnel stopped unexpectedly") {
         synchronized(lifecycleLock) {
             if (!running || engineHandle != handle || cleanStop) return
             running = false
@@ -322,7 +396,7 @@ class EsmairoVpnService : VpnService() {
                 startBlackholeDrain()
                 emitState(
                     "error",
-                    errorMessage = "Tunnel lost; Kill Switch is blackholing routed traffic",
+                    errorMessage = "$reason; Kill Switch is blackholing routed traffic",
                 )
                 // Keep the foreground service and its blackhole fd alive. This
                 // is deliberately not reported as a healthy connection.
@@ -332,7 +406,7 @@ class EsmairoVpnService : VpnService() {
                 } }
             } else {
                 stopEngineAndBlackhole(restoreNetwork = true)
-                emitState("error", errorMessage = "WireGuard tunnel stopped unexpectedly")
+                emitState("error", errorMessage = reason)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
@@ -377,14 +451,16 @@ class EsmairoVpnService : VpnService() {
         drainThread = null
     }
 
-    private fun shutdown() {
+    private fun shutdown(emitDisconnected: Boolean = true) {
         cleanStop = true
         running = false
         stopEngineAndBlackhole(restoreNetwork = true)
         connectedAt = null
         currentRequest = null
         currentPlan = null
-        emitState("disconnected")
+        dnsServers = emptyList()
+        routes = emptyList()
+        if (emitDisconnected) emitState("disconnected")
     }
 
     override fun onRevoke() {
@@ -431,9 +507,19 @@ class EsmairoVpnService : VpnService() {
             running = false
             stopEngineOnly()
             startBlackholeDrain()
+            // The service object may be destroyed by Android. Transfer the
+            // fail-closed descriptor to the companion so Disconnect can still
+            // remove it instead of leaving an unrecoverable blackhole.
+            retainedBlackhole = blackhole
+            retainedDrainThread = drainThread
+            blackhole = null
+            drainThread = null
             emitState("error", errorMessage = "VPN service stopped; Kill Switch blackhole remains active")
         } else {
-            shutdown()
+            // Keep a terminal native error visible after stopSelf(); an
+            // explicit user disconnect has cleanStop=true and still emits the
+            // normal disconnected transition.
+            shutdown(emitDisconnected = cleanStop || lastError == null)
             stopForeground(STOP_FOREGROUND_REMOVE)
         }
         executor.shutdownNow()
@@ -442,17 +528,37 @@ class EsmairoVpnService : VpnService() {
         super.onDestroy()
     }
 
+    fun hasActiveTunnel(): Boolean = running || engineHandle >= 0 || blackhole != null
+
     fun dnsStatus(): Map<String, Any> = mapOf(
-        "status" to if (running) "ok" else "idle",
+        "status" to if (running && connectedAt != null) "ok" else "idle",
         "servers" to dnsServers.joinToString(",") { it.hostAddress },
         "routes" to routes.joinToString(",") { it.toString() },
     )
+
+    fun stateSnapshot(): Map<String, Any?> {
+        val status = when {
+            running && connectedAt != null -> "connected"
+            running -> "connecting"
+            lastError != null -> "error"
+            else -> "disconnected"
+        }
+        return mapOf(
+            "status" to status,
+            "serverName" to currentRequest?.serverName,
+            "errorMessage" to lastError,
+            "activeProtocol" to "wireguard",
+            "connectedAt" to if (status == "connected") connectedAt else null,
+            "tunnelMode" to currentRequest?.mode,
+        )
+    }
 
     private fun emitState(
         status: String,
         serverName: String? = currentRequest?.serverName,
         errorMessage: String? = null,
     ) {
+        lastError = if (status == "error") errorMessage else null
         val map = mutableMapOf<String, Any?>(
             "status" to status,
             "serverName" to serverName,
@@ -461,6 +567,7 @@ class EsmairoVpnService : VpnService() {
             "connectedAt" to if (status == "connected") connectedAt else null,
             "tunnelMode" to currentRequest?.mode,
         )
+        lastStateSnapshot = map
         mainHandler.post { StateStreamHandler.emit(map) }
     }
 
@@ -541,8 +648,36 @@ class EsmairoVpnService : VpnService() {
             private set
         @Volatile var lastRequestJson: String? = null
             private set
+        @Volatile private var retainedBlackhole: ParcelFileDescriptor? = null
+        @Volatile private var retainedDrainThread: Thread? = null
+        @Volatile private var lastStateSnapshot: Map<String, Any?>? = null
+
+        fun lastKnownStateSnapshot(): Map<String, Any?> = lastStateSnapshot
+            ?: mapOf("status" to "disconnected", "activeProtocol" to "wireguard")
+
+        /** Snapshot used when Android has destroyed the service object. */
+        fun retainedStateSnapshot(): Map<String, Any?>? {
+            if (retainedBlackhole == null) return null
+            return mapOf(
+                "status" to "error",
+                "errorMessage" to "VPN service stopped; Kill Switch blackhole remains active",
+                "activeProtocol" to "wireguard",
+            )
+        }
+
+        /** Removes a blackhole retained after an unexpected service destruction. */
+        fun disconnectRetained(context: Context): Boolean {
+            val fd = retainedBlackhole ?: return false
+            retainedBlackhole = null
+            runCatching { fd.close() }
+            retainedDrainThread?.interrupt()
+            retainedDrainThread = null
+            context.stopService(Intent(context, EsmairoVpnService::class.java))
+            return true
+        }
 
         fun reconnect(context: Context): Boolean {
+            if (retainedBlackhole != null) disconnectRetained(context)
             val json = lastRequestJson ?: return false
             val intent = Intent(context, EsmairoVpnService::class.java)
                 .putExtra(EXTRA_REQUEST_JSON, json)

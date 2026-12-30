@@ -21,8 +21,17 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
             "connect" -> handleConnect(call, result)
             "disconnect" -> {
                 val service = EsmairoVpnService.instance
-                if (service == null) {
-                    result.error("NOT_CONNECTED", "No active VPN service", null)
+                if (pendingConnectIntent != null) {
+                    pendingConnectIntent = null
+                    StateStreamHandler.emit(mapOf("status" to "disconnected"))
+                    result.success(null)
+                } else if (service == null) {
+                    if (EsmairoVpnService.disconnectRetained(activity)) {
+                        StateStreamHandler.emit(mapOf("status" to "disconnected"))
+                        result.success(null)
+                    } else {
+                        result.error("NOT_CONNECTED", "No active VPN service", null)
+                    }
                 } else {
                     service.requestDisconnect()
                     activity.stopService(Intent(activity, EsmairoVpnService::class.java))
@@ -30,8 +39,17 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
                 }
             }
             "reconnectLast" -> {
-                if (EsmairoVpnService.reconnect(activity)) result.success(null)
-                else result.error("NO_SAVED_REQUEST", "No in-memory connection request is available", null)
+                val requestJson = EsmairoVpnService.lastRequestJson
+                if (requestJson.isNullOrBlank()) {
+                    result.error("NO_SAVED_REQUEST", "No in-memory connection request is available", null)
+                } else {
+                    // Use the normal consent flow. Starting a foreground service
+                    // directly could bypass a revoked VPN permission.
+                    handleConnect(
+                        MethodCall("connect", mapOf("requestJson" to requestJson)),
+                        result,
+                    )
+                }
             }
             "listApps" -> try {
                 result.success(listInstalledApps(activity))
@@ -65,16 +83,30 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
             result.error("BAD_ARGS", "requestJson missing", null)
             return
         }
+        if (EsmairoVpnService.instance?.hasActiveTunnel() == true) {
+            result.error("VPN_ACTIVE", "Disconnect the active tunnel or its Kill Switch before reconnecting", null)
+            return
+        }
+        if (EsmairoVpnService.retainedStateSnapshot() != null) {
+            result.error("KILL_SWITCH_ACTIVE", "Disconnect the retained Kill Switch before reconnecting", null)
+            return
+        }
         val intent = Intent(activity, EsmairoVpnService::class.java)
             .putExtra(EsmairoVpnService.EXTRA_REQUEST_JSON, requestJson)
-        val prepared = VpnService.prepare(activity)
-        if (prepared != null) {
-            pendingConnectIntent = intent
-            activity.startActivityForResult(prepared, VPN_REQUEST_CODE)
-            result.success("awaiting-consent")
-        } else {
-            MainActivity.startVpn(activity, intent)
-            result.success("connecting")
+        try {
+            val prepared = VpnService.prepare(activity)
+            if (prepared != null) {
+                pendingConnectIntent = intent
+                activity.startActivityForResult(prepared, VPN_REQUEST_CODE)
+                result.success("awaiting-consent")
+            } else {
+                pendingConnectIntent = null
+                MainActivity.startVpn(activity, intent)
+                result.success("connecting")
+            }
+        } catch (e: Exception) {
+            pendingConnectIntent = null
+            result.error("VPN_START_FAILED", e.message ?: e.javaClass.simpleName, null)
         }
     }
 
@@ -110,6 +142,10 @@ object StateStreamHandler : io.flutter.plugin.common.EventChannel.StreamHandler 
     private var sink: io.flutter.plugin.common.EventChannel.EventSink? = null
     override fun onListen(args: Any?, events: io.flutter.plugin.common.EventChannel.EventSink?) {
         sink = events
+        val snapshot: Map<String, Any?> = EsmairoVpnService.instance?.stateSnapshot()
+            ?: EsmairoVpnService.retainedStateSnapshot()
+            ?: EsmairoVpnService.lastKnownStateSnapshot()
+        events?.success(snapshot)
     }
     override fun onCancel(args: Any?) { sink = null }
     fun emit(map: Map<String, Any?>) { sink?.success(map) }

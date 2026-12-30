@@ -33,9 +33,10 @@ class ConnectionController extends ChangeNotifier {
 
   ConnectionStateData get state => _state;
   TransferStats get stats => _stats;
-  bool get isConnected => _state.status.isActive;
+  bool get isConnected => _state.status == ConnectionStatus.connected;
 
   void _onState(ConnectionStateData s) {
+    final previous = _state;
     _state = s;
     if (s.status == ConnectionStatus.connected) {
       final pendingId = _pendingProfileId;
@@ -43,11 +44,17 @@ class ConnectionController extends ChangeNotifier {
         _pendingProfileId = null;
         profiles.markConnected(pendingId);
       }
-      _log(LogLevel.success, LogCategory.connection,
-          'Connected to ${s.serverName ?? "server"} (${s.activeProtocol ?? "vpn"})');
+      if (previous.status != ConnectionStatus.connected) {
+        _log(LogLevel.success, LogCategory.connection,
+            'Connected to ${s.serverName ?? "server"} (${s.activeProtocol ?? "vpn"})');
+      }
     } else if (s.status == ConnectionStatus.disconnected) {
-      _log(LogLevel.info, LogCategory.connection, 'Disconnected');
+      _pendingProfileId = null;
+      if (previous.status != ConnectionStatus.disconnected) {
+        _log(LogLevel.info, LogCategory.connection, 'Disconnected');
+      }
     } else if (s.status == ConnectionStatus.error) {
+      _pendingProfileId = null;
       _log(LogLevel.error, LogCategory.connection, s.errorMessage ?? 'Unknown error');
     }
     notifyListeners();
@@ -60,14 +67,26 @@ class ConnectionController extends ChangeNotifier {
 
   Future<void> connect(VpnProfile profile) async {
     if (!VpnEngineRegistry.isImplemented(profile.vpnType)) {
-      final message = 'The ${profile.vpnType.name} engine is not implemented on this platform.';
-      _state = _state.copyWith(status: ConnectionStatus.error, errorMessage: message);
-      _log(LogLevel.error, LogCategory.connection, message);
-      notifyListeners();
+      _fail('The ${profile.vpnType.name} engine is not implemented on this platform.');
+      return;
+    }
+    if (_state.status == ConnectionStatus.connecting ||
+        _state.status == ConnectionStatus.reconnecting) {
+      _log(LogLevel.warning, LogCategory.connection,
+          'A connection attempt is already in progress.');
       return;
     }
     _pendingProfileId = profile.id;
+    // Replace the snapshot instead of copyWith so stale server, timestamp and
+    // error fields cannot survive into a new connection attempt.
+    _state = ConnectionStateData(
+      status: ConnectionStatus.connecting,
+      serverName: profile.name,
+      activeProtocol: profile.vpnType.name,
+      tunnelMode: split.mode,
+    );
     _log(LogLevel.info, LogCategory.connection, 'Connecting to "${profile.name}"…');
+    notifyListeners();
     try {
       final secrets = <String, String>{};
       if (profile.vpnType == VpnType.wireguard && profile.wireguard != null) {
@@ -91,19 +110,36 @@ class ConnectionController extends ChangeNotifier {
         settings: settings.network,
         secrets: secrets,
       );
-      // The native engine emits "connected" only after transport setup. Do not
-      // mark the profile connected when the method merely returns "connecting".
+      // Native code emits "connected" only after a real WireGuard handshake.
     } on VpnEngineException catch (e) {
-      _pendingProfileId = null;
-      _state = _state.copyWith(status: ConnectionStatus.error, errorMessage: e.message);
-      _log(LogLevel.error, LogCategory.connection, e.message);
-      notifyListeners();
+      _fail(e.message);
+    } catch (e) {
+      _fail('Could not start the native VPN engine: $e');
     }
   }
 
   Future<void> disconnect() async {
     _log(LogLevel.info, LogCategory.connection, 'Disconnecting…');
-    await bridge.disconnect();
+    try {
+      await bridge.disconnect();
+    } on VpnEngineException catch (e) {
+      _fail(e.message);
+    } catch (e) {
+      _fail('Could not disconnect the native VPN engine: $e');
+    }
+  }
+
+  void _fail(String message) {
+    _pendingProfileId = null;
+    _state = ConnectionStateData(
+      status: ConnectionStatus.error,
+      serverName: _state.serverName,
+      activeProtocol: _state.activeProtocol,
+      tunnelMode: _state.tunnelMode,
+      errorMessage: message,
+    );
+    _log(LogLevel.error, LogCategory.connection, message);
+    notifyListeners();
   }
 
   Future<void> reconnectLast() async {

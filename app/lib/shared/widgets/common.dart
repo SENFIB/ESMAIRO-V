@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:esmairo_v/app/localization.dart';
 
 class SectionCard extends StatelessWidget {
   final String? title;
@@ -27,7 +28,7 @@ class SectionCard extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text(title!,
+                    child: AppText(title!,
                         style: theme.textTheme.titleMedium
                             ?.copyWith(fontWeight: FontWeight.w600)),
                   ),
@@ -65,9 +66,9 @@ class SettingsSwitch extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: const TextStyle(fontWeight: FontWeight.w500)),
+              AppText(label, style: const TextStyle(fontWeight: FontWeight.w500)),
               if (subtitle != null)
-                Text(subtitle!, style: Theme.of(context).textTheme.bodySmall),
+                AppText(subtitle!, style: Theme.of(context).textTheme.bodySmall),
             ],
           ),
         ),
@@ -91,7 +92,7 @@ class Pill extends StatelessWidget {
         color: color,
         borderRadius: BorderRadius.circular(999),
       ),
-      child: Text(label,
+      child: AppText(label,
           style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
@@ -108,7 +109,7 @@ class EmptyHint extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 24),
         child: Center(
-          child: Text(message,
+          child: AppText(message,
               style: Theme.of(context)
                   .textTheme
                   .bodyMedium

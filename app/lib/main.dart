@@ -27,6 +27,12 @@ void main() async {
     settings: settingsStore,
   );
 
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!settingsStore.network.autoConnectOnLaunch) return;
+    final profile = profileRepo.defaultProfile;
+    if (profile != null) connection.connect(profile);
+  });
+
   runApp(
     MultiProvider(
       providers: [

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:esmairo_v/app/localization.dart';
 import 'package:provider/provider.dart';
 import 'package:esmairo_v/core/models/log_entry.dart';
 import 'package:esmairo_v/data/storage/settings_store.dart';
@@ -21,7 +22,7 @@ class LogsPage extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Logs'),
+        title: const AppText('Logs'),
         actions: [
           IconButton(
             icon: const Icon(Icons.download_rounded),
@@ -45,7 +46,7 @@ class LogsPage extends StatelessWidget {
                 final e = logs[i];
                 return ListTile(
                   leading: Icon(Icons.circle, size: 10, color: colorOf(e.level)),
-                  title: Text(e.line, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+                  title: AppText(e.line, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
                 );
               },
             ),
@@ -57,11 +58,11 @@ class LogsPage extends StatelessWidget {
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Exported logs (JSON)'),
+        title: const AppText('Exported logs (JSON)'),
         content: SingleChildScrollView(
           child: SelectableText(json.toString(), style: const TextStyle(fontSize: 12)),
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const AppText('Close'))],
       ),
     );
   }

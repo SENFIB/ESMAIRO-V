@@ -34,11 +34,13 @@ type vpnEngine struct {
 	tunDevice  tun.Device
 	bind       conn.Bind
 	luid       winipcfg.LUID
-	prepared   *PreparedRequest
-	connected  bool
-	stopping   bool
-	lastError  string
-	connectedAt string
+	prepared       *PreparedRequest
+	connected      bool
+	connecting     bool
+	connectingSince time.Time
+	stopping       bool
+	lastError      string
+	connectedAt    string
 
 	firewallActive bool
 	interfaceWatch *winipcfg.InterfaceChangeCallback
@@ -68,6 +70,8 @@ func (e *vpnEngine) Start(request *PreparedRequest) error {
 	}
 	e.prepared = request
 	e.connected = false
+	e.connecting = true
+	e.connectingSince = time.Now()
 	e.stopping = false
 	e.lastError = ""
 	e.connectedAt = ""
@@ -134,12 +138,15 @@ func (e *vpnEngine) Start(request *PreparedRequest) error {
 	}
 
 	e.mu.Lock()
-	e.connected = true
+	e.connected = false
+	e.connecting = true
 	e.stopping = false
-	e.connectedAt = time.Now().UTC().Format(time.RFC3339)
+	e.connectedAt = ""
 	e.mu.Unlock()
 	e.startStatsMonitor(wgDevice)
-	e.emitState("connected", "")
+	// device.Up only starts the transport. The stats monitor confirms a real
+	// WireGuard handshake before emitting the public Connected state.
+	e.emitState("connecting", "")
 	return nil
 }
 
@@ -147,6 +154,7 @@ func (e *vpnEngine) startFailed(request *PreparedRequest, cause error) error {
 	e.mu.Lock()
 	e.stopping = true
 	e.connected = false
+	e.connecting = false
 	e.lastError = cause.Error()
 	firewallActive := e.firewallActive
 	e.mu.Unlock()
@@ -179,6 +187,7 @@ func (e *vpnEngine) Stop() map[string]any {
 	e.mu.Lock()
 	e.stopping = true
 	e.connected = false
+	e.connecting = false
 	e.mu.Unlock()
 	e.unregisterNetworkWatchers()
 	e.cleanupResources(true)
@@ -224,6 +233,7 @@ func (e *vpnEngine) cleanupResources(disableFirewall bool) {
 	e.luid = 0
 	e.firewallActive = false
 	e.connected = false
+	e.connecting = false
 	if e.statsStop != nil {
 		close(e.statsStop)
 		e.statsStop = nil
@@ -244,7 +254,7 @@ func (e *vpnEngine) statusLocked() map[string]any {
 		status = "connected"
 	} else if e.lastError != "" {
 		status = "error"
-	} else if e.stopping {
+	} else if e.connecting || e.stopping {
 		status = "connecting"
 	}
 	result := map[string]any{
@@ -354,7 +364,7 @@ func (e *vpnEngine) unregisterNetworkWatchers() {
 
 func (e *vpnEngine) queueNetworkChange() {
 	e.mu.Lock()
-	if e.networkHandling || !e.connected || e.stopping {
+	if e.networkHandling || (!e.connected && !e.connecting) || e.stopping {
 		e.mu.Unlock()
 		return
 	}
@@ -373,14 +383,35 @@ func (e *vpnEngine) queueNetworkChange() {
 func (e *vpnEngine) NetworkChanged() (map[string]any, error) {
 	e.opMu.Lock()
 	e.mu.Lock()
-	active := e.connected && !e.stopping
+	active := (e.connected || e.connecting) && !e.stopping
 	request := e.prepared
 	e.mu.Unlock()
-	e.opMu.Unlock()
 	if !active || request == nil || !request.Request.Settings.BlockOnNetworkChange {
+		e.opMu.Unlock()
 		return e.Status(), nil
 	}
 
+	if request.Request.Settings.KillSwitch {
+		// Never tear down WFP while changing networks: doing so would open a
+		// fail-open window. Stop forwarding, retain the block and routes, and
+		// require an explicit reconnect so the user can remove the block safely.
+		e.mu.Lock()
+		e.connected = false
+		e.connecting = false
+		e.stopping = true
+		e.lastError = "Network changed; Kill Switch remains active"
+		wg := e.wg
+		e.mu.Unlock()
+		e.unregisterNetworkWatchers()
+		if wg != nil {
+			wg.Close()
+		}
+		e.emitState("error", "Network changed; Kill Switch remains active; reconnect manually")
+		e.opMu.Unlock()
+		return e.Status(), nil
+	}
+
+	e.opMu.Unlock()
 	_ = e.Stop()
 	if request.Request.Settings.AutoReconnect {
 		time.Sleep(500 * time.Millisecond)
@@ -419,12 +450,14 @@ func bindUpstreamSockets(bind conn.Bind, request *PreparedRequest, tunnelLUID wi
 	if err != nil {
 		return err
 	}
-	if request.Request.Settings.IPv4 {
+	// Only the endpoint's family has a upstream socket that must be pinned.
+	// Pinning both families can fail on a host without IPv6 even when the
+	// configured WireGuard endpoint is IPv4-only.
+	if request.Endpoint.Addr().Is4() {
 		if err := bindSocket(binder, index, false); err != nil {
 			return fmt.Errorf("pinning WireGuard IPv4 upstream socket: %w", err)
 		}
-	}
-	if request.Request.Settings.IPv6 {
+	} else {
 		if err := bindSocket(binder, index, true); err != nil {
 			return fmt.Errorf("pinning WireGuard IPv6 upstream socket: %w", err)
 		}
@@ -555,6 +588,8 @@ func flushInterface(luid winipcfg.LUID) {
 	}
 }
 
+const handshakeConfirmationTimeout = 60 * time.Second
+
 func (e *vpnEngine) startStatsMonitor(wg *device.Device) {
 	e.mu.Lock()
 	if e.statsStop != nil {
@@ -582,7 +617,7 @@ func (e *vpnEngine) startStatsMonitor(wg *device.Device) {
 				stopping := e.stopping
 				e.mu.Unlock()
 				if current && !stopping {
-					e.handleDeviceLost(wg)
+					e.handleDeviceLost(wg, "WireGuard packet transport stopped unexpectedly")
 				}
 				return
 			case now := <-ticker.C:
@@ -606,30 +641,62 @@ func (e *vpnEngine) startStatsMonitor(wg *device.Device) {
 				if e.events != nil {
 					e.events("stats", nil, stats)
 				}
+
+				e.mu.Lock()
+				current := e.wg == wg
+				connecting := e.connecting && !e.connected && !e.stopping
+				since := e.connectingSince
+				e.mu.Unlock()
+				if !current || !connecting {
+					continue
+				}
+				if hasConfirmedHandshake(configuration) {
+					e.confirmHandshake(wg)
+				} else if !since.IsZero() && time.Since(since) > handshakeConfirmationTimeout {
+					e.handleDeviceLost(wg, "WireGuard handshake was not confirmed")
+					return
+				}
 			}
 		}
 	}()
 }
 
-func (e *vpnEngine) handleDeviceLost(wg *device.Device) {
+func (e *vpnEngine) confirmHandshake(wg *device.Device) {
+	e.mu.Lock()
+	if e.wg != wg || !e.connecting || e.connected || e.stopping {
+		e.mu.Unlock()
+		return
+	}
+	e.connected = true
+	e.connecting = false
+	e.connectedAt = time.Now().UTC().Format(time.RFC3339)
+	e.mu.Unlock()
+	e.emitState("connected", "")
+}
+
+func (e *vpnEngine) handleDeviceLost(wg *device.Device, reason string) {
 	e.mu.Lock()
 	if e.wg != wg || e.stopping {
 		e.mu.Unlock()
 		return
 	}
 	e.connected = false
+	e.connecting = false
 	e.stopping = true
-	e.lastError = "WireGuard packet transport stopped unexpectedly"
+	e.lastError = reason
 	keepFirewall := e.firewallActive && e.prepared != nil && e.prepared.Request.Settings.KillSwitch
 	e.mu.Unlock()
+	// A timeout can happen while the device is still running. Close it before
+	// retaining the WFP block so no packet forwarding continues in the background.
+	wg.Close()
 	if keepFirewall {
 		// The block-all transaction remains installed. Do not flush routes or
 		// disable WFP until the user explicitly disconnects.
-		e.emitState("error", e.lastError+"; Kill Switch remains active")
+		e.emitState("error", reason+"; Kill Switch remains active")
 		return
 	}
 	_ = e.Stop()
-	e.emitState("error", "WireGuard packet transport stopped unexpectedly")
+	e.emitState("error", reason)
 }
 
 func counterValues(configuration string) (int64, int64) {

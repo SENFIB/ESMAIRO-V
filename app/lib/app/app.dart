@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:esmairo_v/app/localization.dart';
 import 'package:provider/provider.dart';
 import 'package:esmairo_v/app/theme.dart';
 import 'package:esmairo_v/data/storage/settings_store.dart';
@@ -20,6 +22,21 @@ class EsmairoVApp extends StatelessWidget {
     return MaterialApp(
       title: 'ESMAIRO-V',
       debugShowCheckedModeBanner: false,
+      locale: settings.locale,
+      supportedLocales: const [Locale('en'), Locale('fa')],
+      localizationsDelegates: const [
+        AppLocalizationsDelegate(),
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      builder: (context, child) {
+        final isPersian = Localizations.localeOf(context).languageCode == 'fa';
+        return Directionality(
+          textDirection: isPersian ? TextDirection.rtl : TextDirection.ltr,
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       themeMode: settings.themeMode,
       theme: AppThemes.light(),
       darkTheme: AppThemes.dark(),
@@ -38,6 +55,7 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int _index = 0;
+  bool _moreOpen = false;
 
   final List<_NavItem> _items = const [
     _NavItem(icon: Icons.dashboard_rounded, label: 'Dashboard', page: DashboardPage()),
@@ -49,6 +67,21 @@ class _AppShellState extends State<AppShell> {
     _NavItem(icon: Icons.info_rounded, label: 'About', page: AboutPage()),
   ];
 
+  void _selectDestination(int index) {
+    setState(() {
+      _index = index;
+      _moreOpen = false;
+    });
+  }
+
+  void _selectBottomDestination(int index) {
+    if (index == 5) {
+      setState(() => _moreOpen = true);
+    } else {
+      _selectDestination(index);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isWide = MediaQuery.of(context).size.width >= 720;
@@ -59,10 +92,10 @@ class _AppShellState extends State<AppShell> {
           children: [
             NavigationRail(
               selectedIndex: _index,
-              onDestinationSelected: (i) => setState(() => _index = i),
+              onDestinationSelected: _selectDestination,
               labelType: NavigationRailLabelType.all,
               destinations: _items
-                  .map((e) => NavigationRailDestination(icon: Icon(e.icon), label: Text(e.label)))
+                  .map((e) => NavigationRailDestination(icon: Icon(e.icon), label: AppText(e.label)))
                   .toList(),
             ),
             const VerticalDivider(width: 1, thickness: 1),
@@ -72,14 +105,52 @@ class _AppShellState extends State<AppShell> {
       );
     }
 
+    // Seven destinations do not fit in a Material bottom navigation bar on a
+    // phone. Keep the five primary sections there and put Logs/About (and the
+    // other secondary destinations) in a real More page instead of overflowing.
+    final bottomIndex = _moreOpen || _index >= 5 ? 5 : _index;
     return Scaffold(
-      body: _items[_index].page,
+      body: _moreOpen
+          ? _MorePage(items: _items, onSelected: _selectDestination)
+          : _items[_index].page,
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: _items
-            .map((e) => NavigationDestination(icon: Icon(e.icon), label: e.label))
-            .toList(),
+        selectedIndex: bottomIndex,
+        onDestinationSelected: _selectBottomDestination,
+        destinations: [
+          for (var i = 0; i < 5; i++)
+            NavigationDestination(
+              icon: Icon(_items[i].icon),
+              label: AppText(_items[i].label),
+            ),
+          const NavigationDestination(
+            icon: Icon(Icons.more_horiz_rounded),
+            label: AppText('More'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MorePage extends StatelessWidget {
+  const _MorePage({required this.items, required this.onSelected});
+
+  final List<_NavItem> items;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const AppText('More')),
+      body: ListView(
+        children: [
+          for (var i = 5; i < items.length; i++)
+            ListTile(
+              leading: Icon(items[i].icon),
+              title: AppText(items[i].label),
+              onTap: () => onSelected(i),
+            ),
+        ],
       ),
     );
   }

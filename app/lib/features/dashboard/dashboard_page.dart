@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:esmairo_v/app/localization.dart';
 import 'package:provider/provider.dart';
 import 'package:esmairo_v/core/models/connection_state.dart';
 import 'package:esmairo_v/data/repositories/connection_controller.dart';
@@ -19,7 +20,7 @@ class DashboardPage extends StatelessWidget {
     final connectable = profiles.profiles.isNotEmpty;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Dashboard')),
+      appBar: AppBar(title: const AppText('Dashboard')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -31,20 +32,20 @@ class DashboardPage extends StatelessWidget {
                 children: [
                   _StatusRing(status: state.status),
                   const SizedBox(height: 16),
-                  Text(state.status.label,
+                  AppText(state.status.label,
                       style: Theme.of(context)
                           .textTheme
                           .headlineSmall
                           ?.copyWith(fontWeight: FontWeight.bold, color: statusColor)),
                   const SizedBox(height: 4),
-                  Text(state.errorMessage ?? (state.serverName ?? 'No active connection'),
+                  AppText(state.errorMessage ?? (state.serverName ?? 'No active connection'),
                       style: Theme.of(context).textTheme.bodyMedium),
                   const SizedBox(height: 20),
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
                       icon: Icon(state.status.isActive ? Icons.stop_rounded : Icons.power_settings_new_rounded),
-                      label: Text(state.status.isActive ? 'Disconnect' : 'Connect'),
+                      label: AppText(state.status.isActive ? 'Disconnect' : 'Connect'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: state.status.isActive ? Colors.redAccent : null,
                         padding: const EdgeInsets.symmetric(vertical: 16),
@@ -77,7 +78,7 @@ class DashboardPage extends StatelessWidget {
             mainAxisSpacing: 12,
             childAspectRatio: 2.4,
             children: [
-              _StatTile(label: 'Public IP', value: state.publicIp ?? '—'),
+              _StatTile(label: 'Public IP', value: state.publicIp ?? 'Not measured'),
               _StatTile(label: 'Server', value: state.serverName ?? '—'),
               _StatTile(label: 'Protocol', value: state.activeProtocol ?? '—'),
               _StatTile(label: 'Uptime', value: _formatDuration(state.uptime)),
@@ -191,10 +192,10 @@ class _StatTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(label.toUpperCase(),
+          AppText(label.toUpperCase(),
               style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).hintColor)),
           const SizedBox(height: 4),
-          Text(value, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+          AppText(value, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
         ],
       ),
     );

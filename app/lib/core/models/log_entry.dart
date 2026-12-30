@@ -29,9 +29,10 @@ class LogEntry {
   LogEntry({
     required this.level,
     required this.category,
-    required this.message,
+    required String message,
     DateTime? time,
-  }) : time = time ?? DateTime.now();
+  })  : message = sanitizeLogMessage(message),
+        time = time ?? DateTime.now();
 
   String get line {
     final t = '${time.hour.toString().padLeft(2, '0')}:'
@@ -53,6 +54,18 @@ class LogEntry {
         category: LogCategory.values.firstWhere((e) => e.name == j['category']),
         message: j['message'] as String,
       );
+}
+
+/// Removes common key/password assignments before a native error or user
+/// supplied message is persisted. Unknown text is retained for diagnostics.
+String sanitizeLogMessage(String message) {
+  final assignment = RegExp(
+    r'(?i)((?:private|preshared|tls|password|psk)(?:[_ -]?key)?\s*[:=]\s*)[^\s,;]+',
+  );
+  return message.replaceAllMapped(
+    assignment,
+    (match) => '${match.group(1)}••••',
+  );
 }
 
 /// Helper: mask a private key / password so it never lands in logs.

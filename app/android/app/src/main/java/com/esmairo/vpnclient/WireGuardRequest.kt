@@ -20,7 +20,7 @@ data class NativeRequest(
     val settings: JSONObject,
 ) {
     val vpnType: String get() = profile.optString("vpnType", "wireguard")
-    val serverName: String get() = profile.optString("server", profile.optString("name", "VPN"))
+    val serverName: String get() = profile.optString("name", profile.optString("server", "VPN"))
     val wireGuard: JSONObject? get() = profile.optJSONObject("wireguard")
 
     companion object {

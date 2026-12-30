@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:esmairo_v/app/localization.dart';
 import 'package:provider/provider.dart';
 import 'package:esmairo_v/core/engine/vpn_engine.dart';
 import 'package:esmairo_v/core/models/vpn_profile.dart';
@@ -12,16 +13,16 @@ class AboutPage extends StatelessWidget {
     final settings = context.watch<SettingsStore>();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('About')),
+      appBar: AppBar(title: const AppText('About')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           const CircleAvatar(radius: 36, child: Icon(Icons.shield_rounded, size: 36)),
           const SizedBox(height: 12),
           const Center(
-            child: Text('ESMAIRO-V', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+            child: AppText('ESMAIRO-V', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
           ),
-          const Center(child: Text('Professional VPN Client · v0.1.0')),
+          const Center(child: AppText('Professional VPN Client · v0.1.0')),
           const SizedBox(height: 24),
           Card(
             child: Padding(
@@ -29,15 +30,15 @@ class AboutPage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Appearance', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                  const AppText('Appearance', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
                   const SizedBox(height: 8),
                   SegmentedButton<ThemeMode>(
                     selected: {settings.themeMode},
                     onSelectionChanged: (s) => settings.setThemeMode(s.first),
                     segments: const [
-                      ButtonSegment(value: ThemeMode.system, label: Text('System')),
-                      ButtonSegment(value: ThemeMode.light, label: Text('Light')),
-                      ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
+                      ButtonSegment(value: ThemeMode.system, label: AppText('System')),
+                      ButtonSegment(value: ThemeMode.light, label: AppText('Light')),
+                      ButtonSegment(value: ThemeMode.dark, label: AppText('Dark')),
                     ],
                   ),
                 ],
@@ -51,7 +52,29 @@ class AboutPage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Implemented protocols (native engines)',
+                  const AppText('Language', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                  const SizedBox(height: 8),
+                  SegmentedButton<String?>(
+                    selected: {settings.language},
+                    onSelectionChanged: (selection) => settings.setLanguage(selection.first),
+                    segments: const [
+                      ButtonSegment<String?>(value: null, label: AppText('System')),
+                      ButtonSegment<String?>(value: 'fa', label: AppText('Persian')),
+                      ButtonSegment<String?>(value: 'en', label: AppText('English')),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const AppText('Implemented protocols (native engines)',
                       style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
                   const SizedBox(height: 8),
                   ...VpnType.values.map((t) => ListTile(
@@ -62,10 +85,10 @@ class AboutPage extends StatelessWidget {
                               : Icons.cancel_rounded,
                           color: VpnEngineRegistry.isImplemented(t) ? Colors.green : Colors.grey,
                         ),
-                        title: Text(t.name.toUpperCase()),
-                        subtitle: Text(VpnEngineRegistry.isImplemented(t)
-                            ? 'Engine registered (Android Kotlin / Windows C++)'
-                            : 'Not implemented — hidden in UI'),
+                        title: AppText(t.name.toUpperCase()),
+                        subtitle: AppText(VpnEngineRegistry.isImplemented(t)
+                            ? 'Available on Android and Windows (native engine)'
+                            : 'Not implemented — connection is blocked'),
                       )),
                 ],
               ),
@@ -75,7 +98,7 @@ class AboutPage extends StatelessWidget {
           const Card(
             child: Padding(
               padding: EdgeInsets.all(16),
-              child: Text(
+              child: AppText(
                 'Note: Native VPN transport (WireGuard / OpenVPN / IKEv2 packet path) '
                 'requires the platform SDK, administrator/root privileges, a VPN server and a '
                 'real device. The split-tunneling decision engine is pure Dart and fully '

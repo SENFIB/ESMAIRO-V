@@ -129,6 +129,18 @@ func TestRangeToPrefixesStaysInsideRange(t *testing.T) {
 	}
 }
 
+func TestHandshakeConfirmationIsExplicit(t *testing.T) {
+	if hasConfirmedHandshake("public_key=abc\nrx_bytes=10\n") {
+		t.Fatal("a started device without a handshake must not be connected")
+	}
+	if hasConfirmedHandshake("last_handshake_time_sec=0\n") {
+		t.Fatal("zero handshake timestamp is not confirmation")
+	}
+	if !hasConfirmedHandshake("last_handshake_time_sec=1700000000\n") {
+		t.Fatal("positive handshake timestamp was not recognized")
+	}
+}
+
 func TestInvalidKeysAndFamiliesAreRejected(t *testing.T) {
 	request := testRequest("full")
 	request.Profile.WireGuard.PrivateKey = "not-a-key"

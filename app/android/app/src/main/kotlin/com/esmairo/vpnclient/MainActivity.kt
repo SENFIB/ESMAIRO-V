@@ -34,16 +34,29 @@ class MainActivity : FlutterActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == VpnEngineChannel.VPN_REQUEST_CODE) {
-            if (resultCode == Activity.RESULT_OK) {
-                VpnEngineChannel.pendingConnectIntent?.let { startVpn(this, it) }
+            val intent = VpnEngineChannel.pendingConnectIntent
+            VpnEngineChannel.pendingConnectIntent = null
+            if (resultCode == Activity.RESULT_OK && intent != null) {
+                try {
+                    startVpn(this, intent)
+                } catch (e: Exception) {
+                    StateStreamHandler.emit(mapOf(
+                        "status" to "error",
+                        "errorMessage" to "Could not start VPN service: ${e.message}",
+                        "activeProtocol" to "wireguard",
+                    ))
+                }
             } else {
                 StateStreamHandler.emit(mapOf(
                     "status" to "error",
-                    "errorMessage" to "Android VPN permission was denied",
+                    "errorMessage" to if (resultCode == Activity.RESULT_OK) {
+                        "The VPN connection request expired; please try again"
+                    } else {
+                        "Android VPN permission was denied"
+                    },
                     "activeProtocol" to "wireguard",
                 ))
             }
-            VpnEngineChannel.pendingConnectIntent = null
         }
     }
 }

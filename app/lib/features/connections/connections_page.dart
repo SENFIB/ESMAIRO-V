@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:esmairo_v/app/localization.dart';
 import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
 import 'package:esmairo_v/core/engine/vpn_engine.dart';
 import 'package:esmairo_v/core/models/vpn_profile.dart';
 import 'package:esmairo_v/data/repositories/connection_controller.dart';
@@ -16,7 +18,7 @@ class ConnectionsPage extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('VPN Connections'),
+        title: const AppText('VPN Connections'),
         actions: [
           IconButton(
             icon: const Icon(Icons.upload_rounded),
@@ -55,29 +57,32 @@ class ConnectionsPage extends StatelessWidget {
                     ),
                     title: Row(
                       children: [
-                        Expanded(child: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600))),
+                        Expanded(child: AppText(p.name, style: const TextStyle(fontWeight: FontWeight.w600))),
                         if (p.isDefault) const Pill(label: 'DEFAULT', color: Colors.blue),
                       ],
                     ),
-                    subtitle: Text('${p.provider.label} · ${p.vpnType.name.toUpperCase()} · ${p.server}'),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          icon: const Icon(Icons.power_settings_new_rounded),
-                          onPressed: () => conn.connect(p),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.edit_rounded),
-                          onPressed: () => showDialog(
+                    subtitle: AppText('${p.provider.label} · ${p.vpnType.name.toUpperCase()} · ${p.server}'),
+                    trailing: PopupMenuButton<String>(
+                      tooltip: 'Connection actions',
+                      onSelected: (action) {
+                        if (action == 'connect') {
+                          conn.connect(p);
+                        } else if (action == 'edit') {
+                          showDialog(
                             context: context,
                             builder: (_) => ProfileEditorDialog(repo: repo, profile: p),
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.delete_outline_rounded),
-                          onPressed: () => _confirmDelete(context, repo, p),
-                        ),
+                          );
+                        } else if (action == 'delete') {
+                          _confirmDelete(context, repo, p);
+                        } else if (action == 'default') {
+                          repo.setDefault(p.id);
+                        }
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 'connect', child: AppText('Connect')),
+                        PopupMenuItem(value: 'edit', child: AppText('Edit')),
+                        PopupMenuItem(value: 'default', child: AppText('Set as default')),
+                        PopupMenuItem(value: 'delete', child: AppText('Delete')),
                       ],
                     ),
                     onLongPress: () => repo.setDefault(p.id),
@@ -92,16 +97,16 @@ class ConnectionsPage extends StatelessWidget {
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Delete connection?'),
-        content: Text('Remove "${p.name}" permanently?'),
+        title: const AppText('Delete connection?'),
+        content: AppText('Remove "${p.name}" permanently?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(context), child: const AppText('Cancel')),
           TextButton(
             onPressed: () {
               repo.remove(p.id);
               Navigator.pop(context);
             },
-            child: const Text('Delete'),
+            child: const AppText('Delete'),
           ),
         ],
       ),
@@ -113,11 +118,11 @@ class ConnectionsPage extends StatelessWidget {
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Exported profiles (JSON)'),
+        title: const AppText('Exported profiles (JSON)'),
         content: SingleChildScrollView(
           child: SelectableText(json, style: const TextStyle(fontSize: 12)),
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const AppText('Close'))],
       ),
     );
   }
@@ -127,27 +132,29 @@ class ConnectionsPage extends StatelessWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Import profiles (JSON)'),
+        title: const AppText('Import profiles (JSON)'),
         content: TextField(
           controller: ctrl,
           maxLines: 6,
           decoration: const InputDecoration(hintText: 'Paste exported JSON here…'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Import')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const AppText('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const AppText('Import')),
         ],
       ),
     );
-    if (ok == true && ctrl.text.trim().isNotEmpty) {
+    final importText = ctrl.text.trim();
+    ctrl.dispose();
+    if (ok == true && importText.isNotEmpty) {
       try {
-        await repo.importJson(ctrl.text.trim());
+        await repo.importJson(importText);
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Imported.')));
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: AppText('Imported.')));
         }
       } catch (e) {
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Import failed: $e')));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: AppText('Import failed: $e')));
         }
       }
     }
@@ -170,6 +177,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
   late final TextEditingController _pass;
   late VpnProvider _provider;
   late VpnType _type;
+  String? _error;
 
   // WireGuard
   late final TextEditingController _wgPriv;
@@ -203,10 +211,8 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     _server = TextEditingController(text: p?.server ?? '');
     _user = TextEditingController(text: p?.username ?? '');
     _pass = TextEditingController();
-    _provider = p?.provider ?? VpnProvider.wireguard;
-    _type = p != null && VpnEngineRegistry.isImplemented(p.vpnType)
-        ? p.vpnType
-        : VpnType.wireguard;
+    _type = p?.vpnType ?? VpnType.wireguard;
+    _provider = _providerForType(_type);
 
     _wgPriv = TextEditingController(text: p?.wireguard?.privateKey ?? '');
     _wgPub = TextEditingController(text: p?.wireguard?.publicKey ?? '');
@@ -246,7 +252,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text(widget.profile == null ? 'New connection' : 'Edit connection'),
+      title: AppText(widget.profile == null ? 'New connection' : 'Edit connection'),
       content: SizedBox(
         width: 520,
         height: 520,
@@ -255,23 +261,30 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _field('Connection name', _name),
-              _dropdown<VpnProvider>('VPN Provider', _provider, VpnProvider.values,
-                  (e) => e.label, (v) => setState(() => _provider = v)),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: AppText('VPN Provider: ${_provider.label}'),
+              ),
               _field('Server name or address', _server),
-              _dropdown<VpnType>('VPN Type', _type, VpnEngineRegistry.available(),
-                  (e) => e.name.toUpperCase(), (v) => setState(() {
+              _dropdown<VpnType>('VPN Type', _type, VpnType.values,
+                  (e) => VpnEngineRegistry.isImplemented(e)
+                      ? e.name.toUpperCase()
+                      : '${e.name.toUpperCase()} (unsupported)',
+                  (v) => setState(() {
                         _type = v;
-                        _provider = switch (v) {
-                          VpnType.wireguard => VpnProvider.wireguard,
-                          VpnType.openvpn => VpnProvider.wireguard,
-                          VpnType.ikev2 => VpnProvider.wireguard,
-                          VpnType.builtIn => VpnProvider.windowsBuiltIn,
-                        };
+                        _provider = _providerForType(v);
+                        _error = null;
                       })),
-              _field('Username', _user),
-              _field('Password', _pass, obscure: true),
+              if (_type != VpnType.wireguard) ...[
+                _field('Username', _user),
+                _field('Password', _pass, obscure: true),
+              ],
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                AppText(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ],
               const Divider(height: 24),
-              Text('Protocol-specific settings', style: Theme.of(context).textTheme.titleSmall),
+              AppText('Protocol-specific settings', style: Theme.of(context).textTheme.titleSmall),
               const SizedBox(height: 8),
               ..._protocolFields(),
             ],
@@ -279,8 +292,8 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(onPressed: _save, child: const Text('Save')),
+        TextButton(onPressed: () => Navigator.pop(context), child: const AppText('Cancel')),
+        FilledButton(onPressed: _save, child: const AppText('Save')),
       ],
     );
   }
@@ -301,21 +314,14 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
           _field('Persistent Keepalive (s)', _wgKeepalive),
         ];
       case VpnType.openvpn:
-        return [
-          _field('Config (.ovpn)', _ovpnConfig, maxLines: 4),
-          _field('CA Certificate', _ovpnCa, maxLines: 3),
-          _field('Client Certificate', _ovpnCert, maxLines: 3),
-          _field('TLS Key', _ovpnKey, maxLines: 3),
-        ];
       case VpnType.ikev2:
-        return [
-          _field('Server', _ikeServer),
-          _field('Auth Type (certificate|eap-mschapv2|psk)', _ikeAuth),
-          _field('EAP Identity', _ikeIdentity),
-          _field('Pre-shared Key', _ikePsk, obscure: true),
-        ];
       case VpnType.builtIn:
-        return [const Text('Uses the OS built-in VPN. No extra config required.')];
+        return [
+          const AppText(
+            'This engine is not implemented. It cannot be saved as an active connection or reported as connected.',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ];
     }
   }
 
@@ -338,77 +344,86 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
         initialValue: value,
         decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
         items: items
-            .map((e) => DropdownMenuItem(value: e, child: Text(labelOf(e))))
+            .map((e) => DropdownMenuItem(value: e, child: AppText(labelOf(e))))
             .toList(),
         onChanged: (v) => onChanged(v as T),
       ),
     );
   }
 
-  void _save() async {
-    final base = (widget.profile ??
-            VpnProfile.create(
-              provider: _provider,
-              name: _name.text.trim(),
-              server: _server.text.trim(),
-              vpnType: _type,
-              username: _user.text.trim(),
-            ))
-        .copyWith(
-      provider: _provider,
-      name: _name.text.trim(),
-      server: _server.text.trim(),
-      vpnType: _type,
-      username: _user.text.trim().isEmpty ? null : _user.text.trim(),
-    );
+  VpnProvider _providerForType(VpnType type) => switch (type) {
+        VpnType.wireguard => VpnProvider.wireguard,
+        VpnType.openvpn => VpnProvider.openvpn,
+        VpnType.ikev2 => VpnProvider.ikev2,
+        VpnType.builtIn => VpnProvider.windowsBuiltIn,
+      };
 
-    VpnProfile finalProfile;
-    switch (_type) {
-      case VpnType.wireguard:
-        finalProfile = base.copyWith(
-          wireguard: WireGuardConfig(
-            privateKey: _wgPriv.text.trim(),
-            publicKey: _wgPub.text.trim(),
-            endpoint: _wgEndpoint.text.trim(),
-            allowedIPs: _wgAllowed.text.trim(),
-            dns: _wgDns.text.trim(),
-            address: _wgAddress.text.trim(),
-            presharedKey: _wgPsk.text.trim(),
-            listenPort: int.tryParse(_wgListenPort.text.trim()) ?? 0,
-            mtu: int.tryParse(_wgMtu.text.trim()) ?? 1420,
-            persistentKeepalive: int.tryParse(_wgKeepalive.text.trim()) ?? 25,
-          ),
-        );
-        break;
-      case VpnType.openvpn:
-        finalProfile = base.copyWith(
-          openvpn: OpenVpnConfig(
-            configText: _ovpnConfig.text.trim(),
-            caCert: _ovpnCa.text.trim(),
-            clientCert: _ovpnCert.text.trim(),
-            tlsKey: _ovpnKey.text.trim(),
-          ),
-        );
-        break;
-      case VpnType.ikev2:
-        finalProfile = base.copyWith(
-          ikev2: Ikev2Config(
-            server: _ikeServer.text.trim(),
-            authType: _ikeAuth.text.trim(),
-            eapIdentity: _ikeIdentity.text.trim(),
-            psk: _ikePsk.text.trim(),
-          ),
-        );
-        break;
-      case VpnType.builtIn:
-        finalProfile = base;
-        break;
+  void _showError(String message) {
+    if (mounted) setState(() => _error = message);
+  }
+
+  Future<void> _save() async {
+    if (!VpnEngineRegistry.isImplemented(_type)) {
+      _showError('This engine is not implemented and cannot be connected.');
+      return;
+    }
+    final name = _name.text.trim();
+    final server = _server.text.trim();
+    if (name.isEmpty || server.isEmpty) {
+      _showError('Connection name and server are required.');
+      return;
     }
 
-    await widget.repo.addOrUpdate(
-      finalProfile,
-      password: _pass.text.isEmpty ? null : _pass.text,
+    final listenPort = int.tryParse(_wgListenPort.text.trim());
+    final mtu = int.tryParse(_wgMtu.text.trim());
+    final keepalive = int.tryParse(_wgKeepalive.text.trim());
+    if (listenPort == null || listenPort < 0 || listenPort > 65535 ||
+        mtu == null || mtu < 576 || mtu > 65535 ||
+        keepalive == null || keepalive < 0 || keepalive > 65535) {
+      _showError('Listen port, MTU and keepalive contain invalid values.');
+      return;
+    }
+    if (_wgPriv.text.trim().isEmpty || _wgPub.text.trim().isEmpty ||
+        _wgEndpoint.text.trim().isEmpty || _wgAllowed.text.trim().isEmpty ||
+        _wgAddress.text.trim().isEmpty) {
+      _showError('WireGuard keys, endpoint, Allowed IPs and tunnel address are required.');
+      return;
+    }
+
+    final existing = widget.profile;
+    final profile = VpnProfile(
+      id: existing?.id ?? const Uuid().v4(),
+      provider: _providerForType(_type),
+      name: name,
+      server: server,
+      vpnType: _type,
+      username: _user.text.trim().isEmpty ? null : _user.text.trim(),
+      passwordRef: existing?.passwordRef,
+      wireguard: WireGuardConfig(
+        privateKey: _wgPriv.text.trim(),
+        publicKey: _wgPub.text.trim(),
+        endpoint: _wgEndpoint.text.trim(),
+        allowedIPs: _wgAllowed.text.trim(),
+        dns: _wgDns.text.trim(),
+        address: _wgAddress.text.trim(),
+        presharedKey: _wgPsk.text.trim(),
+        listenPort: listenPort!,
+        mtu: mtu!,
+        persistentKeepalive: keepalive!,
+      ),
+      isDefault: existing?.isDefault ?? widget.repo.profiles.isEmpty,
     );
-    if (mounted) Navigator.pop(context);
+    try {
+      await widget.repo.addOrUpdate(
+        profile,
+        password: _pass.text.isEmpty ? null : _pass.text,
+        wgPrivateKey: profile.wireguard?.privateKey,
+        wgPsk: profile.wireguard?.presharedKey,
+      );
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      _showError('Could not save the profile: $e');
+    }
   }
+
 }
