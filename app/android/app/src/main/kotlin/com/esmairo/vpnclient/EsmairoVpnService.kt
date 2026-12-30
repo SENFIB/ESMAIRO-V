@@ -245,7 +245,10 @@ class EsmairoVpnService : VpnService() {
             runCatching { tun.close() }
             blackhole = retainedBlackhole
             if (cleanStop) {
-                runCatching { ParcelFileDescriptor.fromFd(engineFd).close() }
+                // The native engine has not received this fd yet. adoptFd()
+                // transfers ownership of the original descriptor; fromFd()
+                // would only duplicate it and leave the original open.
+                runCatching { ParcelFileDescriptor.adoptFd(engineFd).close() }
                 cancelEstablishment()
                 return
             }
@@ -317,9 +320,10 @@ class EsmairoVpnService : VpnService() {
 
     /** Cancels an in-flight establish() without leaving a TUN/native fd behind. */
     private fun cancelEstablishment() {
-        cleanStop = true
-        stopEngineAndBlackhole(restoreNetwork = true)
-        connectedAt = null
+        // Use the full shutdown path, not just descriptor cleanup. In
+        // particular, running must become false before a stale establish()
+        // thread can emit a terminal state or accept another start request.
+        shutdown(emitDisconnected = false)
         emitState("disconnected")
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()

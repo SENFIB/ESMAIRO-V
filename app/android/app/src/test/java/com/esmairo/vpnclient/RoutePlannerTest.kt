@@ -72,6 +72,15 @@ class RoutePlannerTest {
     }
 
     @Test
+    fun networkContainsHostsAndMoreSpecificSubnets() {
+        val base = network("10.0.0.0/8")
+        assertTrue(base.contains(network("10.1.2.3/32")))
+        assertTrue(base.contains(network("10.20.0.0/16")))
+        assertFalse(base.contains(network("11.0.0.0/8")))
+        assertFalse(network("10.20.0.0/16").contains(network("10.0.0.0/8")))
+    }
+
+    @Test
     fun fullTunnelCompilesDirectIpv4Exception() {
         val result = plan(rules = listOf(rule(target = "192.168.1.0/24", route = "direct")))
         assertFalse(covered(result.routes, "192.168.1.1"))

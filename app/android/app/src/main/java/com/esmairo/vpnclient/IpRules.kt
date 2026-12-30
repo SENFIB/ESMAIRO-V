@@ -17,7 +17,10 @@ data class IpNetwork(val address: InetAddress, val prefixLength: Int) {
     fun contains(other: IpNetwork): Boolean {
         if (bits != other.bits || prefixLength > other.prefixLength) return false
         val network = masked()
-        val candidate = other.masked()
+        // Compare both networks at this network's prefix. Masking `other`
+        // at its own (more specific) prefix would incorrectly reject a host
+        // or subnet that is inside this network.
+        val candidate = IpNetwork(other.address, prefixLength).masked()
         return IpRules.toBigInteger(network.address) == IpRules.toBigInteger(candidate.address)
     }
 
