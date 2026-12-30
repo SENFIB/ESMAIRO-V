@@ -110,14 +110,14 @@ public static class EsmairoNativeChecks {
             return "LoadLibraryEx failed; Win32 error=" + Marshal.GetLastWin32Error();
         }
         try {
-            IntPtr resource = FindResource(module, new IntPtr(resourceId), new IntPtr(3));
+            IntPtr resource = FindResource(module, new IntPtr(resourceId), new IntPtr(14));
             int error = Marshal.GetLastWin32Error();
             List<string> names = new List<string>();
             EnumResNameProc callback = delegate(IntPtr m, IntPtr t, IntPtr name, IntPtr p) {
                 names.Add(name.ToInt64().ToString());
                 return true;
             };
-            EnumResourceNames(module, new IntPtr(3), callback, IntPtr.Zero);
+            EnumResourceNames(module, new IntPtr(14), callback, IntPtr.Zero);
             return string.Format("module=0x{0:X}; resource=0x{1:X}; Win32 error={2}; group-icon names={3}",
                 module.ToInt64(), resource.ToInt64(), error, string.Join(",", names.ToArray()));
         } finally {
@@ -126,11 +126,11 @@ public static class EsmairoNativeChecks {
     }
 
     public static bool HasIconResource(string path, int resourceId) {
-        // LOAD_LIBRARY_AS_DATAFILE; RT_GROUP_ICON is resource type 3.
+        // LOAD_LIBRARY_AS_DATAFILE; RT_GROUP_ICON is resource type 14 (RT_ICON is 3).
         IntPtr module = LoadLibraryEx(path, IntPtr.Zero, 0x00000002);
         if (module == IntPtr.Zero) return false;
         try {
-            return FindResource(module, new IntPtr(resourceId), new IntPtr(3)) != IntPtr.Zero;
+            return FindResource(module, new IntPtr(resourceId), new IntPtr(14)) != IntPtr.Zero;
         } finally {
             FreeLibrary(module);
         }
