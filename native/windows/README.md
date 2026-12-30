@@ -31,7 +31,9 @@ copy wintun.dll build\windows\x64\runner\Release\
 The WiX package installs the complete Flutter release, `esmairo-vpn-helper.exe`,
 `wintun.dll`, and `esmairo_v_icon.ico` into `Program Files\ESMAIRO-V` on x64
 Windows. It creates a Start Menu shortcut and an App Paths entry for
-`esmairo_v.exe`. A Desktop shortcut is created by default.
+`esmairo_v.exe`. A Desktop shortcut is created by default in the Public Desktop
+(`C:\Users\Public\Desktop`) because this is a per-machine installation; the Start Menu
+shortcut is also in the common Programs folder.
 
 To disable the Desktop shortcut during installation, pass the public MSI property
 `DESKTOP_SHORTCUT=0` (use `DESKTOP_SHORTCUT=1` to enable it explicitly):

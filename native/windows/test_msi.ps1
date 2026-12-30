@@ -11,7 +11,9 @@ $Exe = Join-Path $InstallDir 'esmairo_v.exe'
 $Helper = Join-Path $InstallDir 'esmairo-vpn-helper.exe'
 $Wintun = Join-Path $InstallDir 'wintun.dll'
 $StartLink = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'ESMAIRO-V\ESMAIRO-V.lnk'
-$DesktopLink = Join-Path ([Environment]::GetFolderPath('Desktop')) 'ESMAIRO-V.lnk'
+# This package is per-machine, so Windows Installer maps DesktopFolder to the
+# Public Desktop (all users), just as it maps ProgramMenuFolder to CommonPrograms.
+$DesktopLink = Join-Path ([Environment]::GetFolderPath('CommonDesktop')) 'ESMAIRO-V.lnk'
 $MsiPath = [System.IO.Path]::GetFullPath($MsiPath)
 $AppDir = [System.IO.Path]::GetFullPath($AppDir).TrimEnd([System.IO.Path]::DirectorySeparatorChar)
 
