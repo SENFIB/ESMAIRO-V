@@ -60,7 +60,8 @@ class LogEntry {
 /// supplied message is persisted. Unknown text is retained for diagnostics.
 String sanitizeLogMessage(String message) {
   final assignment = RegExp(
-    r'(?i)((?:private|preshared|tls|password|psk)(?:[_ -]?key)?\s*[:=]\s*)[^\s,;]+',
+    r'((?:private|preshared|tls|password|psk)(?:[_ -]?key)?\s*[:=]\s*)[^\s,;]+',
+    caseSensitive: false,
   );
   return message.replaceAllMapped(
     assignment,

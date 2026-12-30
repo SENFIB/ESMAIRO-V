@@ -65,19 +65,6 @@ jobs:
             tail -80 /tmp/esmairo-flutter-test.log | while IFS= read -r line; do
               [ -z "$line" ] || echo "::error::Flutter test tail: $line"
             done
-            # Raw job logs and artifact blobs are not always retrievable from
-            # an API client. Keep bounded, base64-encoded copies in annotations
-            # so the exact assertion can be recovered without exposing secrets
-            # in the workflow itself.
-            python3 - <<'PYLOG'
-          from pathlib import Path
-          import base64
-          path = Path('/tmp/esmairo-flutter-test.log')
-          data = path.read_bytes()[-30000:]
-          for offset in range(0, len(data), 1200):
-              chunk = base64.b64encode(data[offset:offset + 1200]).decode('ascii')
-              print(f'::error::Flutter test log chunk {offset // 1200}: {chunk}')
-          PYLOG
           fi
           mkdir -p "$GITHUB_WORKSPACE/ci-logs"
           if [ -f /tmp/esmairo-flutter-test.log ]; then
