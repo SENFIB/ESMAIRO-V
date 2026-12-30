@@ -230,42 +230,53 @@ jobs:
             if (-not (Test-Path $appDir)) { throw "Flutter output missing: $appDir" }
             Copy-Item native/windows/wghelper/bin/esmairo-vpn-helper.exe $appDir -Force
             Copy-Item native/windows/wghelper/bin/wintun.dll $appDir -Force
+            Copy-Item app/windows/runner/resources/app_icon.ico (Join-Path $appDir 'esmairo_v_icon.ico') -Force
+            $requiredFiles = @(
+              'esmairo_v.exe',
+              'flutter_windows.dll',
+              'esmairo-vpn-helper.exe',
+              'wintun.dll',
+              'esmairo_v_icon.ico',
+              'data\app.so'
+            )
+            foreach ($name in $requiredFiles) {
+              if (-not (Test-Path (Join-Path $appDir $name) -PathType Leaf)) {
+                throw "Required Windows release file is missing: $name"
+              }
+            }
+            if (-not (Test-Path (Join-Path $appDir 'data\flutter_assets') -PathType Container)) {
+              throw 'Flutter assets directory is missing from the Windows release'
+            }
+            $icu = Get-ChildItem -Path $appDir -Recurse -Filter 'icudtl.dat' |
+              Select-Object -First 1
+            if ($null -eq $icu) { throw 'Flutter ICU data file is missing' }
             New-Item -ItemType Directory -Force -Path artifacts | Out-Null
             Invoke-WixTool -Tool heat -Arguments @('dir', $appDir, '-cg', 'AppComponents', '-gg', '-sf', '-srd', '-dr', 'INSTALLFOLDER', '-var', 'var.AppDir', '-out', 'artifacts/app-files.wxs')
             Invoke-WixTool -Tool candle -Arguments @('native/windows/installer/esmairo.wxs', 'artifacts/app-files.wxs', '-arch', 'x64', "-dAppDir=$appDir", '-out', 'artifacts/')
             $objects = Get-ChildItem artifacts -Filter '*.wixobj' | ForEach-Object FullName
             Invoke-WixTool -Tool light -Arguments ($objects + @("-dAppDir=$appDir", '-out', 'artifacts/ESMAIRO-V-Setup.msi'))
+            $portableZip = Join-Path $PWD 'artifacts/ESMAIRO-V-Portable.zip'
+            Compress-Archive -Path (Join-Path $appDir '*') -DestinationPath $portableZip -Force
+            if (-not (Test-Path $portableZip -PathType Leaf)) {
+              throw 'Portable Windows ZIP was not created'
+            }
           } catch {
             Write-Output "::error::MSI packaging: $($_.Exception.Message)"
             throw
           }
-      - name: Verify MSI installation and application launch
+      - name: Verify MSI installation, shortcuts, dependencies, and uninstall
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $msi = Join-Path $PWD 'artifacts/ESMAIRO-V-Setup.msi'
+          $appDir = Join-Path $PWD 'app/build/windows/x64/runner/Release'
           if (-not (Test-Path $msi)) { throw "MSI was not generated: $msi" }
-          $installLog = Join-Path $env:TEMP 'esmairo-msi-install.log'
-          $installArgs = "/i `"$msi`" /qn /norestart /log `"$installLog`""
-          $install = Start-Process -FilePath 'msiexec.exe' -ArgumentList $installArgs -Wait -PassThru
-          if ($install.ExitCode -ne 0) {
-            throw "MSI installation failed with exit code $($install.ExitCode). See $installLog"
-          }
-          $installDir = Join-Path ${env:ProgramFiles} 'ESMAIRO-V'
-          $exe = Join-Path $installDir 'esmairo_v.exe'
-          if (-not (Test-Path $exe)) { throw "Installed executable not found: $exe" }
-          $app = $null
-          try {
-            $app = Start-Process -FilePath $exe -WorkingDirectory $installDir -PassThru
-            Start-Sleep -Seconds 10
-            $app.Refresh()
-            if ($app.HasExited) { throw "Application exited during launch smoke test." }
-            Write-Output "MSI installation and application launch succeeded (PID $($app.Id))."
-          } finally {
-            if ($null -ne $app -and -not $app.HasExited) { $app.Kill() }
-            $uninstall = Start-Process -FilePath 'msiexec.exe' -ArgumentList "/x `"$msi`" /qn /norestart" -Wait -PassThru
-            if ($uninstall.ExitCode -ne 0) { Write-Warning "MSI cleanup returned exit code $($uninstall.ExitCode)." }
-          }
+          # Run each scenario in a fresh PowerShell process. The second scenario
+          # verifies that DESKTOP_SHORTCUT=0 really suppresses the Desktop link.
+          pwsh -NoProfile -File native/windows/test_msi.ps1 -MsiPath "$msi" -AppDir "$appDir" -DesktopShortcut 1
+          if ($LASTEXITCODE -ne 0) { throw 'Default MSI installation verification failed' }
+          pwsh -NoProfile -File native/windows/test_msi.ps1 -MsiPath "$msi" -AppDir "$appDir" -DesktopShortcut 0
+          if ($LASTEXITCODE -ne 0) { throw 'MSI verification without Desktop shortcut failed' }
       - uses: actions/upload-artifact@v4
         with:
           name: esmairo-windows-installer
@@ -274,5 +285,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: esmairo-windows-portable
-          path: app/build/windows/x64/runner/Release/
+          path: artifacts/ESMAIRO-V-Portable.zip
           if-no-files-found: error

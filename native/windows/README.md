@@ -26,6 +26,28 @@ flutter build windows --release
 copy wintun.dll build\windows\x64\runner\Release\
 ```
 
+## MSI installation and shortcuts
+
+The WiX package installs the complete Flutter release, `esmairo-vpn-helper.exe`,
+`wintun.dll`, and `esmairo_v_icon.ico` into `Program Files\ESMAIRO-V` on x64
+Windows. It creates a Start Menu shortcut and an App Paths entry for
+`esmairo_v.exe`. A Desktop shortcut is created by default.
+
+To disable the Desktop shortcut during installation, pass the public MSI property
+`DESKTOP_SHORTCUT=0` (use `DESKTOP_SHORTCUT=1` to enable it explicitly):
+
+```bat
+msiexec /i ESMAIRO-V-Setup.msi DESKTOP_SHORTCUT=0
+```
+
+The Start Menu shortcut is always installed. Uninstall removes the managed
+application files and shortcuts. `native/windows/test_msi.ps1` verifies the
+installed file set against the Flutter release, shortcut targets/icons, the
+executable icon resource, Wintun loading, helper startup, application launch,
+and uninstall cleanup. CI runs both the default and `DESKTOP_SHORTCUT=0`
+scenarios. A visual check on the user's physical Windows computer is still
+required; a CI smoke test is not a substitute for that check.
+
 ## What is real vs. NOT TESTED
 - ✅ Real: Wintun adapter/session code paths, WFP filter construction (block-by-default kill
   switch, per-app allow/deny, per-CIDR permit/block), MethodChannel contract parity.
