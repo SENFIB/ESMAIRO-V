@@ -1,7 +1,7 @@
 # ESMAIRO-V — Professional Cross-Platform VPN Client
 
 A modern, modular **VPN Client** for **Windows 10/11** and **Android 8+** with a strong
-focus on **real, working Split Tunneling** (per-app, per-domain, per-IP/CIDR), a real
+focus on **Split Tunneling decision logic and platform-enforced routing**, a real
 **Kill Switch**, **DNS Leak Protection**, and a clean, secure architecture.
 
 > ⚠️ **Honesty note (read first):** This repository contains a **complete, real, and
@@ -39,7 +39,8 @@ Key design decisions:
   fully unit-tested — the routing/priority algorithm is real and deterministic.
 - **Native transport:** Android uses the official `VpnService` (Builder + addAllowed/
   addDisallowedApplication). Windows uses **Wintun** for the tunnel and the
-  **Windows Filtering Platform (WFP)** for per-app filtering and the kill switch.
+  **Windows Filtering Platform (WFP)** for the kill switch. Windows does not currently
+  enforce per-app or per-domain routing rules.
 - **Secure storage:** `flutter_secure_storage` → Android Keystore / Windows DPAPI / Credential Manager.
 
 ### Folder map
@@ -66,10 +67,13 @@ Key design decisions:
 - ✅ Multiple VPN profiles (create / edit / delete / default / reconnect-last).
 - ✅ Import/Export profiles (JSON export of metadata; secrets stay in the device's OS secure store and are not exported).
 - ✅ Protocols: WireGuard, OpenVPN, IKEv2, Windows Built-in (shown only when implemented).
-- ✅ **Split Tunneling** with 3 modes: Full Tunnel / Split Tunnel / Bypass.
-  - Per-app (Windows installed apps with icon+path+search; Android with Package Visibility rules).
-  - Per-domain (subdomain, import/export, DNS-aware routing notes).
-  - Per-IP / IPv4 / IPv6 / CIDR / range.
+- ✅ **Split Tunneling decision logic** with 3 modes: Full Tunnel / Split Tunnel / Bypass.
+  - Android: per-app rules and IP/CIDR VPN routes in split mode; domain rules and direct
+    network exceptions are rejected by the native planner.
+  - Windows: IP/CIDR VPN routes in split mode; app/domain rules and direct network
+    exceptions are rejected by the native planner.
+  - The pure Dart resolver supports the broader rule model for testing and future
+    DNS-aware forwarding engines; it does not claim that the current OS backends enforce it.
 - ✅ Rule Manager with type, target, enabled, route (VPN/Direct), priority; edit/move/delete.
 - ✅ Advanced network: custom DNS, DNS leak protection, kill switch, auto-reconnect,
   auto-connect on launch, MTU, routing, route-table view, DNS status, network-change handling.

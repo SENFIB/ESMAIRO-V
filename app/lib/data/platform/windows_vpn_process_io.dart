@@ -249,13 +249,31 @@ class WindowsVpnProcess {
       }
     }
     _pending.clear();
+    final process = _process;
+    _process = null;
     _stdoutSubscription?.cancel();
     _stderrSubscription?.cancel();
-    _process?.stdin.close();
-    _process?.kill();
-    _process = null;
+    if (process != null) {
+      // Closing stdin makes the Go helper leave its scan loop and run
+      // engine.Close(). Give that cleanup a chance to finish instead of
+      // immediately killing the process and leaving WFP/routes behind.
+      unawaited(_shutdownProcess(process));
+    }
     _stateController.close();
     _statsController.close();
+  }
+
+  Future<void> _shutdownProcess(Process process) async {
+    try {
+      await process.stdin.close();
+      await process.exitCode.timeout(const Duration(seconds: 5));
+    } on TimeoutException {
+      process.kill();
+    } catch (_) {
+      // A broken pipe or an already-failed process must not prevent the
+      // best-effort kill fallback.
+      process.kill();
+    }
   }
 }
 

@@ -12,6 +12,7 @@ class SplitTunnelingPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final split = context.watch<SplitTunnelStore>();
+    final bridge = context.read<NativeVpnBridge>();
 
     return Scaffold(
       appBar: AppBar(title: const AppText('Split Tunneling')),
@@ -37,6 +38,11 @@ class SplitTunnelingPage extends StatelessWidget {
                 const SizedBox(height: 6),
                 AppText(
                   _modeHint(split.mode),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 8),
+                AppText(
+                  bridge.ruleSupportMessage,
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
@@ -130,6 +136,7 @@ class _AppRulesTabState extends State<_AppRulesTab> {
   @override
   Widget build(BuildContext context) {
     final split = context.watch<SplitTunnelStore>();
+    final supportsApps = context.read<NativeVpnBridge>().supportsAppRules;
     final appRules = split.rules.where((r) => r.type == RuleType.app).toList();
 
     return ListView(
@@ -137,9 +144,12 @@ class _AppRulesTabState extends State<_AppRulesTab> {
       children: [
         if (_error != null)
           AppText(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-        if (_apps.isEmpty)
-          const EmptyHint('App list requires the native engine (Android VpnService / Windows WFP). '
-              'You can still add apps manually by package or exe name.')
+        if (!supportsApps)
+          const EmptyHint('Per-application routing is not implemented by the Windows native backend. '
+              'Saved app rules will be rejected; remove them before connecting.')
+        else if (_apps.isEmpty)
+          const EmptyHint('App list requires the native engine (Android VpnService). '
+              'You can still add apps manually by package name.')
         else
           ..._apps.map((a) => CheckboxListTile(
                 title: AppText(a.name),
@@ -150,46 +160,48 @@ class _AppRulesTabState extends State<_AppRulesTab> {
                   else _selected.remove(a.package);
                 }),
               )),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          children: [
-            ElevatedButton.icon(
-              icon: const Icon(Icons.refresh_rounded),
-              label: _loading ? const AppText('Loading…') : const AppText('Load installed apps'),
-              onPressed: _loading ? null : _load,
-            ),
-            if (_apps.isNotEmpty)
-              ElevatedButton(
-                onPressed: _selected.isEmpty
-                    ? null
-                    : () {
-                        final split = context.read<SplitTunnelStore>();
-                        for (final pkg in _selected) {
-                          split.addRule(SplitRule.create(
-                            type: RuleType.app,
-                            target: pkg,
-                            route: RouteChoice.vpn,
-                          ));
-                        }
-                        setState(() => _selected.clear());
-                      },
-                child: const AppText('Add selected to VPN'),
+        if (supportsApps) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              ElevatedButton.icon(
+                icon: const Icon(Icons.refresh_rounded),
+                label: _loading ? const AppText('Loading…') : const AppText('Load installed apps'),
+                onPressed: _loading ? null : _load,
               ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        const Divider(),
-        const AppText('Manually add an app', style: TextStyle(fontWeight: FontWeight.w600)),
-        const SizedBox(height: 8),
-        _ManualAddRow(
-          hint: 'Package name (com.x) or exe name (app.exe)',
-          onAdd: (value) => split.addRule(SplitRule.create(
-            type: RuleType.app,
-            target: value,
-            route: RouteChoice.vpn,
-          )),
-        ),
+              if (_apps.isNotEmpty)
+                ElevatedButton(
+                  onPressed: _selected.isEmpty
+                      ? null
+                      : () {
+                          final split = context.read<SplitTunnelStore>();
+                          for (final pkg in _selected) {
+                            split.addRule(SplitRule.create(
+                              type: RuleType.app,
+                              target: pkg,
+                              route: RouteChoice.vpn,
+                            ));
+                          }
+                          setState(() => _selected.clear());
+                        },
+                  child: const AppText('Add selected to VPN'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Divider(),
+          const AppText('Manually add an app', style: TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 8),
+          _ManualAddRow(
+            hint: 'Package name (com.x)',
+            onAdd: (value) => split.addRule(SplitRule.create(
+              type: RuleType.app,
+              target: value,
+              route: RouteChoice.vpn,
+            )),
+          ),
+        ],
         const SizedBox(height: 12),
         ...appRules.map((r) => _RuleTile(rule: r)),
       ],
@@ -201,30 +213,38 @@ class _DomainRulesTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final split = context.watch<SplitTunnelStore>();
+    final supportsDomains = context.read<NativeVpnBridge>().supportsDomainRules;
     final rules = split.rules.where((r) => r.type == RuleType.domain).toList();
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const AppText('Add a domain (subdomains are matched automatically).',
-            style: TextStyle(fontSize: 13)),
-        const SizedBox(height: 8),
-        _ManualAddRow(
-          hint: 'example.com',
-          onAdd: (value) => split.addRule(SplitRule.create(
-            type: RuleType.domain,
-            target: value,
-            route: RouteChoice.vpn,
-          )),
-        ),
+        if (!supportsDomains)
+          const EmptyHint('Domain rules are rejected by the current native planners because they do not provide DNS-aware forwarding. '
+              'Saved domain rules will be rejected; remove them before connecting.')
+        else ...[
+          const AppText('Add a domain (subdomains are matched automatically).',
+              style: TextStyle(fontSize: 13)),
+          const SizedBox(height: 8),
+          _ManualAddRow(
+            hint: 'example.com',
+            onAdd: (value) => split.addRule(SplitRule.create(
+              type: RuleType.domain,
+              target: value,
+              route: RouteChoice.vpn,
+            )),
+          ),
+        ],
         const SizedBox(height: 12),
         Row(
           children: [
-            Expanded(child: OutlinedButton.icon(
-              icon: const Icon(Icons.upload_rounded),
-              label: const AppText('Import'),
-              onPressed: () => _import(context, split, RuleType.domain),
-            )),
-            const SizedBox(width: 8),
+            if (supportsDomains) ...[
+              Expanded(child: OutlinedButton.icon(
+                icon: const Icon(Icons.upload_rounded),
+                label: const AppText('Import'),
+                onPressed: () => _import(context, split, RuleType.domain),
+              )),
+              const SizedBox(width: 8),
+            ],
             Expanded(child: OutlinedButton.icon(
               icon: const Icon(Icons.download_rounded),
               label: const AppText('Export'),
@@ -279,21 +299,28 @@ class _IpRulesTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final split = context.watch<SplitTunnelStore>();
+    final supportsIpRules = split.mode != TunnelMode.bypass;
     final rules = split.rules.where((r) => r.type == RuleType.ipRange).toList();
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const AppText('Add IPv4 / IPv6 / CIDR / range (e.g. 10.0.0.0/24 or 1.2.3.4-1.2.3.20).',
-            style: TextStyle(fontSize: 13)),
-        const SizedBox(height: 8),
-        _ManualAddRow(
-          hint: '1.2.3.0/24',
-          onAdd: (value) => split.addRule(SplitRule.create(
-            type: RuleType.ipRange,
-            target: value,
-            route: RouteChoice.direct,
-          )),
-        ),
+        if (!supportsIpRules)
+          const EmptyHint('Bypass mode does not support IP/CIDR exceptions in the current native planners. '
+              'Saved network rules will be rejected; remove them before connecting.')
+        else ...[
+          const AppText('Add IPv4 / IPv6 / CIDR / range VPN routes (for example 10.0.0.0/24). '
+              'Direct network exceptions are not supported by the native planners.',
+              style: TextStyle(fontSize: 13)),
+          const SizedBox(height: 8),
+          _ManualAddRow(
+            hint: '1.2.3.0/24',
+            onAdd: (value) => split.addRule(SplitRule.create(
+              type: RuleType.ipRange,
+              target: value,
+              route: RouteChoice.vpn,
+            )),
+          ),
+        ],
         const SizedBox(height: 12),
         ...rules.map((r) => _RuleTile(rule: r)),
       ],

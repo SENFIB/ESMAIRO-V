@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:esmairo_v/core/engine/split_tunnel_engine.dart';
 import 'package:esmairo_v/core/models/split_rule.dart';
 import 'package:esmairo_v/data/repositories/split_tunnel_store.dart';
+import 'package:esmairo_v/data/platform/native_vpn_bridge.dart';
 import 'package:esmairo_v/shared/widgets/common.dart';
 
 class RuleManagerPage extends StatelessWidget {
@@ -12,6 +13,7 @@ class RuleManagerPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final split = context.watch<SplitTunnelStore>();
+    final bridge = context.read<NativeVpnBridge>();
     final sorted = [...split.rules]..sort((a, b) => b.priority.compareTo(a.priority));
 
     return Scaffold(
@@ -26,6 +28,8 @@ class RuleManagerPage extends StatelessWidget {
               const SizedBox(height: 4),
               const AppText('Rules are evaluated highest-priority first; the first match wins. '
                   'Unmatched flows fall back to the mode default.', style: TextStyle(fontSize: 13)),
+              const SizedBox(height: 8),
+              AppText(bridge.ruleSupportMessage, style: const TextStyle(fontSize: 13)),
             ],
           ),
           const SizedBox(height: 16),

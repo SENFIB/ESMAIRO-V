@@ -27,6 +27,16 @@ class NativeVpnBridge {
 
   bool get _isWindows => windows_process.WindowsVpnProcess.isSupported;
 
+  /// Native rule capabilities are deliberately conservative. The pure Dart
+  /// resolver supports more combinations than these OS backends can enforce.
+  bool get supportsAppRules => !_isWindows;
+  bool get supportsDomainRules => false;
+  String get ruleSupportMessage => _isWindows
+      ? 'Windows native enforcement supports IP/CIDR VPN routes in split mode. '
+          'App and domain rules, and direct network exceptions, are rejected.'
+      : 'Android native enforcement supports app rules and IP/CIDR VPN routes in split mode. '
+          'Domain rules and direct network exceptions are rejected.';
+
   Future<void> connect({
     required VpnProfile profile,
     required List<SplitRule> rules,

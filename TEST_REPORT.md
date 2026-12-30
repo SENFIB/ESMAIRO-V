@@ -28,9 +28,9 @@ possible in the authoring sandbox; reason given).
 | 2 | Successful OpenVPN connection | ⛔ NOT TESTED | Requires OpenVPN native binary + TUN + server. Not runnable here. |
 | 3 | Disconnect & reconnect | ⛔ NOT TESTED | Depends on #1/#2. |
 | 4 | Full Tunnel | ⛔ NOT TESTED | Native transport. Algorithm verified; packet path not. |
-| 5 | Split Tunnel by app | ⛔ NOT TESTED | Android `VpnService` allowed-list / Windows WFP needs device+admin. Algorithm ✅. |
-| 6 | Split Tunnel by domain | ⛔ NOT TESTED | DNS-assisted; transport not run. Algorithm + subdomain/CIDR logic ✅. |
-| 7 | Split Tunnel by IP | ⛔ NOT TESTED | Transport not run. CIDR/IPv6 containment logic ✅ (executed). |
+| 5 | Split Tunnel by app | ⛔ NOT TESTED | Android `VpnService` planner is implemented but not device-tested; Windows per-app routing is rejected by its native planner. |
+| 6 | Split Tunnel by domain | ⛔ NOT TESTED | Pure Dart subdomain logic is tested; both current native planners reject domain rules because they lack DNS-aware forwarding. |
+| 7 | Split Tunnel by IP | ⛔ NOT TESTED | CIDR/IPv6 containment logic is tested; native transport and supported VPN-route mode combinations require a device. |
 | 8 | DNS operation | ⛔ NOT TESTED | Needs OS DNS stack. Custom-DNS config validated structurally. |
 | 9 | IPv4 / IPv6 operation | ⛔ NOT TESTED | Transport not run. IPv6 CIDR math executed ✅. |
 | 10 | Kill Switch | ⛔ NOT TESTED | Windows WFP block-filter / Android `VpnService` semantics need admin+device. |
@@ -74,11 +74,15 @@ ALL SPLIT-TUNNEL LOGIC TESTS PASSED
 ---
 
 ## 4. Known limitations (transparent)
-1. Domain-based split tunneling cannot be perfectly accurate for shared-CDN / anycast / QUIC /
-   DoH destinations. Treated as DNS-assisted, IP-rules are authoritative.
-2. Per-app attribution on Windows needs administrator + WFP; on Android needs `VpnService`
-   with package visibility. Both are coded against the real APIs but not executed here.
-3. Building the final APK/exe requires Flutter + platform SDKs; CI performs the build.
+1. Domain-based rules are rejected by both current native planners. The pure Dart resolver
+   supports subdomain matching for testing/future DNS-aware forwarding, but no current OS
+   backend claims to enforce those rules.
+2. Windows rejects per-app routing and direct network exceptions. Android supports its
+   `VpnService` app planner and IP/CIDR VPN routes, but direct network exceptions and mixed
+   app/network split rules require a forwarding engine and are rejected.
+3. Building the final APK/exe requires Flutter + platform SDKs; CI performs the build. Native
+   packet transport, installer behavior on a physical machine, and VPN traffic remain untested
+   until the device matrix is run.
 
 ## 5. Next steps to reach full PASS
 - Run `flutter test` on a Flutter-enabled runner (CI does this).
