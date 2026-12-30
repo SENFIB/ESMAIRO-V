@@ -129,6 +129,37 @@ func TestRangeToPrefixesStaysInsideRange(t *testing.T) {
 	}
 }
 
+func TestProtectedResolutionRejectsHostnamesBeforeLookup(t *testing.T) {
+	request := testRequest("full")
+	request.Settings.KillSwitch = true
+	request.Profile.WireGuard.Endpoint = "vpn.example.invalid:51820"
+	if _, err := request.Prepare(); err == nil || !strings.Contains(err.Error(), "numeric WireGuard endpoint") {
+		t.Fatalf("expected endpoint resolution to be rejected before DNS lookup, got %v", err)
+	}
+
+	request = testRequest("full")
+	request.Settings.KillSwitch = true
+	request.Profile.WireGuard.DNS = "dns.example.invalid"
+	if _, err := request.Prepare(); err == nil || !strings.Contains(err.Error(), "numeric DNS servers") {
+		t.Fatalf("expected DNS resolution to be rejected before lookup, got %v", err)
+	}
+
+	request = testRequest("full")
+	request.Settings.DNSLeakProtection = true
+	request.Settings.CustomDNS = []string{"dns.example.invalid"}
+	if _, err := request.Prepare(); err == nil || !strings.Contains(err.Error(), "numeric DNS servers") {
+		t.Fatalf("expected custom DNS lookup to be rejected before lookup, got %v", err)
+	}
+}
+
+func TestUnprotectedHostnamePreparationStillWorks(t *testing.T) {
+	request := testRequest("full")
+	request.Profile.WireGuard.Endpoint = "localhost:51820"
+	if _, err := request.Prepare(); err != nil {
+		t.Fatalf("unprotected localhost endpoint should remain supported: %v", err)
+	}
+}
+
 func TestHandshakeConfirmationIsExplicit(t *testing.T) {
 	if hasConfirmedHandshake("public_key=abc\nrx_bytes=10\n") {
 		t.Fatal("a started device without a handshake must not be connected")

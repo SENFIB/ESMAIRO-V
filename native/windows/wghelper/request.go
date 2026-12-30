@@ -101,6 +101,30 @@ func (r *Request) Prepare() (*PreparedRequest, error) {
 	if wg == nil {
 		return nil, fmt.Errorf("missing WireGuard configuration")
 	}
+	// Resolving a hostname before WFP is installed can leak the very DNS
+	// lookup that Kill Switch/DNS-leak protection is meant to protect. In
+	// protected modes require numeric addresses and fail before ResolveUDPAddr
+	// or LookupIP can perform network activity.
+	protectedResolution := r.Settings.KillSwitch || r.Settings.DNSLeakProtection
+	if protectedResolution {
+		host, _, splitErr := net.SplitHostPort(wg.Endpoint)
+		if splitErr != nil {
+			return nil, fmt.Errorf("invalid WireGuard endpoint %q", wg.Endpoint)
+		}
+		if _, err := netip.ParseAddr(host); err != nil {
+			return nil, fmt.Errorf("protected mode requires a numeric WireGuard endpoint; refusing pre-firewall DNS resolution")
+		}
+		for _, value := range append(splitList(wg.DNS), r.Settings.CustomDNS...) {
+			value = strings.TrimSpace(value)
+			if value == "" {
+				continue
+			}
+			if _, err := netip.ParseAddr(value); err != nil {
+				return nil, fmt.Errorf("protected mode requires numeric DNS servers; refusing pre-firewall DNS resolution for %q", value)
+			}
+		}
+	}
+
 	privateKey := wg.PrivateKey
 	if r.Secrets["privateKey"] != "" {
 		privateKey = r.Secrets["privateKey"]
