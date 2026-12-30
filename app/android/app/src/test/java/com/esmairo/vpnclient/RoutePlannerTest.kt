@@ -58,7 +58,10 @@ class RoutePlannerTest {
         assertNull(IpRules.parseNumeric("1.2.3.4/24"))
         assertEquals("192.0.2.1", IpRules.parseNumeric("192.0.2.1")?.hostAddress)
         assertEquals(16, IpRules.parseNumeric("::ffff:192.0.2.1")?.address?.size)
-        assertEquals("2001:db8::1", IpRules.parseNumeric("2001:0db8:0:0:0:0:0:1")?.hostAddress)
+        assertEquals(
+            IpRules.parseNumeric("2001:db8::1")?.address?.toList(),
+            IpRules.parseNumeric("2001:0db8:0:0:0:0:0:1")?.address?.toList(),
+        )
     }
 
     @Test
