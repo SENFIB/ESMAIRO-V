@@ -31,6 +31,14 @@ function Invoke-Gh {
 $files = @($MsiPath, $PortableZipPath, $ChecksumPath)
 foreach ($file in $files) {
     Assert-File $file
+    if ([System.IO.Path]::GetFileName($file) -ilike 'ESMAIRO-V-UpgradeTest.msi') {
+        throw "Refusing to publish the test-only upgrade MSI: $file"
+    }
+}
+# The 0.1.1 package exists only to exercise MajorUpgrade in test_msi.ps1.
+# Do not allow a caller to publish it under either its test name or another name.
+if ([System.IO.Path]::GetFileName($MsiPath) -ne 'ESMAIRO-V-Setup.msi') {
+    throw "Expected the release MSI to be named ESMAIRO-V-Setup.msi: $MsiPath"
 }
 
 # A release is created only when it does not already exist. Uploads use
@@ -69,6 +77,9 @@ if ($apiExitCode -ne 0) {
 $assets = @($apiOutput |
     Where-Object { $_.ToString().Trim().StartsWith('{') } |
     ForEach-Object { $_ | ConvertFrom-Json })
+if ($assets | Where-Object { $_.name -ilike 'ESMAIRO-V-UpgradeTest.msi' }) {
+    throw 'The test-only upgrade MSI must never be a release asset'
+}
 
 foreach ($file in $files) {
     $name = [System.IO.Path]::GetFileName($file)

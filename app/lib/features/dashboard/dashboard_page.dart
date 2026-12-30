@@ -18,6 +18,7 @@ class DashboardPage extends StatelessWidget {
 
     final statusColor = _statusColor(state.status);
     final connectable = profiles.profiles.isNotEmpty;
+    final canDisconnect = state.status.canDisconnect;
 
     return Scaffold(
       appBar: AppBar(title: const AppText('Dashboard')),
@@ -44,15 +45,15 @@ class DashboardPage extends StatelessWidget {
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
-                      icon: Icon(state.status.isActive ? Icons.stop_rounded : Icons.power_settings_new_rounded),
-                      label: AppText(state.status.isActive ? 'Disconnect' : 'Connect'),
+                      icon: Icon(canDisconnect ? Icons.stop_rounded : Icons.power_settings_new_rounded),
+                      label: AppText(canDisconnect ? 'Disconnect' : 'Connect'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: state.status.isActive ? Colors.redAccent : null,
+                        backgroundColor: canDisconnect ? Colors.redAccent : null,
                         padding: const EdgeInsets.symmetric(vertical: 16),
                       ),
-                      onPressed: connectable
+                      onPressed: (connectable || canDisconnect)
                           ? () {
-                              if (state.status.isActive) {
+                              if (canDisconnect) {
                                 conn.disconnect();
                               } else {
                                 final p = profiles.defaultProfile;

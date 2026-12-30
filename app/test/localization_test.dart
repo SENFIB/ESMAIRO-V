@@ -19,7 +19,11 @@ Future<void> _pumpApp(WidgetTester tester, String language) async {
   await profiles.init();
   final split = SplitTunnelStore();
   await split.init();
-  final bridge = NativeVpnBridge();
+  // Keep native IPC out of this widget/localization test. In particular, an
+  // unmocked EventChannel would produce MissingPluginException before any of
+  // the assertions above can run.
+  final NativeVpnBridge bridge = _FakeNativeVpnBridge();
+  addTearDown(() => bridge.dispose());
   final connection = ConnectionController(
     bridge: bridge,
     profiles: profiles,
@@ -45,11 +49,26 @@ Future<void> _pumpApp(WidgetTester tester, String language) async {
   await tester.pump();
 }
 
+class _FakeNativeVpnBridge extends NativeVpnBridge {
+  @override
+  Stream<ConnectionStateData> get stateStream =>
+      Stream<ConnectionStateData>.value(const ConnectionStateData());
+
+  @override
+  Stream<TransferStats> get statsStream =>
+      Stream<TransferStats>.value(const TransferStats());
+
+  @override
+  Future<List<InstalledApp>> listApps() async => const <InstalledApp>[];
+}
+
 void main() {
   test('connecting is an active state so the UI can cancel it', () {
     expect(ConnectionStatus.connecting.isActive, isTrue);
     expect(ConnectionStatus.connected.isActive, isTrue);
     expect(ConnectionStatus.disconnected.isActive, isFalse);
+    expect(ConnectionStatus.error.canDisconnect, isTrue);
+    expect(ConnectionStatus.disconnected.canDisconnect, isFalse);
   });
 
   testWidgets('Persian selects RTL and translates navigation', (tester) async {
