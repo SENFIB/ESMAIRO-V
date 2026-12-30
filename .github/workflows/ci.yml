@@ -51,7 +51,32 @@ jobs:
               [ -z "$line" ] || echo "::error::Analyzer output: $line"
             done
           fi
-      - run: flutter test
+      - name: Run flutter test
+        run: |
+          set -o pipefail
+          flutter test --reporter expanded 2>&1 | tee /tmp/esmairo-flutter-test.log
+      - name: Publish Flutter test diagnostics
+        if: failure()
+        run: |
+          if [ -f /tmp/esmairo-flutter-test.log ]; then
+            grep -nE 'FAILED|Expected|Actual|EXCEPTION|Error|tests passed|failed|\\[[EW]\\]|Thrown|at .*package:' /tmp/esmairo-flutter-test.log | head -100 | while IFS= read -r line; do
+              [ -z "$line" ] || echo "::error::Flutter test: $line"
+            done || true
+            tail -80 /tmp/esmairo-flutter-test.log | while IFS= read -r line; do
+              [ -z "$line" ] || echo "::error::Flutter test tail: $line"
+            done
+          fi
+          mkdir -p "$GITHUB_WORKSPACE/ci-logs"
+          if [ -f /tmp/esmairo-flutter-test.log ]; then
+            cp /tmp/esmairo-flutter-test.log "$GITHUB_WORKSPACE/ci-logs/"
+          fi
+      - name: Upload Flutter test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: esmairo-flutter-test-logs
+          path: ${{ github.workspace }}/ci-logs/
+          if-no-files-found: ignore
 
   native-static:
     name: Go request tests and Windows cross-compile
@@ -338,6 +363,7 @@ jobs:
       contents: write
       actions: read
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: esmairo-android-apk
