@@ -265,6 +265,18 @@ jobs:
             Write-Output "::error::MSI packaging: $message"
             throw
           }
+      # Publish the built files before running installation smoke tests so a
+      # test failure does not make the corrected deliverables unavailable.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: esmairo-windows-installer
+          path: artifacts/ESMAIRO-V-Setup.msi
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: esmairo-windows-portable
+          path: artifacts/ESMAIRO-V-Portable.zip
+          if-no-files-found: error
       - name: Verify MSI installation, shortcuts, dependencies, and uninstall
         shell: pwsh
         run: |
@@ -278,13 +290,3 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Default MSI installation verification failed' }
           pwsh -NoProfile -File native/windows/test_msi.ps1 -MsiPath "$msi" -AppDir "$appDir" -DesktopShortcut 0
           if ($LASTEXITCODE -ne 0) { throw 'MSI verification without Desktop shortcut failed' }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: esmairo-windows-installer
-          path: artifacts/ESMAIRO-V-Setup.msi
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: esmairo-windows-portable
-          path: artifacts/ESMAIRO-V-Portable.zip
-          if-no-files-found: error
