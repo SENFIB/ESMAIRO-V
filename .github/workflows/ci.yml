@@ -198,28 +198,6 @@ jobs:
               if ($_.Trim()) { Write-Output "::notice::Windows build tail: $_" }
             }
           }
-      - name: Publish Windows resource diagnostics
-        if: always()
-        shell: pwsh
-        run: |
-          $log = Join-Path $env:TEMP 'esmairo-windows-build.log'
-          if (Test-Path $log) {
-            $lines = @(Get-Content $log)
-            $selected = @($lines | Where-Object { $_ -match '(?i)rc\.exe|resource compiler|runner\.rc|app_icon|icon|error|warning' })
-            if ($selected.Count -eq 0) { $selected = @($lines | Select-Object -Last 30) }
-            $selected | Select-Object -Last 50 | ForEach-Object {
-              $text = $_.ToString().Replace("`r", ' ').Replace("`n", ' ')
-              Write-Output "::notice::Windows resource build: $text"
-            }
-          }
-          $projectRoot = Join-Path $PWD 'app/build/windows/x64/runner'
-          $projects = @(Get-ChildItem -LiteralPath $projectRoot -Recurse -Filter '*.vcxproj' -ErrorAction SilentlyContinue)
-          foreach ($project in $projects) {
-            $matches = @(Select-String -Path $project.FullName -Pattern 'ResourceCompile|Runner\.rc|app_icon|rc\.exe' -ErrorAction SilentlyContinue)
-            $matches | Select-Object -First 20 | ForEach-Object {
-              Write-Output "::notice::Windows project: $($_.Line.Trim())"
-            }
-          }
       - name: Install WiX if needed
         shell: pwsh
         run: |
@@ -282,6 +260,15 @@ jobs:
             if (-not (Test-Path $portableZip -PathType Leaf)) {
               throw 'Portable Windows ZIP was not created'
             }
+            $msiPath = Join-Path $PWD 'artifacts/ESMAIRO-V-Setup.msi'
+            $checksumLines = @()
+            foreach ($file in @($msiPath, $portableZip)) {
+              $item = Get-Item -LiteralPath $file
+              $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+              $checksumLines += ('{0}  {1}' -f $hash, $item.Name)
+              Write-Output "::notice::Raw Windows artifact $($item.Name): size=$($item.Length) bytes; SHA256=$hash"
+            }
+            $checksumLines | Set-Content -Path artifacts/Windows-SHA256.txt -Encoding ascii
           } catch {
             $message = $_.Exception.Message -replace '[\r\n]+', ' '
             Write-Output "::error::MSI packaging: $message"
@@ -298,6 +285,11 @@ jobs:
         with:
           name: esmairo-windows-portable
           path: artifacts/ESMAIRO-V-Portable.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: esmairo-windows-checksums
+          path: artifacts/Windows-SHA256.txt
           if-no-files-found: error
       - name: Verify MSI installation, shortcuts, dependencies, and uninstall
         shell: pwsh
