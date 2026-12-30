@@ -78,7 +78,7 @@ void main() {
     final directions = tester.widgetList<Directionality>(find.byType(Directionality));
     expect(directions.any((item) => item.textDirection == TextDirection.rtl), isTrue);
     final context = tester.element(find.byType(Scaffold).first);
-    expect(Theme.of(context).fontFamily, 'Shabnam');
+    expect(Theme.of(context).textTheme.bodyMedium?.fontFamily, 'Shabnam');
   });
 
   testWidgets('English selects LTR and keeps English navigation', (tester) async {

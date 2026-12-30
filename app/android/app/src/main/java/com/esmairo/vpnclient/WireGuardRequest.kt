@@ -103,7 +103,7 @@ object RoutePlanner {
         // equal-priority behavior even on JVMs with unstable sorting.
         val enabled = rules.mapIndexedNotNull { index, rule ->
             if (rule.enabled) IndexedRule(rule, index) else null
-        }.sortedWith(compareByDescending<IndexedRule> { it.rule.priority }.thenBy { it.index })
+        }.sortedWith(compareByDescending<IndexedRule> { it.rule.priority }.thenBy { it.order })
         val appRules = enabled.map { it.rule }.filter { it.type == "app" }
         val networkRules = enabled.filter {
             it.rule.type == "domain" || it.rule.type == "ip" ||

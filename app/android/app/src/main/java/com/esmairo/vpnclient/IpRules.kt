@@ -76,7 +76,9 @@ object IpRules {
             val low = ((bytes[2].toInt() and 0xff) shl 8) or (bytes[3].toInt() and 0xff)
             address = address.substring(0, lastColon) + ":" + high.toString(16) + ":" + low.toString(16)
         }
-        if (address.any { it != ':' && !it.isHexDigit() }) return null
+        if (address.any { char ->
+                char != ':' && char !in '0'..'9' && char !in 'a'..'f' && char !in 'A'..'F'
+            }) return null
 
         val compression = address.indexOf("::")
         if (compression >= 0 && address.indexOf("::", compression + 2) >= 0) return null
