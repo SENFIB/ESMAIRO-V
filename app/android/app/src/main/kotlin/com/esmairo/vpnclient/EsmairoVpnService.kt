@@ -12,7 +12,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
-import android.system.Libc
 import android.system.OsConstants
 import androidx.core.app.NotificationCompat
 import com.wireguard.config.Config
@@ -227,7 +226,7 @@ class EsmairoVpnService : VpnService() {
             runCatching { tun.close() }
             blackhole = retainedBlackhole
             if (cleanStop) {
-                runCatching { Libc.close(engineFd) }
+                runCatching { ParcelFileDescriptor.fromFd(engineFd).close() }
                 cancelEstablishment()
                 return
             }

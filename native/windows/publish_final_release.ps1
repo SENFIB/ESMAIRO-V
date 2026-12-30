@@ -80,19 +80,15 @@ try {
     $uploadArgs = @('release', 'upload', $Tag) + $allFiles + @('--repo', $Repository, '--clobber')
     Invoke-Gh -Arguments $uploadArgs
 
-    $apiArgs = @(
-        'api', "repos/$Repository/releases/tags/$Tag",
-        '--jq', '.assets[] | {name, url: .browser_download_url, size, digest}'
-    )
-    $apiOutput = @(& gh @apiArgs 2>&1)
+    $apiOutput = @(& gh api "repos/$Repository/releases/tags/$Tag" 2>&1)
     $apiExitCode = $LASTEXITCODE
     if ($apiExitCode -ne 0) {
         $detail = ($apiOutput | ForEach-Object { $_.ToString() }) -join ' '
         throw "Could not read final release assets: $detail"
     }
-    $assets = @($apiOutput |
-        Where-Object { $_.ToString().Trim().StartsWith('{') } |
-        ForEach-Object { $_ | ConvertFrom-Json })
+    $releaseJson = ($apiOutput | ForEach-Object { $_.ToString() }) -join [Environment]::NewLine
+    $release = ConvertFrom-Json -InputObject $releaseJson
+    $assets = @($release.assets)
     if ($assets.Count -ne $allFiles.Count) {
         throw "Expected $($allFiles.Count) final assets, found $($assets.Count)"
     }
@@ -114,13 +110,13 @@ try {
         try {
             # Download the stable browser URL and compare the actual bytes. This
             # is intentionally independent of the Actions artifact archive hash.
-            Invoke-WebRequest -Uri $asset.url -OutFile $download -UseBasicParsing
+            Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $download -UseBasicParsing
             $downloadedItem = Get-Item -LiteralPath $download
             $downloadedHash = (Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash
             if ($downloadedItem.Length -ne $localItem.Length -or $downloadedHash -ine $localHash) {
                 throw "Downloaded final asset failed integrity verification: $name"
             }
-            Write-Output "::notice::Verified final download $($asset.url): size=$($downloadedItem.Length) bytes; SHA256=$downloadedHash"
+            Write-Output "::notice::Verified final download $($asset.browser_download_url): size=$($downloadedItem.Length) bytes; SHA256=$downloadedHash"
         } finally {
             if (Test-Path -LiteralPath $download) { Remove-Item -LiteralPath $download -Force }
         }
