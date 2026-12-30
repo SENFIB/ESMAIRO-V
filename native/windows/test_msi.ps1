@@ -160,27 +160,33 @@ function Assert-Removed {
     Write-Output 'Verified managed files and shortcuts were removed by uninstall'
 }
 
-Assert-True (Test-Path -LiteralPath $MsiPath -PathType Leaf) "MSI not found: $MsiPath"
-Assert-True (Test-Path -LiteralPath $AppDir -PathType Container) "Release directory not found: $AppDir"
-
-# Install and verify. The uninstall property is deliberately opposite to the
-# install property to exercise cleanup even when DESKTOP_SHORTCUT changes.
-Invoke-Msi '/i' 'esmairo-install.log' $DesktopShortcut
-$uninstallValue = if ($DesktopShortcut -eq '1') { '0' } else { '1' }
 try {
-    Assert-True (Test-Path -LiteralPath $Exe -PathType Leaf) "Installed executable not found: $Exe"
-    Assert-InstalledFiles
-    Assert-Shortcut $StartLink $Exe
-    if ($DesktopShortcut -eq '1') {
-        Assert-Shortcut $DesktopLink $Exe
-    } else {
-        Assert-True (-not (Test-Path -LiteralPath $DesktopLink)) "Desktop shortcut was created despite DESKTOP_SHORTCUT=0"
+    Assert-True (Test-Path -LiteralPath $MsiPath -PathType Leaf) "MSI not found: $MsiPath"
+    Assert-True (Test-Path -LiteralPath $AppDir -PathType Container) "Release directory not found: $AppDir"
+
+    # Install and verify. The uninstall property is deliberately opposite to the
+    # install property to exercise cleanup even when DESKTOP_SHORTCUT changes.
+    Invoke-Msi '/i' 'esmairo-install.log' $DesktopShortcut
+    $uninstallValue = if ($DesktopShortcut -eq '1') { '0' } else { '1' }
+    try {
+        Assert-True (Test-Path -LiteralPath $Exe -PathType Leaf) "Installed executable not found: $Exe"
+        Assert-InstalledFiles
+        Assert-Shortcut $StartLink $Exe
+        if ($DesktopShortcut -eq '1') {
+            Assert-Shortcut $DesktopLink $Exe
+        } else {
+            Assert-True (-not (Test-Path -LiteralPath $DesktopLink)) "Desktop shortcut was created despite DESKTOP_SHORTCUT=0"
+        }
+        Assert-NativeChecks
+        Assert-Helper
+        Assert-Launch
+    } finally {
+        Invoke-Msi '/x' 'esmairo-uninstall.log' $uninstallValue
     }
-    Assert-NativeChecks
-    Assert-Helper
-    Assert-Launch
-} finally {
-    Invoke-Msi '/x' 'esmairo-uninstall.log' $uninstallValue
+    Assert-Removed
+    Write-Output "MSI scenario passed with DESKTOP_SHORTCUT=$DesktopShortcut"
+} catch {
+    $message = $_.Exception.Message -replace '[\r\n]+', ' '
+    Write-Output "::error::MSI scenario DESKTOP_SHORTCUT=$DesktopShortcut failed: $message"
+    throw
 }
-Assert-Removed
-Write-Output "MSI scenario passed with DESKTOP_SHORTCUT=$DesktopShortcut"
