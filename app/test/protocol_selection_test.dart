@@ -360,6 +360,7 @@ void main() {
         expect(field.controller!.text, _settingValues[type]);
       }
       await _closeEditor(tester);
+      debugDefaultTargetPlatformOverride = null;
     });
   }
 
@@ -405,6 +406,7 @@ void main() {
     );
     await _closeEditor(tester);
     expect(repo.profiles, isEmpty);
+    debugDefaultTargetPlatformOverride = null;
   });
 
   testWidgets('connections page creates, edits, reopens and deletes a protocol profile', (tester) async {
@@ -471,6 +473,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.profiles, isEmpty);
     expect(find.text('No connections. Tap + to create one.'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
   });
 
   for (final platform in [TargetPlatform.android, TargetPlatform.windows]) {
@@ -506,6 +509,7 @@ void main() {
       );
       await _saveProfile(tester);
       expect(repo.profiles.single.vpnType, VpnType.openvpn);
+      debugDefaultTargetPlatformOverride = null;
     });
   }
 }
