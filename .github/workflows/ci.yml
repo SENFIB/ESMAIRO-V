@@ -65,6 +65,10 @@ jobs:
             grep -nE '\[E\]|Test failed|The test description|Editor remained open|Protocol dropdown did not open|Missing selectable' /tmp/esmairo-flutter-test.log | tail -60 | while IFS= read -r line; do
               [ -z "$line" ] || echo "::error::Flutter test: $line"
             done || true
+            # Temporary diagnostic archive: keep the complete log in one
+            # annotation so truncated annotation batches cannot hide failures.
+            archive=$(gzip -c /tmp/esmairo-flutter-test.log | base64 -w0)
+            echo "::error title=Flutter test log archive::FLUTTER_LOG_GZIP_BASE64:$archive"
           fi
           mkdir -p "$GITHUB_WORKSPACE/ci-logs"
           if [ -f /tmp/esmairo-flutter-test.log ]; then
