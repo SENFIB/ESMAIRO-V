@@ -159,6 +159,28 @@ void main() {
     expect(nativeError, isNot(contains('MissingPluginException')));
   });
 
+  test('native error wrappers and dynamic details remain localizable', () {
+    final persian = AppLocalizations(const Locale('fa'));
+    final arabic = AppLocalizations(const Locale('ar'));
+    expect(
+      persian.translateError('VpnEngineException: Missing native connection request'),
+      persian.translate('missing native connection request'),
+    );
+    final wrapped = persian.translateError(
+      'route inspection failed: {error}',
+      {'error': 'VpnEngineException: Missing native connection request'},
+    );
+    expect(wrapped, contains(persian.translate('missing native connection request')));
+    expect(
+      arabic.translateError('Official WireGuard engine failed to start (code 42)'),
+      contains('الرمز 42'),
+    );
+    expect(
+      arabic.translateError('unrecognized native SDK failure'),
+      arabic.translate('unknown error'),
+    );
+  });
+
   test('language preference defaults to English and persists Arabic', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final settings = SettingsStore();

@@ -47,10 +47,14 @@ class AppLocalizations {
   String _translate(String value, Map<String, String> args, bool errorContext) {
     if (value.isEmpty) return value;
     final index = _languageIndex;
-    final key = _normalize(value);
+    // Exception wrappers are transport details, not part of the localized
+    // message. Keep the canonical value intact, but let known native
+    // diagnostics match their catalog entries when presented as an error.
+    final source = errorContext ? _withoutExceptionPrefix(value) : value;
+    final key = _normalize(source);
     final exact = _normalizedTranslations[key];
     var matched = exact != null;
-    var result = exact != null ? exact[index] : value;
+    var result = exact != null ? exact[index] : source;
     var values = Map<String, String>.of(args);
 
     // Native diagnostics and older saved logs are often complete sentences,
@@ -78,7 +82,7 @@ class AppLocalizations {
           pattern.toString(),
           caseSensitive: false,
           dotAll: true,
-        ).firstMatch(value.trim());
+        ).firstMatch(source.trim());
         if (match == null) continue;
         for (var i = 0; i < names.length; i++) {
           values.putIfAbsent(names[i], () => match.group(i + 1) ?? '');
@@ -122,6 +126,21 @@ class AppLocalizations {
       .trim()
       .replaceAll(RegExp(r'\s+'), ' ')
       .toLowerCase();
+
+  static String _withoutExceptionPrefix(String value) {
+    const prefixes = <String>[
+      'VpnEngineException: ',
+      'VpnProcessException: ',
+      'Exception: ',
+    ];
+    final trimmed = value.trim();
+    for (final prefix in prefixes) {
+      if (trimmed.startsWith(prefix)) {
+        return trimmed.substring(prefix.length);
+      }
+    }
+    return value;
+  }
 
   static final RegExp _placeholderPattern = RegExp(r'\{([A-Za-z][A-Za-z0-9_]*)\}');
 
@@ -230,7 +249,7 @@ class AppLocalizations {
     'protocol & addressing': [
       'Protocol & addressing',
       'پروتکل و آدرس‌دهی',
-      'البروتوكول وعنونة العناوين',
+      'البروتوكول والعناوين',
     ],
     'remove "{name}" permanently?': [
       'Remove "{name}" permanently?',
@@ -366,7 +385,7 @@ class AppLocalizations {
     'all traffic goes through the vpn tunnel.': [
       'All traffic goes through the VPN tunnel.',
       'تمام ترافیک از تونل VPN عبور می‌کند.',
-      'يتم توجيه كلحركة المرور عبر نفق VPN.',
+      'يتم توجيه كل حركة المرور عبر نفق VPN.',
     ],
     'only selected apps/domains/ips use the vpn; everything else goes direct.': [
       'Only selected apps/domains/IPs use the VPN; everything else goes direct.',
@@ -376,7 +395,7 @@ class AppLocalizations {
     'all traffic uses the vpn except the selected apps/domains/ips (direct).': [
       'All traffic uses the VPN except the selected apps/domains/IPs (direct).',
       'تمام ترافیک از VPN استفاده می‌کند به‌جز برنامه‌ها، دامنه‌ها و IPهای انتخاب‌شده (مستقیم).',
-      'يتم توجيه كلحركة المرور عبر VPN باستثناء التطبيقات والنطاقات وعناوين IP المحددة (مباشرة).',
+      'يتم توجيه كل حركة المرور عبر VPN باستثناء التطبيقات والنطاقات وعناوين IP المحددة (مباشرة).',
     ],
     'load installed apps': ['Load installed apps', 'بارگذاری برنامه‌های نصب‌شده', 'تحميل التطبيقات المثبتة'],
     'loading…': ['Loading…', 'در حال بارگذاری…', 'جارٍ التحميل…'],
@@ -482,7 +501,7 @@ class AppLocalizations {
     'block all traffic if the tunnel drops (os-level).': [
       'Block all traffic if the tunnel drops (OS-level).',
       'اگر تونل قطع شود، تمام ترافیک در سطح سیستم‌عامل مسدود می‌شود.',
-      'إذا انقطع النفق، يُحظر كلحركة المرور على مستوى النظام.',
+      'إذا انقطع النفق، يُحظر كل حركة المرور على مستوى النظام.',
     ],
     'dns leak protection': ['DNS Leak Protection', 'حفاظت در برابر نشت DNS', 'الحماية من تسرب DNS'],
     'force all dns through the tunnel dns.': [
@@ -620,7 +639,7 @@ class AppLocalizations {
     // Native bridge and Windows helper diagnostics.
     'windows native enforcement supports ip/cidr vpn routes in split mode. app rules, domain rules, and direct network exceptions are rejected.': [
       'Windows native enforcement supports IP/CIDR VPN routes in split mode. App rules, domain rules, and direct network exceptions are rejected.',
-      'اعمال بومی ویندوز از مسیرهای VPN برای IP/CIDR در حالت split پشتیبانی می‌کند. قوانین برنامه، دامنه و استثنا‌های شبکه مستقیم رد می‌شوند.',
+      'اعمال بومی ویندوز از مسیرهای VPN برای IP/CIDR در حالت تقسیم‌شده پشتیبانی می‌کند. قوانین برنامه، دامنه و استثنا‌های شبکه مستقیم رد می‌شوند.',
       'يدعم المحرك الأصلي لنظام Windows مسارات VPN لـ IP/CIDR في الوضع المجزأ. تُرفض قواعد التطبيقات والنطاق واستثناءات الشبكة المباشرة.',
     ],
     'android supports app rules and prioritized ip/cidr/range vpn or direct routes. domain rules and mixed app/network rules require a forwarding engine and are rejected. kill switch and dns leak protection require an unbroken full tunnel.': [
