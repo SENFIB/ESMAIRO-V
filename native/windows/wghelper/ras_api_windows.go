@@ -16,17 +16,17 @@ var (
 	rasapi32 = windows.NewLazySystemDLL("rasapi32.dll")
 	iphlpapi = windows.NewLazySystemDLL("iphlpapi.dll")
 
-	procRasSetEntryPropertiesW  = rasapi32.NewProc("RasSetEntryPropertiesW")
-	procRasGetEntryPropertiesW  = rasapi32.NewProc("RasGetEntryPropertiesW")
-	procRasValidateEntryNameW   = rasapi32.NewProc("RasValidateEntryNameW")
-	procRasDeleteEntryW         = rasapi32.NewProc("RasDeleteEntryW")
-	procRasSetCredentialsW      = rasapi32.NewProc("RasSetCredentialsW")
-	procRasDialW                = rasapi32.NewProc("RasDialW")
-	procRasHangUpW              = rasapi32.NewProc("RasHangUpW")
-	procRasGetConnectStatusW    = rasapi32.NewProc("RasGetConnectStatusW")
-	procRasEnumConnectionsW     = rasapi32.NewProc("RasEnumConnectionsW")
-	procRasEnumDevicesW         = rasapi32.NewProc("RasEnumDevicesW")
-	procConvertLUIDToIndex      = iphlpapi.NewProc("ConvertInterfaceLuidToIndex")
+	procRasSetEntryPropertiesW = rasapi32.NewProc("RasSetEntryPropertiesW")
+	procRasGetEntryPropertiesW = rasapi32.NewProc("RasGetEntryPropertiesW")
+	procRasValidateEntryNameW  = rasapi32.NewProc("RasValidateEntryNameW")
+	procRasDeleteEntryW        = rasapi32.NewProc("RasDeleteEntryW")
+	procRasSetCredentialsW     = rasapi32.NewProc("RasSetCredentialsW")
+	procRasDialW               = rasapi32.NewProc("RasDialW")
+	procRasHangUpW             = rasapi32.NewProc("RasHangUpW")
+	procRasGetConnectStatusW   = rasapi32.NewProc("RasGetConnectStatusW")
+	procRasEnumConnectionsW    = rasapi32.NewProc("RasEnumConnectionsW")
+	procRasEnumDevicesW        = rasapi32.NewProc("RasEnumDevicesW")
+	procConvertLUIDToIndex     = iphlpapi.NewProc("ConvertInterfaceLuidToIndex")
 )
 
 func rasGetEntryProperties(entryName string, buffer []byte, size *uint32) uintptr {
@@ -141,45 +141,39 @@ func setRASCredentials(entry *PreparedIKE) error {
 	if entry == nil {
 		return fmt.Errorf("missing IKEv2 credentials")
 	}
-	credentials := rasCredentialsW{DwSize: uint32(unsafe.Sizeof(rasCredentialsW{}))}
-	if entry.AuthType == "psk" {
+	if entry.AuthType != "psk" {
+		return fmt.Errorf("Windows RAS IKEv2 currently supports PSK only; refusing credentials for %q", entry.AuthType)
+	}
+	credentials := rasCredentialsW{
+		DwSize: uint32(unsafe.Sizeof(rasCredentialsW{})),
 		// RASCM_PreSharedKey is exclusive; it cannot be ORed with the ordinary
 		// username/password/domain mask.
-		credentials.DwMask = rasCMPreSharedKey
-		if err := writeRASWide(credentials.SzPassword[:], entry.PSK); err != nil {
-			return err
-		}
-	} else if entry.AuthType != "certificate" {
-		credentials.DwMask = rasCMUserName | rasCMPassword
-		if err := writeRASWide(credentials.SzUserName[:], entry.Username); err != nil {
-			return err
-		}
-		if err := writeRASWide(credentials.SzPassword[:], entry.Password); err != nil {
-			return err
-		}
-	} else {
-		return fmt.Errorf("certificate credentials are not supported by this RAS adapter")
+		DwMask: rasCMPreSharedKey,
+	}
+	if err := writeRASWide(credentials.SzPassword[:], entry.PSK); err != nil {
+		return err
 	}
 	return setRASCredentialsMask(entry.EntryName, &credentials, false)
 }
 
 func clearRASCredentials(entryName string) error {
-	var firstErr error
-	// Clear ordinary credentials and the PSK separately because the PSK mask is
-	// deliberately exclusive.
-	for _, mask := range []uint32{rasCMUserName | rasCMPassword | rasCMDomain, rasCMPreSharedKey} {
-		credentials := rasCredentialsW{
-			DwSize: uint32(unsafe.Sizeof(rasCredentialsW{})),
-			DwMask: mask,
-		}
-		if err := setRASCredentialsMask(entryName, &credentials, true); err != nil && firstErr == nil {
-			firstErr = err
-		}
+	// Only PSK entries can reach this adapter. Clear that exclusive mask rather
+	// than issuing unrelated username/password clears which can fail on a PSK
+	// phone-book entry and prevent reliable cleanup retries.
+	credentials := rasCredentialsW{
+		DwSize: uint32(unsafe.Sizeof(rasCredentialsW{})),
+		DwMask: rasCMPreSharedKey,
 	}
-	return firstErr
+	return setRASCredentialsMask(entryName, &credentials, true)
 }
 
 func dialRAS(entry *PreparedIKE) (uintptr, error) {
+	if entry == nil {
+		return 0, fmt.Errorf("missing IKEv2 dial parameters")
+	}
+	if entry.AuthType != "psk" {
+		return 0, fmt.Errorf("Windows RAS IKEv2 currently supports PSK only; refusing to dial %q", entry.AuthType)
+	}
 	sizes := []int{rasDialParamsSize()}
 	if rasDialParamsLegacySize() != rasDialParamsSize() {
 		sizes = append(sizes, rasDialParamsLegacySize())
@@ -191,8 +185,9 @@ func dialRAS(entry *PreparedIKE) (uintptr, error) {
 			return 0, err
 		}
 		var handle uintptr
-		// A NULL notifier makes RasDialW synchronous. The caller runs it in a
-		// goroutine so Stop can initiate cleanup while negotiation is pending.
+		// A NULL notifier and NULL extensions make RasDialW synchronous. The
+		// caller runs it in a goroutine so Stop can initiate cleanup while
+		// negotiation is pending.
 		code, _, _ := procRasDialW.Call(0, 0, uintptr(unsafe.Pointer(&params[0])),
 			0, 0, uintptr(unsafe.Pointer(&handle)))
 		runtime.KeepAlive(params)

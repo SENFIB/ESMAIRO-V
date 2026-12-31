@@ -199,7 +199,10 @@ class OpenVpnConfig {
 
 class Ikev2Config {
   final String server;
-  final String authType; // 'certificate' | 'eap-mschapv2' | 'psk'
+  /// Authentication method. The legacy/Android default is EAP-MSCHAPv2;
+  /// eap-gtc and eap-md5 are also accepted by the Android request parser.
+  /// Windows rejects every non-PSK value before starting a native attempt.
+  final String authType;
   final String eapIdentity;
   final String psk;
 

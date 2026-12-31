@@ -29,9 +29,14 @@ func configureRASEntry(entry *rasEntryW, request *PreparedRequest, deviceName st
 
 	// Preserve unrelated defaults returned by RAS, but make every option owned
 	// by this adapter explicit so a reused default structure cannot enable an
-	// unintended gateway or authentication mode.
-	entry.DwfOptions &^= rasEORemoteDefaultGateway | rasEORequireDataEncryption | rasEORequireEAP
-	entry.DwfOptions2 &^= rasEO2IPv6RemoteDefaultGateway | rasEO2UsePreSharedKeyForIkev2Initiator
+	// unintended gateway or authentication mode. In particular, RAS requires
+	// all RequiredXXX flags and RASEO_Custom to be cleared before choosing a
+	// method; clearing only RequireEAP is not sufficient.
+	entry.DwfOptions &^= rasEORemoteDefaultGateway | rasEORequiredAuthenticationMask
+	entry.DwfOptions2 &^= rasEO2IPv6RemoteDefaultGateway |
+		rasEO2UsePreSharedKey | rasEO2DontUseRasCredentials |
+		rasEO2RequireMachineCertificates | rasEO2UsePreSharedKeyForIkev2Initiator |
+		rasEO2UsePreSharedKeyForIkev2Responder
 	entry.DwfOptions |= rasEORequireDataEncryption
 	entry.DwfNetProtocols = 0
 	if request.Request.Settings.IPv4 {
@@ -46,11 +51,10 @@ func configureRASEntry(entry *rasEntryW, request *PreparedRequest, deviceName st
 			entry.DwfOptions2 |= rasEO2IPv6RemoteDefaultGateway
 		}
 	}
-	if prepared.AuthType == "psk" {
-		entry.DwfOptions2 |= rasEO2UsePreSharedKeyForIkev2Initiator
-	} else {
-		entry.DwfOptions |= rasEORequireEAP
+	if prepared.AuthType != "psk" {
+		return fmt.Errorf("Windows RAS IKEv2 currently supports PSK only; EAP-MSCHAPv2 identity handling is not implemented")
 	}
+	entry.DwfOptions2 |= rasEO2UsePreSharedKeyForIkev2Initiator
 	entry.DwFramingProtocol = rasFPPP
 	entry.DwType = rasETVPN
 	entry.DwEncryptionType = rasEncryptionMax

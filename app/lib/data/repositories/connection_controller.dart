@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:esmairo_v/core/engine/ikev2_policy.dart';
 import 'package:esmairo_v/core/engine/protocol_capability.dart';
 import 'package:esmairo_v/core/engine/vpn_engine.dart';
 import 'package:esmairo_v/core/models/connection_history.dart';
@@ -252,6 +253,15 @@ class ConnectionController extends ChangeNotifier {
       _rejectUnsupported(profile, targetPlatform);
       return;
     }
+    final attemptBlocker = ikev2AttemptBlocker(
+      profile,
+      targetPlatform,
+      settings.network,
+    );
+    if (attemptBlocker != null) {
+      _rejectAttempt(profile, attemptBlocker);
+      return;
+    }
     if (_sessionActive ||
         _state.status == ConnectionStatus.connecting ||
         _state.status == ConnectionStatus.reconnecting) {
@@ -356,8 +366,12 @@ class ConnectionController extends ChangeNotifier {
         : VpnProtocolCapabilities.find(profile.vpnType.protocolId, targetPlatform);
     final message = capability?.blocker ??
         'The ${profile.vpnType.name} engine is not implemented on this platform.';
+    _rejectAttempt(profile, message);
+  }
+
+  void _rejectAttempt(VpnProfile profile, String message) {
     _log(LogLevel.error, LogCategory.connection, message);
-    // Unsupported requests are blocked before a native attempt and therefore do
+    // Rejected requests are blocked before a native attempt and therefore do
     // not create a fictitious connection/history event.
     if (!_sessionActive) {
       _state = ConnectionStateData(

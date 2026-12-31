@@ -103,6 +103,11 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
           SectionCard(
             title: 'Security',
             children: [
+              AppText(
+                'IKEv2 currently requires Kill Switch and DNS leak protection to be disabled. '
+                'This does not change the shared WireGuard settings.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
               SettingsSwitch(
                 label: 'Kill Switch',
                 subtitle: 'Block all traffic if the tunnel drops (OS-level).',

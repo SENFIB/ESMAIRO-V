@@ -92,7 +92,8 @@ abstract class VpnProtocolCapabilities {
       trafficVerified: false,
       backend: 'Windows RAS / VPNv2 IKEv2',
       blocker:
-          'The native RAS integration is present, but real endpoint traffic has not been verified on Windows.',
+          'Windows RAS IKEv2 currently attempts PSK only; EAP and other authentication methods are rejected before connection. '
+          'Real endpoint traffic and RAS-applied DNS have not been verified on Windows.',
     ),
     VpnProtocolCapability(
       protocol: 'l2tp-ipsec',

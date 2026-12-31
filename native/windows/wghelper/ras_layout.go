@@ -24,15 +24,35 @@ const (
 	rasErrorInvalidParameter    = 87
 	rasErrorCancelled           = 1223
 
-	rasEORemoteDefaultGateway      = 0x00000010
-	rasEORequireDataEncryption     = 0x00001000
-	rasEOSpecificNameServers       = 0x00000004
-	rasEORequireEAP                = 0x00020000
-	rasEORequireMsCHAP2            = 0x20000000
-	rasEO2IPv6SpecificNameServers  = 0x00001000
-	rasEO2IPv6RemoteDefaultGateway = 0x00002000
-	rasEO2RequireMachineCertificates = 0x00400000
+	rasEORemoteDefaultGateway  = 0x00000010
+	rasEOSpecificNameServers   = 0x00000004
+	rasEORequireEncryptedPw    = 0x00000400
+	rasEORequireMsEncryptedPw  = 0x00000800
+	rasEORequireDataEncryption = 0x00001000
+	rasEORequireEAP            = 0x00020000
+	rasEORequirePAP            = 0x00040000
+	rasEORequireSPAP           = 0x00080000
+	rasEOCustom                = 0x00100000
+	rasEORequireCHAP           = 0x08000000
+	rasEORequireMsCHAP         = 0x10000000
+	rasEORequireMsCHAP2        = 0x20000000
+	rasEORequireW95MSCHAP      = 0x40000000
+	// Microsoft requires all RASEO_RequiredXXX flags and RASEO_Custom to be
+	// cleared before selecting an authentication method on a reused default
+	// RASENTRYW. Keep this mask explicit so a stale default cannot add PAP,
+	// CHAP, or another password method to our IKEv2 profile.
+	rasEORequiredAuthenticationMask = rasEORequireEncryptedPw |
+		rasEORequireMsEncryptedPw | rasEORequireDataEncryption |
+		rasEORequireEAP | rasEORequirePAP | rasEORequireSPAP |
+		rasEOCustom | rasEORequireCHAP | rasEORequireMsCHAP |
+		rasEORequireMsCHAP2 | rasEORequireW95MSCHAP
+	rasEO2UsePreSharedKey                  = 0x00000010
+	rasEO2DontUseRasCredentials            = 0x00000008
+	rasEO2IPv6SpecificNameServers          = 0x00001000
+	rasEO2IPv6RemoteDefaultGateway         = 0x00002000
+	rasEO2RequireMachineCertificates       = 0x00400000
 	rasEO2UsePreSharedKeyForIkev2Initiator = 0x00800000
+	rasEO2UsePreSharedKeyForIkev2Responder = 0x01000000
 
 	rasNPIP   = 0x00000004
 	rasNPIPv6 = 0x00000008
@@ -335,12 +355,13 @@ func makeRASDialParamsWithSize(entry *PreparedIKE, size int) ([]byte, error) {
 		{1548, 257, entry.Password},
 		{2062, 16, ""},
 	}
-	if entry.AuthType == "psk" || entry.AuthType == "certificate" {
-		// The PSK is stored only through RASCM_PreSharedKey. Never put it in
-		// the ordinary dial-parameter password field.
-		fields[3].value = ""
-		fields[4].value = ""
+	if entry.AuthType != "psk" {
+		return nil, fmt.Errorf("Windows RAS IKEv2 currently supports PSK only; refusing to dial %q", entry.AuthType)
 	}
+	// The PSK is stored only through RASCM_PreSharedKey. Never put it in the
+	// ordinary dial-parameter username/password fields.
+	fields[3].value = ""
+	fields[4].value = ""
 	for _, field := range fields {
 		if err := putRASWide(buffer, field.offset, field.capacity, field.value); err != nil {
 			return nil, err

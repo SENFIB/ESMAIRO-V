@@ -66,9 +66,8 @@ func TestRASDialParamsRawLayout(t *testing.T) {
 	entry := &PreparedIKE{
 		EntryName: "test",
 		Server:    "vpn.example.invalid",
-		Username:  "alice",
-		Password:  "secret",
-		AuthType:  "eap-mschapv2",
+		AuthType:  "psk",
+		PSK:       "shared-secret",
 	}
 	for _, pointerSize := range []int{4, 8} {
 		size := rasDialParamsSizeForPointerSize(pointerSize)
@@ -85,17 +84,11 @@ func TestRASDialParamsRawLayout(t *testing.T) {
 		if got := readRASWideForTest(buffer, 4, 257); got != "test" {
 			t.Errorf("pointer size %d: entry name = %q", pointerSize, got)
 		}
-		if got := readRASWideForTest(buffer, 518, 129); got != "" {
-			t.Errorf("pointer size %d: VPN dial phone number should be empty, got %q", pointerSize, got)
+		for _, offset := range []int{1034, 1548} {
+			if got := readRASWideForTest(buffer, offset, 257); got != "" {
+				t.Errorf("pointer size %d: PSK was duplicated into dial field at %d: %q", pointerSize, offset, got)
+			}
 		}
-		if got := readRASWideForTest(buffer, 1034, 257); got != "alice" {
-			t.Errorf("pointer size %d: username = %q", pointerSize, got)
-		}
-		if got := readRASWideForTest(buffer, 1548, 257); got != "secret" {
-			t.Errorf("pointer size %d: password = %q", pointerSize, got)
-		}
-		// The final pointer-sized field is szEncPassword, not an inline
-		// password buffer. It must remain NULL in this adapter.
 		if pointerSize == 8 {
 			if got := binary.LittleEndian.Uint64(buffer[2112:]); got != 0 {
 				t.Errorf("x64 szEncPassword = %#x, want NULL", got)
@@ -103,6 +96,9 @@ func TestRASDialParamsRawLayout(t *testing.T) {
 		} else if got := binary.LittleEndian.Uint32(buffer[2108:]); got != 0 {
 			t.Errorf("x86 szEncPassword = %#x, want NULL", got)
 		}
+	}
+	if _, err := makeRASDialParams(&PreparedIKE{AuthType: "eap-mschapv2"}); err == nil {
+		t.Fatal("EAP-MSCHAPv2 must fail closed instead of creating a partial dial")
 	}
 }
 
@@ -202,7 +198,7 @@ func TestRASDeviceParsingAndErrors(t *testing.T) {
 func TestRASEntryRequiredFieldsAndDNS(t *testing.T) {
 	request := &PreparedRequest{
 		Request: Request{
-			Mode: "full",
+			Mode:     "full",
 			Settings: Settings{IPv4: true, IPv6: true},
 		},
 		IKE: &PreparedIKE{Server: "vpn.example.invalid", AuthType: "psk"},
@@ -245,6 +241,57 @@ func TestRASEntryRequiredFieldsAndDNS(t *testing.T) {
 	request.DNS = append(request.DNS, netip.MustParseAddr("192.0.2.55"))
 	if err := configureRASEntry(&entry, request, "Microsoft IKEv2"); err == nil {
 		t.Fatal("expected more than two IPv4 DNS servers to be rejected")
+	}
+}
+
+func TestRASEntryClearsStaleAuthenticationModes(t *testing.T) {
+	request := &PreparedRequest{
+		Request: Request{Mode: "full", Settings: Settings{IPv4: true}},
+		IKE:     &PreparedIKE{Server: "vpn.example.invalid", AuthType: "psk"},
+	}
+	entry := rasEntryW{
+		DwfOptions: rasEORequiredAuthenticationMask | 0x00000001,
+		DwfOptions2: rasEO2UsePreSharedKey | rasEO2DontUseRasCredentials |
+			rasEO2RequireMachineCertificates | rasEO2UsePreSharedKeyForIkev2Initiator |
+			rasEO2UsePreSharedKeyForIkev2Responder | 0x00000001,
+	}
+	if err := configureRASEntry(&entry, request, "Microsoft IKEv2"); err != nil {
+		t.Fatal(err)
+	}
+	if got := entry.DwfOptions & rasEORequiredAuthenticationMask; got != rasEORequireDataEncryption {
+		t.Fatalf("PSK authentication options = %#x, want data encryption only", got)
+	}
+	if entry.DwfOptions&0x00000001 == 0 || entry.DwfOptions2&0x00000001 == 0 {
+		t.Fatal("unrelated RAS default options should be preserved")
+	}
+	if entry.DwfOptions2&(rasEO2UsePreSharedKey|rasEO2DontUseRasCredentials|
+		rasEO2RequireMachineCertificates|rasEO2UsePreSharedKeyForIkev2Responder) != 0 {
+		t.Fatalf("stale authentication options remain in dwfOptions2: %#x", entry.DwfOptions2)
+	}
+	if entry.DwfOptions2&rasEO2UsePreSharedKeyForIkev2Initiator == 0 {
+		t.Fatal("PSK initiator flag was not selected")
+	}
+}
+
+func TestRASEntryRejectsEAP(t *testing.T) {
+	request := &PreparedRequest{
+		Request: Request{Mode: "full", Settings: Settings{IPv4: true}},
+		IKE:     &PreparedIKE{Server: "vpn.example.invalid", AuthType: "eap-mschapv2"},
+	}
+	entry := rasEntryW{}
+	if err := configureRASEntry(&entry, request, "Microsoft IKEv2"); err == nil {
+		t.Fatal("expected EAP-MSCHAPv2 to fail closed instead of creating a partial entry")
+	}
+}
+
+func TestRASEntryRejectsUnsupportedAuthentication(t *testing.T) {
+	request := &PreparedRequest{
+		Request: Request{Mode: "full", Settings: Settings{IPv4: true}},
+		IKE:     &PreparedIKE{Server: "vpn.example.invalid", AuthType: "eap-gtc"},
+	}
+	entry := rasEntryW{}
+	if err := configureRASEntry(&entry, request, "Microsoft IKEv2"); err == nil {
+		t.Fatal("expected an unsupported EAP method to fail closed")
 	}
 }
 

@@ -23,6 +23,34 @@ import java.time.Instant
 import java.util.UUID
 
 /**
+ * Maps the shared route plan to strongSwan's single selected-app set.
+ *
+ * A split app plan can contain both VPN and direct applications.  In that
+ * case SELECTED_APPS_ONLY with only the VPN applications is sufficient: every
+ * unselected application, including the direct applications, stays outside
+ * the tunnel.  Taking the union would incorrectly allow direct-bypass apps.
+ */
+internal data class Ikev2ApplicationSelection(
+    val handling: VpnProfile.SelectedAppsHandling,
+    val apps: Set<String>,
+)
+
+internal fun selectIkev2Applications(plan: PlannedConnection): Ikev2ApplicationSelection = when {
+    plan.allowedApps.isNotEmpty() -> Ikev2ApplicationSelection(
+        VpnProfile.SelectedAppsHandling.SELECTED_APPS_ONLY,
+        plan.allowedApps.toSortedSet(),
+    )
+    plan.disallowedApps.isNotEmpty() -> Ikev2ApplicationSelection(
+        VpnProfile.SelectedAppsHandling.SELECTED_APPS_EXCLUDE,
+        plan.disallowedApps.toSortedSet(),
+    )
+    else -> Ikev2ApplicationSelection(
+        VpnProfile.SelectedAppsHandling.SELECTED_APPS_DISABLE,
+        emptySet(),
+    )
+}
+
+/**
  * Flutter-facing owner of the real strongSwan Android engine.
  *
  * The strongSwan frontend persists a profile in its own database, starts its
@@ -33,6 +61,7 @@ import java.util.UUID
 object Ikev2Engine {
     private const val TAG = "EsmairoIkev2"
     private const val CONNECT_TIMEOUT_MS = 120_000L
+    private const val CLEANUP_TIMEOUT_MS = 5_000L
 
     @Volatile private var controller: Controller? = null
     @Volatile var lastRequestJson: String? = null
@@ -283,6 +312,7 @@ object Ikev2Engine {
         private var bound = false
         private var disconnectRequested = false
         private var cancelled = false
+        private var connectionRequested = false
         private var terminalError: String? = null
         private var connectedAt: String? = null
         private var lastStatus: String? = null
@@ -295,9 +325,21 @@ object Ikev2Engine {
 
         private val timeout = Runnable {
             if (!active || connectedAt != null) return@Runnable
-            val message = "IKEv2 negotiation timed out before strongSwan confirmed a tunnel"
-            fail(message)
-            runCatching { stateService?.disconnect() }
+            fail("IKEv2 negotiation timed out before strongSwan confirmed a tunnel")
+        }
+
+        /** Do not leave a failed or cancelled controller stuck in active state. */
+        private val cleanupTimeout = Runnable {
+            if (!active) return@Runnable
+            val message = terminalError
+                ?: "strongSwan did not confirm shutdown before the cleanup timeout"
+            if (terminalError == null) {
+                terminalError = message
+                connectedAt = null
+                emit("error", message)
+            }
+            requestNativeDisconnect()
+            finish()
         }
 
         fun start() {
@@ -318,15 +360,24 @@ object Ikev2Engine {
         }
 
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
-            if (!active) return
             val local = binder as? VpnStateService.LocalBinder
-                ?: run {
-                    fail("strongSwan returned an invalid state binder")
-                    return
+            if (!active) {
+                // A bind callback can arrive after failure cleanup. Only the
+                // current controller may disconnect the shared service: an old
+                // callback must never kill a newer attempt.
+                if (connectionRequested && Ikev2Engine.controller === this) {
+                    requestNativeDisconnect()
                 }
+                return
+            }
+            if (local == null) {
+                fail("strongSwan returned an invalid state binder")
+                return
+            }
             stateService = local.service
             if (cancelled || disconnectRequested) {
                 runCatching { stateService?.disconnect() }
+                handler.postDelayed(cleanupTimeout, CLEANUP_TIMEOUT_MS)
                 return
             }
             local.service.registerListener(this)
@@ -337,6 +388,7 @@ object Ikev2Engine {
                 // database copy is written with a null password by persistProfile.
                 bundle.putString(VpnProfileDataSource.KEY_PASSWORD,
                     if (request.authType == "psk") request.psk else request.password)
+                connectionRequested = true
                 local.service.connect(bundle, true)
             } catch (error: Exception) {
                 fail(error.message ?: "Could not start strongSwan Charon")
@@ -345,20 +397,58 @@ object Ikev2Engine {
 
         override fun onServiceDisconnected(name: ComponentName?) {
             stateService = null
-            if (active && !disconnectRequested && terminalError == null) {
-                fail("strongSwan state service disconnected unexpectedly")
+            if (!active) return
+            if (terminalError != null) {
+                // The error was already emitted; no further state callback can
+                // confirm cleanup after the service has disappeared.
+                finish()
+                return
             }
+            fail(if (disconnectRequested) {
+                "strongSwan state service disconnected before shutdown completed"
+            } else {
+                "strongSwan state service disconnected unexpectedly"
+            })
         }
 
         override fun stateChanged() {
             if (!active) return
             val service = stateService ?: return
+            val state = service.state
+            if (terminalError != null) {
+                // Once an error is terminal, a queued CONNECTED or DISABLED
+                // callback from the old native connection must not turn it back
+                // into a successful connection or erase the error.
+                if (state == VpnStateService.State.DISABLED) finish()
+                return
+            }
+            if (disconnectRequested || cancelled) {
+                if (state == VpnStateService.State.DISABLED) {
+                    handler.removeCallbacks(cleanupTimeout)
+                    if (service.errorState != VpnStateService.ErrorState.NO_ERROR) {
+                        val detail = service.errorDetail
+                        val message = if (!detail.isNullOrBlank()) {
+                            "strongSwan IKEv2 error during shutdown: $detail"
+                        } else {
+                            "strongSwan IKEv2 shutdown failed with ${service.errorState}"
+                        }
+                        terminalError = message
+                        connectedAt = null
+                        emit("error", message)
+                    } else {
+                        emit("disconnected")
+                    }
+                    finish()
+                }
+                // In particular, do not accept a stale CONNECTED callback while
+                // the requested shutdown is in progress.
+                return
+            }
             dnsConfigured = service.dnsConfigured
             dnsServers = service.dnsServers
-            val state = service.state
             val error = service.errorState
             when {
-                error != VpnStateService.ErrorState.NO_ERROR && state != VpnStateService.State.CONNECTED -> {
+                error != VpnStateService.ErrorState.NO_ERROR -> {
                     val detail = service.errorDetail
                     fail(if (!detail.isNullOrBlank()) {
                         "strongSwan IKEv2 error: $detail"
@@ -367,7 +457,6 @@ object Ikev2Engine {
                     })
                 }
                 state == VpnStateService.State.CONNECTED -> {
-                    terminalError = null
                     if (connectedAt == null) connectedAt = Instant.now().toString()
                     emit("connected")
                 }
@@ -378,12 +467,7 @@ object Ikev2Engine {
                     if (terminalError == null) emit("reconnecting")
                 }
                 state == VpnStateService.State.DISABLED -> {
-                    if (terminalError != null) {
-                        emit("error", terminalError)
-                    } else if (disconnectRequested || cancelled) {
-                        emit("disconnected")
-                        finish()
-                    } else if (lastStatus == "connecting" || lastStatus == "reconnecting") {
+                    if (lastStatus == "connecting" || lastStatus == "reconnecting") {
                         fail("strongSwan stopped before confirming an IKEv2 tunnel")
                     } else if (lastStatus == "connected") {
                         fail("strongSwan stopped the IKEv2 tunnel unexpectedly")
@@ -394,20 +478,37 @@ object Ikev2Engine {
 
         fun disconnect() {
             if (!active) return
+            if (terminalError != null) {
+                // A user disconnect must not erase an error that has already
+                // been reported or turn it into a successful shutdown.
+                beginCleanup()
+                return
+            }
             disconnectRequested = true
-            terminalError = null
             handler.removeCallbacks(timeout)
             val service = stateService
             if (service == null) {
                 cancelled = true
-                // No native connection has been started while the binder is
-                // still pending, so this is a real cancellation point.
-                emit("disconnected")
+                if (connectionRequested) {
+                    // The binder disappeared after native startup. Do not
+                    // claim a confirmed clean disconnect without asking the
+                    // Charon service to close its TUN device as well.
+                    val message = "strongSwan state service became unavailable during disconnect"
+                    terminalError = message
+                    connectedAt = null
+                    requestNativeDisconnect()
+                    emit("error", message)
+                } else {
+                    // No native connection has been started while the binder
+                    // is still pending, so this is a real cancellation point.
+                    emit("disconnected")
+                }
                 finish()
                 return
             }
             try {
                 service.disconnect()
+                handler.postDelayed(cleanupTimeout, CLEANUP_TIMEOUT_MS)
             } catch (error: Exception) {
                 fail(error.message ?: "Could not disconnect strongSwan")
             }
@@ -424,7 +525,8 @@ object Ikev2Engine {
             val configured = service?.dnsConfigured ?: dnsConfigured
             val servers = service?.dnsServers ?: dnsServers
             val status = when {
-                terminalError != null -> "error"
+                terminalError != null || lastStatus == "error" -> "error"
+                !active || lastStatus == "disconnected" -> "disconnected"
                 connectedAt == null -> "connecting"
                 configured && servers.isNotEmpty() -> "configured"
                 else -> "not-configured"
@@ -511,17 +613,10 @@ object Ikev2Engine {
         )
 
         private fun applyApplicationRules(profile: VpnProfile, plan: PlannedConnection) {
-            val selected = (plan.allowedApps + plan.disallowedApps).toSortedSet()
-            when {
-                plan.allowedApps.isNotEmpty() -> {
-                    profile.setSelectedAppsHandling(VpnProfile.SelectedAppsHandling.SELECTED_APPS_ONLY)
-                    profile.setSelectedApps(selected)
-                }
-                plan.disallowedApps.isNotEmpty() -> {
-                    profile.setSelectedAppsHandling(VpnProfile.SelectedAppsHandling.SELECTED_APPS_EXCLUDE)
-                    profile.setSelectedApps(selected)
-                }
-                else -> profile.setSelectedAppsHandling(VpnProfile.SelectedAppsHandling.SELECTED_APPS_DISABLE)
+            val selection = selectIkev2Applications(plan)
+            profile.setSelectedAppsHandling(selection.handling)
+            if (selection.apps.isNotEmpty()) {
+                profile.setSelectedApps(selection.apps.toSortedSet())
             }
         }
 
@@ -541,17 +636,52 @@ object Ikev2Engine {
         }
 
         private fun fail(message: String) {
-            if (terminalError != null) return
+            if (!active || terminalError != null) return
             terminalError = message
             connectedAt = null
+            disconnectRequested = true
             handler.removeCallbacks(timeout)
             emit("error", message)
+            beginCleanup()
+        }
+
+        /** Stop Charon and release the binding even when startup failed early. */
+        private fun beginCleanup() {
+            val service = stateService
+            if (service == null) {
+                requestNativeDisconnect()
+                finish()
+                return
+            }
+            try {
+                service.disconnect()
+                // A broken service must not leave active=true forever and
+                // prevent the next connection attempt.
+                handler.postDelayed(cleanupTimeout, CLEANUP_TIMEOUT_MS)
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not disconnect strongSwan during cleanup", error)
+                requestNativeDisconnect()
+                finish()
+            }
+        }
+
+        private fun requestNativeDisconnect() {
+            if (!connectionRequested || Ikev2Engine.controller !== this) return
+            try {
+                val intent = Intent(context, CharonVpnService::class.java)
+                intent.action = CharonVpnService.DISCONNECT_ACTION
+                context.startService(intent)
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not request native strongSwan shutdown", error)
+            }
         }
 
         private fun finish() {
             active = false
+            cancelled = true
             handler.removeCallbacks(timeout)
-            stateService?.unregisterListener(this)
+            handler.removeCallbacks(cleanupTimeout)
+            runCatching { stateService?.unregisterListener(this) }
             stateService = null
             if (bound) {
                 runCatching { context.unbindService(this) }

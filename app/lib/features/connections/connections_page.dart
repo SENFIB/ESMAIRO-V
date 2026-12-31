@@ -350,15 +350,27 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     _wgKeepalive = TextEditingController(text: '${p?.wireguard?.persistentKeepalive ?? 25}');
 
     final savedSettings = p?.effectiveProtocolSettings ?? const <String, String>{};
+    final platform = VpnProtocolCapabilities.currentPlatform;
     _protocolControllers = <VpnType, Map<String, TextEditingController>>{};
     for (final type in VpnType.values) {
       if (type == VpnType.wireguard) continue;
       final controllers = <String, TextEditingController>{};
+      final isSavedType = p?.vpnType == type;
       for (final entry in _protocolSettingLabels[type]!.entries) {
+        final hasSavedValue = isSavedType && savedSettings.containsKey(entry.key);
+        // Do not migrate an existing EAP profile just because it is opened on
+        // Windows. Only a new/different protocol form gets the Windows PSK
+        // default; Android and legacy profiles retain their EAP default.
+        final useWindowsPskDefault = type == VpnType.ikev2 &&
+            entry.key == 'authType' &&
+            platform == VpnPlatform.windows &&
+            !isSavedType;
         controllers[entry.key] = TextEditingController(
-          text: savedSettings[entry.key] ??
-              _protocolSettingDefaults[type]?[entry.key] ??
-              '',
+          text: hasSavedValue
+              ? savedSettings[entry.key]!
+              : useWindowsPskDefault
+                  ? 'psk'
+                  : _protocolSettingDefaults[type]?[entry.key] ?? '',
         );
       }
       _protocolControllers[type] = controllers;
@@ -515,6 +527,14 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
         const SizedBox(height: 4),
         AppText(
           capability.blocker,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+      if (_type == VpnType.ikev2 && platform == VpnPlatform.windows) ...[
+        const SizedBox(height: 4),
+        AppText(
+          'Windows RAS currently supports PSK only. Existing EAP profiles are preserved, '
+          'but are rejected before a native connection attempt.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],

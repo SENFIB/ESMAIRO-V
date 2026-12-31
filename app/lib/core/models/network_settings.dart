@@ -1,4 +1,9 @@
 /// Advanced network & security settings (persisted, non-secret).
+///
+/// The defaults are shared with WireGuard and are intentionally not changed per
+/// protocol. IKEv2 currently rejects attempts while Kill Switch or DNS leak
+/// protection is enabled; the user must explicitly disable those options rather
+/// than silently weakening the saved security settings.
 class NetworkSettings {
   final List<String> customDns;
   final bool dnsLeakProtection;

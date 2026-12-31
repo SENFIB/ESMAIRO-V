@@ -15,10 +15,17 @@ is built from `native/windows/wghelper/` and copied beside `esmairo_v.exe` by CI
   backend are not implemented and must not be reported as connected.
 - Wintun + wireguard-go provide WireGuard packet transport. Upstream sockets are
   pinned to the pre-tunnel interface before routes are changed.
-- IKEv2 uses a Windows RAS phone-book entry and the VPNv2/IKEv2 device. EAP and
-  PSK authentication are supported; certificate authentication and custom RAS
-  ports are rejected. A Connected event requires RAS to report a connected tunnel
-  and the helper to configure its interface; it is not inferred from dialing alone.
+- IKEv2 uses a Windows RAS phone-book entry and the VPNv2/IKEv2 device. The current
+  adapter supports **PSK attempts only**. EAP-MSCHAPv2, certificate, EAP-GTC and
+  EAP-MD5 configurations are rejected before creating a RAS entry or dialing; this
+  is an implementation limitation, not a claim that Windows RAS cannot support EAP.
+  Custom RAS ports are also rejected. A Connected event requires RAS to report a
+  connected tunnel and the helper to configure its interface; it is not inferred
+  from dialing alone and is not proof of endpoint traffic.
+- Custom DNS servers are written into the RAS phone-book entry before dialing. The
+  helper does not perform a post-connect `SetDNS` rewrite, because the available
+  DNS API cannot preserve the complete previous configuration (including search
+  domains). Acceptance of the RAS entry is not live resolver verification.
 - Windows split mode supports numeric IP/CIDR/range VPN routes. Domain rules,
   per-application rules, mixed app/network rules, and direct network exceptions
   are rejected by the current Windows planner rather than silently ignored.
@@ -51,11 +58,13 @@ Copy-Item native/windows/wghelper/bin/esmairo-vpn-helper.exe app/build/windows/x
 Copy-Item native/windows/wghelper/bin/wintun.dll app/build/windows/x64/runner/Release
 ```
 
-CI run `53014432453` at commit `daaee2e` passed the Go tests, Windows
+CI run `53014432453` at commit `daaee2e` passed the earlier Go tests, Windows
 cross-compile, Flutter build/tests, Android build/tests, and Windows MSI/installer
-scenarios. A physical Windows computer and real WireGuard and IKEv2 servers are
-still required to validate packet transport, DNS, IPv6, Kill Switch behavior, RAS
-cleanup, and the UI. Synthetic RAS layout tests are not a substitute for that test.
+scenarios. It does **not** validate the current PSK-only, cleanup, Android callback,
+or editor changes. Those changes require a new CI run and, where applicable, a
+physical Windows computer and real WireGuard and IKEv2 servers to validate packet
+transport, DNS, IPv6, Kill Switch behavior, RAS cleanup, and the UI. Synthetic RAS
+layout tests are not a substitute for that test.
 
 ## MSI installation and shortcuts
 

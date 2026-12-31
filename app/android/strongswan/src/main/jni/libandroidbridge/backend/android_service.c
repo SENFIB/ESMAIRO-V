@@ -349,8 +349,8 @@ static bool setup_tun_device(private_android_service_t *this,
 	}
 
 	this->lock->write_lock(this->lock);
-	if (this->tunfd > 0)
-	{	/* close previously opened TUN device */
+	if (this->tunfd >= 0)
+	{	/* close previously opened TUN device; fd 0 is valid too */
 		close(this->tunfd);
 		already_registered = true;
 	}
@@ -401,7 +401,7 @@ static bool setup_tun_device_without_dns(private_android_service_t *this)
 	}
 
 	this->lock->write_lock(this->lock);
-	if (this->tunfd > 0)
+	if (this->tunfd >= 0)
 	{	/* close previously opened TUN device, this should always be the case */
 		close(this->tunfd);
 	}

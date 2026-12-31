@@ -15,10 +15,10 @@ func testIKERequest() *Request {
 			Username: "alice",
 			Ikev2: &IKEConfig{
 				Server:   "vpn.example.invalid",
-				AuthType: "eap-mschapv2",
+				AuthType: "psk",
 			},
 		},
-		Secrets: map[string]string{"password": "secret-password"},
+		Secrets: map[string]string{"psk": "secret-password"},
 		Mode:    "full",
 		Settings: Settings{
 			IPv4: true,
@@ -40,8 +40,8 @@ func TestPrepareIKEv2Request(t *testing.T) {
 	if prepared.IKE.Server != "vpn.example.invalid" || prepared.IKE.Port != 500 {
 		t.Fatalf("unexpected endpoint %s:%d", prepared.IKE.Server, prepared.IKE.Port)
 	}
-	if prepared.IKE.Password != "secret-password" || prepared.UserspaceConfig != "" {
-		t.Fatal("IKEv2 request must not create a WireGuard UAPI configuration")
+	if prepared.IKE.PSK != "secret-password" || prepared.IKE.Password != "" || prepared.UserspaceConfig != "" {
+		t.Fatal("IKEv2 PSK request must not create a WireGuard UAPI configuration or duplicate credentials")
 	}
 	if len(prepared.Routes) != 1 || prepared.Routes[0].String() != "0.0.0.0/0" {
 		t.Fatalf("unexpected full-tunnel routes %v", prepared.Routes)
@@ -142,16 +142,36 @@ func TestIKEv2CustomDNSRequiresNumericEnabledFamily(t *testing.T) {
 	}
 }
 
-func TestIKEv2RequiresCredentials(t *testing.T) {
+func TestIKEv2RejectsUnsupportedRASAuthenticationAndPorts(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		authType string
+		server   string
+		contains string
+	}{
+		{name: "certificate", authType: "certificate", server: "vpn.example.invalid", contains: "certificate"},
+		{name: "EAP-MSCHAPv2", authType: "eap-mschapv2", server: "vpn.example.invalid", contains: "PSK only"},
+		{name: "GTC", authType: "eap-gtc", server: "vpn.example.invalid", contains: "PSK only"},
+		{name: "MD5", authType: "eap-md5", server: "vpn.example.invalid", contains: "PSK only"},
+		{name: "custom port", authType: "psk", server: "vpn.example.invalid:4500", contains: "UDP/500"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			request := testIKERequest()
+			request.Profile.Ikev2.AuthType = test.authType
+			request.Profile.Server = test.server
+			request.Profile.Ikev2.Server = test.server
+			_, err := request.Prepare()
+			if err == nil || !strings.Contains(err.Error(), test.contains) {
+				t.Fatalf("expected error containing %q, got %v", test.contains, err)
+			}
+		})
+	}
+}
+
+func TestIKEv2RequiresPsk(t *testing.T) {
 	request := testIKERequest()
 	request.Secrets = nil
-	if _, err := request.Prepare(); err == nil {
-		t.Fatal("expected missing EAP password to be rejected")
-	}
-	request = testIKERequest()
-	request.Profile.Ikev2.AuthType = "psk"
-	request.Secrets = nil
-	if _, err := request.Prepare(); err == nil {
+	if _, err := request.Prepare(); err == nil || !strings.Contains(err.Error(), "pre-shared key") {
 		t.Fatal("expected missing PSK to be rejected")
 	}
 }

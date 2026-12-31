@@ -66,6 +66,9 @@ func (r *Request) prepareIKEv2() (*PreparedRequest, error) {
 	if err != nil {
 		return nil, err
 	}
+	if port != 500 {
+		return nil, fmt.Errorf("Windows RAS IKEv2 requires the standard UDP/500 endpoint; custom ports are not supported")
+	}
 	// A hostname has no family until RAS resolves it. Numeric addresses are
 	// checked here; hostnames are left to the OS resolver at dial time.
 	if addr, parseErr := netip.ParseAddr(host); parseErr == nil {
@@ -79,7 +82,15 @@ func (r *Request) prepareIKEv2() (*PreparedRequest, error) {
 		authType = "eap-mschapv2"
 	}
 	switch authType {
-	case "psk", "eap-mschapv2", "eap-gtc", "eap-md5", "certificate":
+	case "psk":
+		// The PSK is stored through RASCM_PreSharedKey and never copied into
+		// ordinary RASDIALPARAMS credential fields.
+	case "eap-mschapv2":
+		return nil, fmt.Errorf("Windows RAS IKEv2 currently supports PSK only; EAP-MSCHAPv2 identity handling is not implemented")
+	case "certificate":
+		return nil, fmt.Errorf("Windows RAS certificate authentication is not implemented; use PSK")
+	case "eap-gtc", "eap-md5":
+		return nil, fmt.Errorf("Windows RAS IKEv2 currently supports PSK only; %s method selection is not implemented", authType)
 	default:
 		return nil, fmt.Errorf("unsupported IKEv2 authentication type %q", authType)
 	}
