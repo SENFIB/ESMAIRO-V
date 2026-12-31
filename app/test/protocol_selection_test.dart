@@ -91,7 +91,7 @@ Widget _editorHost(ProfileRepository repo, {VpnProfile? profile}) {
 }
 
 void _useLargeView(WidgetTester tester) {
-  tester.view.physicalSize = const Size(1200, 900);
+  tester.view.physicalSize = const Size(1200, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -122,6 +122,7 @@ Future<void> _selectProtocol(WidgetTester tester, VpnType type) async {
   await tester.pumpAndSettle();
   final option = find.byKey(ValueKey('protocol-option-${type.protocolId}'));
   expect(option, findsWidgets, reason: 'Missing selectable ${type.protocolId}');
+  await tester.ensureVisible(option.last);
   // The selected item and the overlay item can share a key. The last one is the
   // menu item in the overlay, which is the actual user interaction under test.
   await tester.tap(option.last);
