@@ -505,7 +505,9 @@ void main() {
     // A real tap on the disabled dashboard action must not manufacture a
     // native attempt, Connected state, or History row.
     await tester.tap(connectButton);
-    await tester.pumpAndSettle();
+    // Dashboard's disconnected status ring has an indeterminate animation;
+    // settle would never finish, so advance one frame instead.
+    await tester.pump();
     expect(bridge.connectCalls, 0);
     expect(controller.history!.entries, isEmpty);
     expect(controller.state.status, isNot(ConnectionStatus.connected));
