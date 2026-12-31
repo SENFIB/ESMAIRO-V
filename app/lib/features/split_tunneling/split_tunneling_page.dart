@@ -29,13 +29,25 @@ class SplitTunnelingPage extends StatelessWidget {
                 const AppText('Tunnel mode',
                     style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
                 const SizedBox(height: 10),
-                SegmentedButton<TunnelMode>(
-                  selected: {split.mode},
-                  onSelectionChanged: (s) => split.setMode(s.first),
-                  segments: const [
-                    ButtonSegment(value: TunnelMode.full, label: AppText('Full Tunnel')),
-                    ButtonSegment(value: TunnelMode.split, label: AppText('Split')),
-                    ButtonSegment(value: TunnelMode.bypass, label: AppText('Bypass')),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ChoiceChip(
+                      label: const AppText('Full Tunnel'),
+                      selected: split.mode == TunnelMode.full,
+                      onSelected: (_) => split.setMode(TunnelMode.full),
+                    ),
+                    ChoiceChip(
+                      label: const AppText('Split'),
+                      selected: split.mode == TunnelMode.split,
+                      onSelected: (_) => split.setMode(TunnelMode.split),
+                    ),
+                    ChoiceChip(
+                      label: const AppText('Bypass'),
+                      selected: split.mode == TunnelMode.bypass,
+                      onSelected: (_) => split.setMode(TunnelMode.bypass),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 6),

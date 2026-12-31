@@ -48,10 +48,10 @@ class AppLocalizations {
     if (value.isEmpty) return value;
     final index = _languageIndex;
     final key = _normalize(value);
-    final exact = _translations[key];
+    final exact = _normalizedTranslations[key];
     var matched = exact != null;
     var result = exact != null ? exact[index] : value;
-    final values = Map<String, String>.of(args);
+    var values = Map<String, String>.of(args);
 
     // Native diagnostics and older saved logs are often complete sentences,
     // rather than a key. Match the same templates used by the UI so those
@@ -81,7 +81,7 @@ class AppLocalizations {
         ).firstMatch(value.trim());
         if (match == null) continue;
         for (var i = 0; i < names.length; i++) {
-          values[names[i]] = match.group(i + 1) ?? '';
+          values.putIfAbsent(names[i], () => match.group(i + 1) ?? '');
         }
         result = entry.value[index];
         matched = true;
@@ -513,7 +513,7 @@ class AppLocalizations {
       'فشل طلب تغيير الشبكة: {error}',
     ],
     'dns status: {status}': ['DNS status: {status}', 'وضعیت DNS: {status}', 'حالة DNS: {status}'],
-    'dns status with servers: {status} ({servers})': [
+    'dns status: {status} ({servers})': [
       'DNS status: {status} ({servers})',
       'وضعیت DNS: {status} ({servers})',
       'حالة DNS: {status} ({servers})',
@@ -819,6 +819,11 @@ class AppLocalizations {
       'پاک کردن interface {interface} شکست خورد: {error}',
       'فشل تفريغ الواجهة {interface}: {error}',
     ],
+  };
+
+  static final Map<String, List<String>> _normalizedTranslations =
+      <String, List<String>>{
+    for (final entry in _translations.entries) _normalize(entry.key): entry.value,
   };
 }
 

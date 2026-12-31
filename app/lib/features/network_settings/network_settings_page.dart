@@ -198,7 +198,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
               AppText(
                 dnsServers == null
                     ? 'dns status: {status}'
-                    : 'dns status with servers: {status} ({servers})',
+                    : 'dns status: {status} ({servers})',
                 args: {
                   'status': localizations.translate(dnsStatus),
                   'servers': dnsServers ?? '',

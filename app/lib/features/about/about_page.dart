@@ -36,13 +36,25 @@ class AboutPage extends StatelessWidget {
                 children: [
                   const AppText('Appearance', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
                   const SizedBox(height: 8),
-                  SegmentedButton<ThemeMode>(
-                    selected: {settings.themeMode},
-                    onSelectionChanged: (s) => settings.setThemeMode(s.first),
-                    segments: const [
-                      ButtonSegment(value: ThemeMode.system, label: AppText('System')),
-                      ButtonSegment(value: ThemeMode.light, label: AppText('Light')),
-                      ButtonSegment(value: ThemeMode.dark, label: AppText('Dark')),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      ChoiceChip(
+                        label: const AppText('System'),
+                        selected: settings.themeMode == ThemeMode.system,
+                        onSelected: (_) => settings.setThemeMode(ThemeMode.system),
+                      ),
+                      ChoiceChip(
+                        label: const AppText('Light'),
+                        selected: settings.themeMode == ThemeMode.light,
+                        onSelected: (_) => settings.setThemeMode(ThemeMode.light),
+                      ),
+                      ChoiceChip(
+                        label: const AppText('Dark'),
+                        selected: settings.themeMode == ThemeMode.dark,
+                        onSelected: (_) => settings.setThemeMode(ThemeMode.dark),
+                      ),
                     ],
                   ),
                 ],

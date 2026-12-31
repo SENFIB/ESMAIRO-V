@@ -77,7 +77,29 @@ Future<void> _pumpFrame(WidgetTester tester) async {
   await tester.pump();
 }
 
+const _navigationLabels = <String, List<String>>{
+  'en': ['Dashboard', 'Connections', 'Split Tunnel', 'Rules', 'Network', 'Logs', 'About'],
+  'fa': ['داشبورد', 'اتصالات', 'تونل تقسیم‌شده', 'قوانین', 'شبکه', 'لاگ‌ها', 'درباره'],
+  'ar': ['لوحة التحكم', 'الاتصالات', 'النفق المجزأ', 'القواعد', 'الشبكة', 'السجلات', 'حول'],
+};
+
+Future<void> _tapNavigationLabel(
+  WidgetTester tester,
+  Type navigationType,
+  String label,
+) async {
+  await tester.tap(
+    find.descendant(
+      of: find.byType(navigationType),
+      matching: find.text(label),
+    ),
+  );
+  await _pumpFrame(tester);
+}
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('connecting is an active state so the UI can cancel it', () {
     expect(ConnectionStatus.connecting.isActive, isTrue);
     expect(ConnectionStatus.connected.isActive, isTrue);
@@ -207,9 +229,13 @@ void main() {
   testWidgets('all destinations render in every language without overflow', (tester) async {
     for (final language in ['en', 'fa', 'ar']) {
       await _pumpApp(tester, language);
+      expect(find.byType(NavigationRail), findsOneWidget);
       for (var index = 0; index < 7; index++) {
-        await tester.tap(find.byType(NavigationRailDestination).at(index));
-        await _pumpFrame(tester);
+        await _tapNavigationLabel(
+          tester,
+          NavigationRail,
+          _navigationLabels[language]![index],
+        );
         expect(tester.takeException(), isNull, reason: '$language destination $index');
         _expectDirection(
           tester,
@@ -221,14 +247,17 @@ void main() {
 
   testWidgets('Android-sized navigation and More page support Arabic', (tester) async {
     await _pumpApp(tester, 'ar', size: const Size(390, 844));
+    expect(find.byType(NavigationBar), findsOneWidget);
     for (var index = 0; index < 5; index++) {
-      await tester.tap(find.byType(NavigationDestination).at(index));
-      await _pumpFrame(tester);
+      await _tapNavigationLabel(
+        tester,
+        NavigationBar,
+        _navigationLabels['ar']![index],
+      );
       expect(tester.takeException(), isNull, reason: 'Android destination $index');
       _expectDirection(tester, TextDirection.rtl);
     }
-    await tester.tap(find.byType(NavigationDestination).at(5));
-    await _pumpFrame(tester);
+    await _tapNavigationLabel(tester, NavigationBar, 'المزيد');
     expect(find.text('السجلات'), findsWidgets);
     expect(find.text('حول'), findsWidgets);
     expect(tester.takeException(), isNull);
