@@ -496,7 +496,9 @@ void main() {
       home: const DashboardPage(),
     );
     final bridge = controller.bridge as _FakeNativeBridge;
-    final connectButton = find.byType(ElevatedButton);
+    final connectButton = find.byWidgetPredicate(
+      (widget) => widget is ElevatedButton,
+    );
     expect(connectButton, findsOneWidget);
     expect(tester.widget<ElevatedButton>(connectButton).onPressed, isNull);
 
