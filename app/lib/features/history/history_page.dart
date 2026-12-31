@@ -230,17 +230,16 @@ class _HistoryCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.start,
               children: [
-                Expanded(
-                  child: AppText(
-                    entry.profileName,
-                    translateText: false,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
+                AppText(
+                  entry.profileName,
+                  translateText: false,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
-                const SizedBox(width: 8),
                 Pill(
                   label: l10n.translate(entry.result.name),
                   color: _resultColor(entry.result),

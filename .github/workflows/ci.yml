@@ -65,6 +65,12 @@ jobs:
             tail -80 /tmp/esmairo-flutter-test.log | while IFS= read -r line; do
               [ -z "$line" ] || echo "::error::Flutter test tail: $line"
             done
+            # Include enough surrounding context to diagnose rendering and
+            # asynchronous lifecycle failures; the filtered lines above alone
+            # omit the exception message and the failing widget tree.
+            tail -180 /tmp/esmairo-flutter-test.log | while IFS= read -r line; do
+              [ -z "$line" ] || echo "::error::Flutter test context: $line"
+            done
           fi
           mkdir -p "$GITHUB_WORKSPACE/ci-logs"
           if [ -f /tmp/esmairo-flutter-test.log ]; then

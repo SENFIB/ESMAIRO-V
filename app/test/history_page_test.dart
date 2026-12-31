@@ -54,6 +54,10 @@ Future<HistoryStore> _pumpHistory(WidgetTester tester, {String language = 'en'})
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
+        builder: (context, child) => Directionality(
+          textDirection: language == 'en' ? TextDirection.ltr : TextDirection.rtl,
+          child: child ?? const SizedBox.shrink(),
+        ),
         home: const HistoryPage(),
       ),
     ),
@@ -84,16 +88,20 @@ void main() {
 
   testWidgets('History search and result filter work on a phone', (tester) async {
     await _pumpHistory(tester);
-    expect(find.text('Alice'), findsOneWidget);
-    expect(find.text('Bob'), findsOneWidget);
+    Finder historyText(String value) => find.descendant(
+          of: find.byType(ListView),
+          matching: find.text(value),
+        );
+    expect(historyText('Alice'), findsOneWidget);
+    expect(historyText('Bob'), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const ValueKey('history-search')),
       'Alice',
     );
     await tester.pump();
-    expect(find.text('Alice'), findsOneWidget);
-    expect(find.text('Bob'), findsNothing);
+    expect(historyText('Alice'), findsOneWidget);
+    expect(historyText('Bob'), findsNothing);
 
     await tester.enterText(
       find.byKey(const ValueKey('history-search')),
@@ -104,8 +112,8 @@ void main() {
     );
     filter.onChanged!('failed');
     await tester.pump();
-    expect(find.text('Alice'), findsNothing);
-    expect(find.text('Bob'), findsOneWidget);
+    expect(historyText('Alice'), findsNothing);
+    expect(historyText('Bob'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
