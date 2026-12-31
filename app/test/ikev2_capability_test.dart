@@ -24,6 +24,7 @@ void main() {
       name: 'IKEv2',
       server: 'vpn.example.com',
       vpnType: VpnType.ikev2,
+      protocolSettings: const {'authType': 'psk'},
     );
     for (final platform in VpnPlatform.values) {
       final blocker = ikev2AttemptBlocker(profile, platform, const NetworkSettings());
