@@ -523,7 +523,13 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
         _field(
           entry.value,
           controllers[entry.key]!,
-          obscure: _obscureProtocolSettings.contains(entry.key),
+          // Flutter does not allow obscureText on multiline fields. Keep
+          // multiline configurations/certificates editable and mask only
+          // single-line secrets.
+          obscure: _obscureProtocolSettings.contains(entry.key) &&
+              !(entry.key == 'configText' ||
+                  entry.key.contains('Cert') ||
+                  entry.key == 'tlsKey'),
           maxLines: entry.key == 'configText'
               ? 4
               : entry.key.contains('Cert') || entry.key == 'tlsKey'
