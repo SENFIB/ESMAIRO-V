@@ -108,13 +108,11 @@ object Ikev2Engine {
         return result
     }
 
-    private data class Endpoint(val host: String, val port: Int)
-
     private class Ikev2Request(
         val id: String,
         val name: String,
         val server: String,
-        val endpoint: Endpoint,
+        val endpoint: Ikev2Endpoint,
         val authType: String,
         val username: String,
         val password: String,
@@ -154,7 +152,7 @@ object Ikev2Engine {
                 if (server.contains(Regex("[\\r\\n\\s]"))) {
                     throw IllegalArgumentException("IKEv2 server contains whitespace or a newline")
                 }
-                val endpoint = parseEndpoint(server)
+                val endpoint = Ikev2EndpointParser.parse(server)
                 val authType = setting("authType").ifEmpty { "eap-mschapv2" }.lowercase()
                 require(authType in setOf("eap-mschapv2", "eap-gtc", "eap-md5", "psk", "certificate")) {
                     "Unsupported IKEv2 authentication type: $authType"
@@ -175,12 +173,26 @@ object Ikev2Engine {
                 val ipv6 = network.optBoolean("ipv6", true)
                 require(ipv4 || ipv6) { "At least one IP family must be enabled" }
                 val mtu = network.optInt("mtu", 1420)
+                // Keep this identical to ANDROID_MIN_MTU/MAX_MTU in the JNI
+                // layer and to the value written as global.mtu. The smaller
+                // strongSwan profile-UI range is not an Android API limit.
                 require(mtu in 576..65535) { "MTU must be between 576 and 65535" }
                 val dns = mutableListOf<String>()
                 val customDns = network.optJSONArray("customDns") ?: JSONArray()
                 for (index in 0 until customDns.length()) {
                     val value = customDns.optString(index, "").trim()
-                    if (value.isNotEmpty()) dns += value
+                    if (value.isNotEmpty()) {
+                        val address = IpRules.parseNumeric(value)
+                        require(address != null) { "Custom DNS servers must be numeric IP addresses: $value" }
+                        require((address.address.size == 4 && ipv4) ||
+                            (address.address.size == 16 && ipv6)) {
+                            "Custom DNS server family is disabled: $value"
+                        }
+                        // Store the canonical numeric form so strongSwan and
+                        // the Java profile parser cannot reinterpret leading
+                        // zeroes or alternate IPv6 spellings differently.
+                        dns += address.hostAddress
+                    }
                 }
                 val mode = root.optString("mode", "full")
                 require(mode in setOf("full", "split")) {
@@ -228,32 +240,6 @@ object Ikev2Engine {
                 )
             }
 
-            private fun parseEndpoint(server: String): Endpoint {
-                if (server.startsWith("[")) {
-                    val close = server.indexOf(']')
-                    require(close > 1) { "Invalid bracketed IPv6 IKEv2 server" }
-                    val host = server.substring(1, close)
-                    val rest = server.substring(close + 1)
-                    require(rest.isEmpty() || rest.startsWith(":")) { "Invalid IKEv2 server port" }
-                    val port = if (rest.isEmpty()) 500 else rest.substring(1).toIntOrNull()
-                        ?: throw IllegalArgumentException("Invalid IKEv2 server port")
-                    require(port in 1..65535) { "IKEv2 port is out of range" }
-                    return Endpoint(host, port)
-                }
-                val colons = server.count { it == ':' }
-                if (colons == 1) {
-                    val parts = server.split(':', limit = 2)
-                    val port = parts[1].toIntOrNull()
-                        ?: throw IllegalArgumentException("Invalid IKEv2 server port")
-                    require(port in 1..65535) { "IKEv2 port is out of range" }
-                    return Endpoint(parts[0], port)
-                }
-                // More than one colon is an unbracketed IPv6 literal. strongSwan
-                // accepts it as a gateway; a port must use bracket notation.
-                require(colons > 1) { "Invalid IKEv2 server" }
-                return Endpoint(server, 500)
-            }
-
             private fun planRoutes(
                 mode: String,
                 rules: List<NativeRule>,
@@ -267,12 +253,10 @@ object Ikev2Engine {
                 if (ipv4) base += IpNetwork(InetAddress.getByAddress(ByteArray(4)), 0)
                 if (ipv6) base += IpNetwork(InetAddress.getByAddress(ByteArray(16)), 0)
                 val addresses = dns.mapNotNull { IpRules.parseNumeric(it) }
-                // Bypass/full direct IP exceptions cannot be represented safely
-                // by VpnService's family-wide allowFamily API. Reject them rather
-                // than silently tunneling or bypassing the wrong traffic.
-                if (rules.any { it.enabled && it.route == "direct" && it.type != "app" }) {
-                    throw IllegalArgumentException("Direct IP exceptions are not supported by the Android IKEv2 VpnService backend")
-                }
+                // RoutePlanner represents direct IP exceptions as the
+                // complement of the VPN routes. Keep that plan in the profile's
+                // included subnets; do not turn it into remote IKE traffic
+                // selectors, which would interfere with server-side narrowing.
                 RoutePlanner.plan(
                     mode = mode,
                     baseRoutes = base,
@@ -306,6 +290,8 @@ object Ikev2Engine {
         private var profileUuid: UUID? = null
         private var profileName: String = request.name
         private var tunnelMode: String = request.mode
+        private var dnsConfigured = false
+        private var dnsServers: List<String> = emptyList()
 
         private val timeout = Runnable {
             if (!active || connectedAt != null) return@Runnable
@@ -367,11 +353,18 @@ object Ikev2Engine {
         override fun stateChanged() {
             if (!active) return
             val service = stateService ?: return
+            dnsConfigured = service.dnsConfigured
+            dnsServers = service.dnsServers
             val state = service.state
             val error = service.errorState
             when {
                 error != VpnStateService.ErrorState.NO_ERROR && state != VpnStateService.State.CONNECTED -> {
-                    fail("strongSwan IKEv2 authentication/connection error: $error")
+                    val detail = service.errorDetail
+                    fail(if (!detail.isNullOrBlank()) {
+                        "strongSwan IKEv2 error: $detail"
+                    } else {
+                        "strongSwan IKEv2 authentication/connection error: $error"
+                    })
                 }
                 state == VpnStateService.State.CONNECTED -> {
                     terminalError = null
@@ -426,11 +419,27 @@ object Ikev2Engine {
             stateChanged()
         }
 
-        fun dnsStatus(): Map<String, Any> = mapOf(
-            "status" to if (connectedAt == null) "connecting" else "configured",
-            "servers" to request.dns,
-            "note" to "DNS is applied by strongSwan VpnService; server-provided DNS is used when none is configured",
-        )
+        fun dnsStatus(): Map<String, Any> {
+            val service = stateService
+            val configured = service?.dnsConfigured ?: dnsConfigured
+            val servers = service?.dnsServers ?: dnsServers
+            val status = when {
+                terminalError != null -> "error"
+                connectedAt == null -> "connecting"
+                configured && servers.isNotEmpty() -> "configured"
+                else -> "not-configured"
+            }
+            val note = if (configured && servers.isNotEmpty()) {
+                "VpnService.Builder accepted these DNS servers; live resolver verification is not performed"
+            } else {
+                "No DNS server was confirmed by VpnService.Builder; system or server-provided DNS may be used"
+            }
+            return mapOf(
+                "status" to status,
+                "servers" to servers,
+                "note" to note,
+            )
+        }
 
         fun snapshot(): Map<String, Any?> = currentSnapshot
             ?: mapOf("status" to "connecting", "serverName" to profileName,
@@ -461,7 +470,9 @@ object Ikev2Engine {
             strongProfile.setExcludedSubnets(null)
             strongProfile.setSplitTunneling(0)
             var flags = 0
-            if (request.endpoint.host.contains(':')) flags = flags or VpnProfile.FLAGS_IPv6_TRANSPORT
+            // IPv6 transport is required for an IPv6 tunnel as well as for an
+            // IPv6 IKE endpoint; it is not inferred from the hostname syntax.
+            if (request.ipv6) flags = flags or VpnProfile.FLAGS_IPv6_TRANSPORT
             if (request.authType == "psk") flags = flags or VpnProfile.FLAGS_PSK
             if (request.mode == "split") {
                 if (request.ipv4) flags = flags or VpnProfile.FLAGS_ALLOW_IPV4_DIRECT

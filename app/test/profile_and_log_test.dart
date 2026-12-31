@@ -105,5 +105,17 @@ void main() {
       expect(restored.message, 'ok');
       expect(restored.level, LogLevel.success);
     });
+
+    test('native diagnostic assignments and JSON secrets are masked', () {
+      final diagnostic = sanitizeLogMessage(
+        'native psk=shared-secret {"password": "two words"} pre-shared-key: another-secret',
+      );
+      expect(diagnostic, isNot(contains('shared-secret')));
+      expect(diagnostic, isNot(contains('two words')));
+      expect(diagnostic, isNot(contains('another-secret')));
+      expect(diagnostic, contains('••••'));
+      // Non-secret diagnostic context remains available.
+      expect(diagnostic, contains('native'));
+    });
   });
 }

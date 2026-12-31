@@ -3,15 +3,17 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net/netip"
 	"os/exec"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
-	"unsafe"
+
+	"esmairo.local/wghelper/winipcfg"
+	"golang.org/x/sys/windows"
 )
 
 const ikev2ConnectTimeout = 120 * time.Second
@@ -21,24 +23,28 @@ const ikev2ConnectTimeout = 120 * time.Second
 type ikev2Engine struct {
 	events func(string, map[string]any, map[string]any)
 
-	opMu sync.Mutex
-	mu   sync.Mutex
+	opMu     sync.Mutex
+	cleanupMu sync.Mutex
+	mu       sync.Mutex
 
-	prepared       *PreparedRequest
-	entryName      string
-	entryCreated   bool
-	handle         uintptr
-	generation     uint64
-	dialActive     bool
-	connected      bool
-	connecting     bool
-	stopping       bool
+	prepared        *PreparedRequest
+	entryName       string
+	entryCreated    bool
+	handle          uintptr
+	generation      uint64
+	dialActive      bool
+	connected       bool
+	connecting      bool
+	stopping        bool
 	nativeConfirmed bool
-	lastError      string
-	connectedAt    string
+	lastError       string
+	connectedAt     string
+	dnsConfigured   bool
+	dnsServers      []string
 
-	stopCh     chan struct{}
-	dialDone   chan error
+	stopCh      chan struct{}
+	dialDone    chan error
+	dialFinished chan struct{}
 	monitorDone chan struct{}
 }
 
@@ -49,7 +55,8 @@ func newIKEv2Engine(events func(string, map[string]any, map[string]any)) *ikev2E
 func (e *ikev2Engine) active() bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return e.dialActive || e.connecting || e.connected || e.stopping || e.handle != 0
+	return e.entryCreated || e.dialActive || e.connecting || e.connected ||
+		e.stopping || e.handle != 0
 }
 
 func (e *ikev2Engine) Start(request *PreparedRequest) error {
@@ -59,7 +66,15 @@ func (e *ikev2Engine) Start(request *PreparedRequest) error {
 		return fmt.Errorf("invalid IKEv2 preparation")
 	}
 	if e.active() {
-		return fmt.Errorf("an IKEv2 RAS connection is still active")
+		return fmt.Errorf("an IKEv2 RAS connection or its cleanup is still active")
+	}
+	// RAS IKEv2 uses UDP/500 and this adapter does not implement certificate
+	// authentication. Reject unsupported configurations before creating state.
+	if request.IKE.Port != 500 {
+		return fmt.Errorf("Windows RAS IKEv2 requires the standard UDP/500 endpoint; custom ports are not supported")
+	}
+	if request.IKE.AuthType == "certificate" {
+		return fmt.Errorf("Windows RAS certificate authentication is not implemented; use EAP or PSK")
 	}
 
 	e.mu.Lock()
@@ -76,70 +91,51 @@ func (e *ikev2Engine) Start(request *PreparedRequest) error {
 	e.nativeConfirmed = false
 	e.lastError = ""
 	e.connectedAt = ""
+	e.dnsConfigured = false
+	e.dnsServers = nil
 	e.stopCh = make(chan struct{})
 	e.dialDone = make(chan error, 1)
+	e.dialFinished = make(chan struct{})
 	e.monitorDone = make(chan struct{})
+	stopCh := e.stopCh
+	dialDone := e.dialDone
+	dialFinished := e.dialFinished
+	monitorDone := e.monitorDone
 	e.mu.Unlock()
 	e.emitState("connecting", "")
 
-	if request.IKE.Port != 500 {
-		return e.startFailed(fmt.Errorf("Windows RAS IKEv2 requires the standard UDP/500 endpoint; custom ports are not supported"))
-	}
-	if request.IKE.AuthType == "certificate" {
-		return e.startFailed(fmt.Errorf("Windows RAS certificate authentication is not implemented; use EAP or PSK"))
-	}
-	if err := e.prepareAndDial(request, generation); err != nil {
+	if err := e.prepareAndDial(request, generation, dialDone, dialFinished); err != nil {
 		return e.startFailed(err)
 	}
+	go e.monitor(generation, stopCh, dialDone, monitorDone)
 	return nil
 }
 
-func (e *ikev2Engine) prepareAndDial(request *PreparedRequest, generation uint64) error {
+func (e *ikev2Engine) prepareAndDial(request *PreparedRequest, generation uint64,
+	dialDone chan<- error, dialFinished chan<- struct{}) error {
+	prepared := request.IKE
+	if err := validateRASEntryName(prepared.EntryName); err != nil {
+		return err
+	}
+	exists, err := rasEntryExists(prepared.EntryName)
+	if err != nil {
+		return err
+	}
+	if exists {
+		return fmt.Errorf("RAS phone-book entry %q already exists; refusing to overwrite it", prepared.EntryName)
+	}
 	buffer, entry, err := newRASEntryBuffer()
 	if err != nil {
 		return err
 	}
-	prepared := request.IKE
-	entry.DwfOptions = rasEORequireDataEncryption
-	entry.DwfNetProtocols = 0
-	if request.Request.Settings.IPv4 {
-		entry.DwfNetProtocols |= rasNPIP
+	deviceName, err := rasIKEv2DeviceName()
+	if err != nil {
+		return fmt.Errorf("finding the Windows IKEv2 RAS device: %w", err)
 	}
-	if request.Request.Settings.IPv6 {
-		entry.DwfNetProtocols |= rasNPIPv6
-	}
-	if request.Request.Mode == "full" {
-		entry.DwfOptions |= rasEORemoteDefaultGateway
-		if request.Request.Settings.IPv6 {
-			entry.DwfOptions2 |= rasEO2IPv6RemoteDefaultGateway
-		}
-	}
-	if prepared.AuthType == "psk" {
-		entry.DwfOptions2 |= rasEO2UsePreSharedKeyForIkev2Initiator
-	} else {
-		entry.DwfOptions |= rasEORequireEAP
-	}
-	entry.DwType = rasETVPN
-	entry.DwEncryptionType = rasEncryptionMax
-	entry.DwVpnStrategy = rasVPNStrategyIKEv2
-	entry.DwRedialCount = 0
-	entry.DwRedialPause = 0
-	if err := writeRASWide(entry.SzLocalPhoneNumber[:], prepared.Server); err != nil {
+	if err := configureRASEntry(entry, request, deviceName); err != nil {
 		return err
 	}
-	if err := writeRASWide(entry.SzDeviceType[:], "vpn"); err != nil {
-		return err
-	}
-	if err := configureRASDNS(entry, request); err != nil {
-		return err
-	}
-
-	entryName, entryNamePointer := rasWide(prepared.EntryName)
-	code, _, _ := procRasSetEntryPropertiesW.Call(0, entryNamePointer,
-		uintptr(unsafe.Pointer(entry)), uintptr(len(buffer)), 0, 0)
-	runtime.KeepAlive(buffer)
-	runtime.KeepAlive(entryName)
-	if err := rasCallError("RasSetEntryPropertiesW", code); err != nil {
+	if err := setRASEntryProperties(prepared.EntryName, buffer, entry); err != nil {
 		return err
 	}
 	e.mu.Lock()
@@ -156,139 +152,140 @@ func (e *ikev2Engine) prepareAndDial(request *PreparedRequest, generation uint64
 		handle, dialErr := dialRAS(prepared)
 		e.mu.Lock()
 		current := e.generation == generation && !e.stopping
-		if current && handle != 0 {
-			e.handle = handle
+		if e.generation == generation {
+			if current && handle != 0 {
+				e.handle = handle
+			}
+			e.dialActive = false
 		}
-		e.dialActive = false
 		e.mu.Unlock()
 		if !current && handle != 0 {
-			_ = hangUpRAS(handle)
+			// Stop won the race before RasDialW returned its handle. Do not
+			// leave that late connection alive after its entry is removed.
+			if err := hangUpRAS(handle); err != nil && dialErr == nil {
+				dialErr = fmt.Errorf("hanging up late RAS dial: %w", err)
+			}
 		}
-		e.dialDone <- dialErr
+		dialDone <- dialErr
+		close(dialFinished)
 	}()
-	go e.monitor(generation)
 	return nil
 }
 
-func configureRASDNS(entry *rasEntryW, request *PreparedRequest) error {
-	var ipv4, ipv6 []netip.Addr
-	for _, server := range request.DNS {
-		if server.Is4() {
-			ipv4 = append(ipv4, server)
-		} else if server.Is6() {
-			ipv6 = append(ipv6, server)
-		}
-	}
-	if len(ipv4) > 2 || len(ipv6) > 2 {
-		return fmt.Errorf("RAS supports at most two DNS servers per IP family")
-	}
-	for index, server := range ipv4 {
-		bytes := server.As4()
-		if index == 0 {
-			copy(entry.IPAddrDNS[:], bytes[:])
-			entry.DwfOptions |= rasEOSpecificNameServers
-		} else {
-			copy(entry.IPAddrDNSAlt[:], bytes[:])
-		}
-	}
-	for index, server := range ipv6 {
-		bytes := server.As16()
-		if index == 0 {
-			copy(entry.IPv6AddrDNS[:], bytes[:])
-			entry.DwfOptions2 |= rasEO2IPv6SpecificNameServers
-		} else {
-			copy(entry.IPv6AddrDNSAlt[:], bytes[:])
-		}
-	}
-	return nil
+func (e *ikev2Engine) current(generation uint64) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.generation == generation && !e.stopping
 }
 
-func (e *ikev2Engine) monitor(generation uint64) {
-	defer close(e.monitorDone)
+func (e *ikev2Engine) monitor(generation uint64, stopCh <-chan struct{},
+	dialDone <-chan error, monitorDone chan<- struct{}) {
+	defer close(monitorDone)
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
 	deadline := time.Now().Add(ikev2ConnectTimeout)
 	var dialErr error
 	dialFinished := false
+	var lastEnumerationErr error
 	for {
 		select {
-		case <-e.stopCh:
+		case <-stopCh:
 			return
-		case err := <-e.dialDone:
+		case err := <-dialDone:
 			dialErr = err
 			dialFinished = true
-			if err != nil && err.Error() != "RasDialW failed with Windows error 733" {
-				e.mu.Lock()
-				current := e.generation == generation && !e.stopping && !e.connected
-				e.mu.Unlock()
-				if current {
-					e.fail("IKEv2 RAS dial failed: " + err.Error())
-					return
-				}
+			if err != nil && !rasErrorIs(err, rasErrorPending) &&
+				!rasErrorIs(err, rasErrorAsyncRequestPending) && e.current(generation) {
+				e.fail("IKEv2 RAS dial failed: " + err.Error())
+				return
 			}
 		case <-ticker.C:
+			if !e.current(generation) {
+				return
+			}
 			e.mu.Lock()
-			current := e.generation == generation && !e.stopping
 			entryName := e.entryName
 			handle := e.handle
 			connected := e.connected
 			e.mu.Unlock()
-			if !current {
-				return
-			}
 			if handle == 0 {
-				if connection, err := findRASConnection(entryName); err == nil {
+				connection, err := findRASConnection(entryName)
+				if err == nil {
 					handle = connection.Handle
 					e.mu.Lock()
 					if e.generation == generation && !e.stopping {
 						e.handle = handle
 					}
 					e.mu.Unlock()
+				} else if !errors.Is(err, errRASConnectionNotFound) {
+					lastEnumerationErr = err
+				} else {
+					lastEnumerationErr = nil
 				}
 			}
 			if handle != 0 {
 				status, err := getRASStatus(handle)
-				if err == nil {
-					if status.RasConnState == rasCSConnected && status.DwError == 0 {
-						if !connected {
-							connection, findErr := findRASConnection(entryName)
-							if findErr != nil {
-								e.fail("RAS reported a connected tunnel but its interface could not be identified: " + findErr.Error())
-								return
-							}
-							if err := e.configureInterface(connection, e.prepared); err != nil {
-								e.fail("Configuring the connected IKEv2 interface failed: " + err.Error())
-								return
-							}
-							e.mu.Lock()
-							if e.generation == generation && !e.stopping {
-								e.connected = true
-								e.connecting = false
-								e.nativeConfirmed = true
-								e.connectedAt = time.Now().UTC().Format(time.RFC3339Nano)
-								e.lastError = ""
-							}
-							e.mu.Unlock()
-							e.emitState("connected", "")
+				if err != nil {
+					// A port can be between states while RAS is dialing. Other
+					// status failures are actionable and must not be discarded.
+					if rasErrorIs(err, rasErrorInvalidPortHandle) {
+						e.mu.Lock()
+						if e.handle == handle {
+							e.handle = 0
 						}
-					} else if status.DwError != 0 && status.RasConnState != rasCSConnected {
-						e.fail(fmt.Sprintf("RAS connection failed with Windows error %d", status.DwError))
-						return
-					} else if status.RasConnState == rasCSDisconnected && dialFinished && dialErr == nil {
-						e.fail("RAS disconnected before confirming an IKEv2 tunnel")
+						e.mu.Unlock()
+						handle = 0
+					} else if !rasErrorIs(err, rasErrorPortNotConnected) {
+						e.fail("RAS connection status failed: " + err.Error())
 						return
 					}
+				} else if status.RasConnState == rasCSConnected && status.DwError == 0 {
+					if !connected {
+						connection, findErr := findRASConnection(entryName)
+						if findErr != nil {
+							e.fail("RAS reported a connected tunnel but its interface could not be identified: " + findErr.Error())
+							return
+						}
+						if err := e.configureRASInterface(connection, e.prepared, generation); err != nil {
+							e.fail("Configuring the connected IKEv2 interface failed: " + err.Error())
+							return
+						}
+						e.mu.Lock()
+						if e.generation == generation && !e.stopping {
+							e.connected = true
+							e.connecting = false
+							e.nativeConfirmed = true
+							e.connectedAt = time.Now().UTC().Format(time.RFC3339Nano)
+							e.lastError = ""
+						}
+						e.mu.Unlock()
+						e.emitState("connected", "")
+					}
+				} else if status.DwError != 0 && status.RasConnState != rasCSConnected {
+					e.fail(fmt.Sprintf("RAS connection failed with Windows error %d", status.DwError))
+					return
+				} else if status.RasConnState == rasCSDisconnected && dialFinished && dialErr == nil {
+					e.fail("RAS disconnected before confirming an IKEv2 tunnel")
+					return
 				}
+			} else if dialFinished && dialErr == nil && lastEnumerationErr != nil {
+				e.fail("RAS dial completed but connection enumeration failed: " + lastEnumerationErr.Error())
+				return
 			}
 			if time.Now().After(deadline) && !connected {
-				e.fail("IKEv2 negotiation timed out before RAS confirmed a tunnel")
+				message := "IKEv2 negotiation timed out before RAS confirmed a tunnel"
+				if lastEnumerationErr != nil {
+					message += "; last enumeration error: " + lastEnumerationErr.Error()
+				}
+				e.fail(message)
 				return
 			}
 		}
 	}
 }
 
-func (e *ikev2Engine) configureInterface(connection rasConnectionInfo, request *PreparedRequest) error {
+func (e *ikev2Engine) configureRASInterface(connection rasConnectionInfo,
+	request *PreparedRequest, generation uint64) error {
 	if request == nil {
 		return fmt.Errorf("missing prepared request")
 	}
@@ -296,16 +293,43 @@ func (e *ikev2Engine) configureInterface(connection rasConnectionInfo, request *
 	if err != nil || index == 0 {
 		return fmt.Errorf("invalid RAS interface index: %w", err)
 	}
-	mtu := strconv.Itoa(request.MTU)
+	luid := winipcfg.LUID(connection.LUID)
+	appliedDNS := make([]string, 0, len(request.DNS))
+	expectedDNS := 0
 	for _, family := range []struct {
-		name  string
-		enable bool
-	}{{"ipv4", request.Request.Settings.IPv4}, {"ipv6", request.Request.Settings.IPv6}} {
+		value   winipcfg.AddressFamily
+		name    string
+		enable  bool
+		is4     bool
+	}{{windows.AF_INET, "ipv4", request.Request.Settings.IPv4, true},
+		{windows.AF_INET6, "ipv6", request.Request.Settings.IPv6, false}} {
 		if !family.enable {
 			continue
 		}
-		if err := runNetsh("interface", family.name, "set", "subinterface", strconv.FormatUint(uint64(index), 10), "mtu="+mtu, "store=active"); err != nil {
-			return err
+		ipInterface, err := luid.IPInterface(family.value)
+		if err != nil {
+			return fmt.Errorf("reading %s RAS interface settings: %w", family.name, err)
+		}
+		ipInterface.NLMTU = uint32(request.MTU)
+		if err := ipInterface.Set(); err != nil {
+			return fmt.Errorf("setting %s RAS MTU to %d: %w", family.name, request.MTU, err)
+		}
+		var dns []netip.Addr
+		for _, server := range request.DNS {
+			if server.Is4() == family.is4 {
+				dns = append(dns, server)
+				expectedDNS++
+			}
+		}
+		if len(dns) != 0 {
+			// RAS may provide DNS itself. Only override a family when the user
+			// explicitly supplied numeric servers for that family.
+			if err := luid.SetDNS(family.value, dns, nil); err != nil {
+				return fmt.Errorf("setting %s DNS on the RAS interface: %w", family.name, err)
+			}
+			for _, server := range dns {
+				appliedDNS = append(appliedDNS, server.String())
+			}
 		}
 	}
 	if request.Request.Mode == "split" {
@@ -314,14 +338,23 @@ func (e *ikev2Engine) configureInterface(connection rasConnectionInfo, request *
 			if route.Addr().Is4() {
 				family = "ipv4"
 			}
-			if (family == "ipv4" && !request.Request.Settings.IPv4) || (family == "ipv6" && !request.Request.Settings.IPv6) {
+			if (family == "ipv4" && !request.Request.Settings.IPv4) ||
+				(family == "ipv6" && !request.Request.Settings.IPv6) {
 				continue
 			}
-			if err := runNetsh("interface", family, "add", "route", "prefix="+route.String(), "interface="+strconv.FormatUint(uint64(index), 10), "store=active"); err != nil {
+			if err := runNetsh("interface", family, "add", "route",
+				"prefix="+route.String(), "interface="+strconv.FormatUint(uint64(index), 10),
+				"store=active"); err != nil {
 				return err
 			}
 		}
 	}
+	e.mu.Lock()
+	if e.generation == generation && !e.stopping {
+		e.dnsConfigured = expectedDNS != 0 && len(appliedDNS) == expectedDNS
+		e.dnsServers = appliedDNS
+	}
+	e.mu.Unlock()
 	return nil
 }
 
@@ -340,31 +373,50 @@ func runNetsh(arguments ...string) error {
 
 func (e *ikev2Engine) startFailed(cause error) error {
 	e.requestStop()
-	e.cleanupRAS()
+	cleanupErr := e.cleanupRAS()
+	message := cause.Error()
+	if cleanupErr != nil {
+		message += "; RAS cleanup failed: " + cleanupErr.Error()
+	}
 	e.mu.Lock()
 	e.connecting = false
 	e.connected = false
-	e.stopping = false
-	e.lastError = cause.Error()
 	e.nativeConfirmed = false
+	e.lastError = message
+	if cleanupErr != nil {
+		e.stopping = true
+	} else {
+		e.stopping = false
+	}
 	e.mu.Unlock()
-	e.emitState("error", cause.Error())
+	e.emitState("error", message)
+	if cleanupErr != nil {
+		return errors.Join(cause, cleanupErr)
+	}
 	return cause
 }
 
 func (e *ikev2Engine) fail(message string) {
 	e.mu.Lock()
-	if e.stopping || e.lastError != "" {
+	if e.lastError != "" {
 		e.mu.Unlock()
 		return
 	}
 	e.lastError = message
+	e.mu.Unlock()
+	e.requestStop()
+	cleanupErr := e.cleanupRAS()
+	if cleanupErr != nil {
+		message += "; RAS cleanup failed: " + cleanupErr.Error()
+		e.mu.Lock()
+		e.lastError = message
+		e.mu.Unlock()
+	}
+	e.mu.Lock()
 	e.connected = false
 	e.connecting = false
 	e.nativeConfirmed = false
 	e.mu.Unlock()
-	e.requestStop()
-	e.cleanupRAS()
 	e.emitState("error", message)
 }
 
@@ -372,62 +424,113 @@ func (e *ikev2Engine) requestStop() {
 	e.mu.Lock()
 	if !e.stopping {
 		e.stopping = true
-		close(e.stopCh)
+		if e.stopCh != nil {
+			close(e.stopCh)
+		}
 	}
 	e.mu.Unlock()
 }
 
-func (e *ikev2Engine) cleanupRAS() {
+// cleanupRAS makes a best effort at every operation and returns all failures.
+// A phone-book entry is marked deleted only after RasDeleteEntryW succeeds.
+func (e *ikev2Engine) cleanupRAS() error {
+	e.cleanupMu.Lock()
+	defer e.cleanupMu.Unlock()
 	e.mu.Lock()
 	handle := e.handle
 	entryName := e.entryName
 	entryCreated := e.entryCreated
+	dialActive := e.dialActive
+	dialFinished := e.dialFinished
 	e.mu.Unlock()
+	var errs []error
 	if handle == 0 && entryCreated {
-		if connection, err := findRASConnection(entryName); err == nil {
+		connection, err := findRASConnection(entryName)
+		if err == nil {
 			handle = connection.Handle
+		} else if !errors.Is(err, errRASConnectionNotFound) {
+			errs = append(errs, fmt.Errorf("finding RAS connection for cleanup: %w", err))
 		}
 	}
+	hangupOK := handle == 0
 	if handle != 0 {
-		_ = hangUpRAS(handle)
+		if err := hangUpRAS(handle); err != nil {
+			if rasErrorIs(err, rasErrorInvalidPortHandle) || rasErrorIs(err, rasErrorPortNotConnected) {
+				hangupOK = true
+			} else {
+				errs = append(errs, err)
+			}
+		} else {
+			hangupOK = true
+		}
+	}
+	if dialActive && dialFinished != nil {
+		select {
+		case <-dialFinished:
+		case <-time.After(2 * time.Second):
+			errs = append(errs, fmt.Errorf("RAS dial did not finish after hang-up"))
+		}
 	}
 	if entryCreated {
-		_ = clearRASCredentials(entryName)
-		if err := deleteRASEntry(entryName); err == nil {
+		if err := clearRASCredentials(entryName); err != nil &&
+			!rasErrorIs(err, rasErrorCannotFindPhonebook) {
+			errs = append(errs, fmt.Errorf("clearing RAS credentials: %w", err))
+		}
+		if err := deleteRASEntry(entryName); err != nil {
+			errs = append(errs, err)
+		} else {
 			e.mu.Lock()
-			e.entryCreated = false
-			e.handle = 0
+			if e.entryName == entryName {
+				e.entryCreated = false
+				if hangupOK && e.handle == handle {
+					e.handle = 0
+				}
+			}
 			e.mu.Unlock()
 		}
 	}
+	return joinRASErrors(errs...)
 }
 
 func (e *ikev2Engine) Stop() map[string]any {
 	e.opMu.Lock()
 	defer e.opMu.Unlock()
 	e.mu.Lock()
-	hasResources := e.entryCreated || e.dialActive || e.handle != 0 || e.connecting || e.connected
+	hasResources := e.entryCreated || e.dialActive || e.handle != 0 || e.connecting || e.connected || e.stopping
+	monitorDone := e.monitorDone
 	e.mu.Unlock()
 	if !hasResources {
 		e.emitState("disconnected", "")
 		return e.Status()
 	}
 	e.requestStop()
-	// Give RAS a short opportunity to process RasHangUpW. The dial goroutine
-	// also hangs up a late handle if cancellation won the race.
-	select {
-	case <-e.monitorDone:
-	case <-time.After(2 * time.Second):
+	if monitorDone != nil {
+		select {
+		case <-monitorDone:
+		case <-time.After(2 * time.Second):
+		}
 	}
-	e.cleanupRAS()
+	cleanupErr := e.cleanupRAS()
 	e.mu.Lock()
 	e.connected = false
 	e.connecting = false
-	e.stopping = false
 	e.nativeConfirmed = false
 	e.connectedAt = ""
-	e.lastError = ""
+	if cleanupErr != nil {
+		e.lastError = "RAS cleanup failed: " + cleanupErr.Error()
+		e.stopping = true
+	} else {
+		e.stopping = false
+		e.lastError = ""
+	}
 	e.mu.Unlock()
+	if cleanupErr != nil {
+		e.mu.Lock()
+		message := e.lastError
+		e.mu.Unlock()
+		e.emitState("error", message)
+		return e.Status()
+	}
 	e.emitState("disconnected", "")
 	return e.Status()
 }
@@ -492,18 +595,24 @@ func (e *ikev2Engine) DNSStatus() map[string]any {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	status := map[string]any{"status": "idle"}
-	if e.connected && e.nativeConfirmed {
-		status["status"] = "ok"
-	} else if e.lastError != "" {
+	if e.lastError != "" {
 		status["status"] = "error"
 		status["errorMessage"] = e.lastError
+	} else if e.connected && e.nativeConfirmed {
+		if e.dnsConfigured {
+			status["status"] = "configured"
+			status["note"] = "Custom DNS was accepted by the RAS interface; live resolver verification is not performed"
+		} else {
+			status["status"] = "ras-managed"
+			status["note"] = "RAS manages server-provided DNS; no custom DNS override was confirmed"
+		}
 	} else if e.connecting {
 		status["status"] = "connecting"
 	}
 	if e.prepared != nil {
-		status["servers"] = addrStrings(e.prepared.DNS)
+		status["servers"] = append([]string(nil), e.dnsServers...)
+		status["requestedServers"] = addrStrings(e.prepared.DNS)
 		status["routes"] = prefixStrings(e.prepared.Routes)
-		status["note"] = "RAS manages server-provided DNS; custom DNS is applied to the VPN interface"
 	}
 	return status
 }

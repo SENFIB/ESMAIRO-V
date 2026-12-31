@@ -60,6 +60,9 @@ import org.strongswan.android.utils.Utils;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
@@ -74,6 +77,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.SortedSet;
 
+import androidx.annotation.Keep;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 import androidx.preference.PreferenceManager;
@@ -81,6 +85,9 @@ import androidx.preference.PreferenceManager;
 public class CharonVpnService extends VpnService implements Runnable, VpnStateService.VpnStateListener
 {
 	private static final String TAG = CharonVpnService.class.getSimpleName();
+	private static final Pattern DIAGNOSTIC_SECRET = Pattern.compile(
+		"(?i)([\"']?(?:private|pre[-_ ]?shared|tls|password|psk)(?:[_ -]?key)?[\"']?\\s*[:=]\\s*)" +
+		"(\"[^\"]*\"|'[^']*'|[^\\s,;]+)");
 	private static final String VPN_SERVICE_ACTION = "android.net.VpnService";
 	public static final String DISCONNECT_ACTION = "org.strongswan.android.CharonVpnService.DISCONNECT";
 	private static final String NOTIFICATION_CHANNEL = "org.strongswan.android.CharonVpnService.VPN_STATE_NOTIFICATION";
@@ -330,8 +337,11 @@ public class CharonVpnService extends VpnService implements Runnable, VpnStateSe
 						}
 						else
 						{
-							Log.e(TAG, "failed to start charon");
-							setError(ErrorState.GENERIC_ERROR);
+							String detail = "initializeCharon() failed; see charon.log for native diagnostics";
+							String logDetail = readLogDetail();
+							Log.e(TAG, detail);
+							setError(ErrorState.GENERIC_ERROR,
+								logDetail == null ? detail : detail + "\n" + logDetail);
 							setState(State.DISABLED);
 							mCurrentProfile = null;
 						}
@@ -585,13 +595,37 @@ public class CharonVpnService extends VpnService implements Runnable, VpnStateSe
 	 */
 	private void setError(ErrorState error)
 	{
+		setError(error, null);
+	}
+
+	private void setError(ErrorState error, String detail)
+	{
+		String sanitized = sanitizeDiagnostic(detail);
 		synchronized (mServiceLock)
 		{
 			if (mService != null)
 			{
-				mService.setError(error);
+				mService.setError(error, sanitized);
 			}
 		}
+	}
+
+	/** Mask credentials before native details are retained or sent to Flutter. */
+	private String sanitizeDiagnostic(String value)
+	{
+		if (value == null || value.isEmpty())
+		{
+			return value;
+		}
+		Matcher matcher = DIAGNOSTIC_SECRET.matcher(value);
+		StringBuffer result = new StringBuffer(value.length());
+		while (matcher.find())
+		{
+			matcher.appendReplacement(result,
+				Matcher.quoteReplacement(matcher.group(1) + "••••"));
+		}
+		matcher.appendTail(result);
+		return result.toString();
 	}
 
 	/**
@@ -619,13 +653,81 @@ public class CharonVpnService extends VpnService implements Runnable, VpnStateSe
 	 */
 	private void setErrorDisconnect(ErrorState error)
 	{
+		setErrorDisconnect(error, null);
+	}
+
+	private void setErrorDisconnect(ErrorState error, String detail)
+	{
+		String nativeDetail = detail;
+		String logDetail = readLogDetail();
+		if (nativeDetail == null || nativeDetail.trim().isEmpty())
+		{
+			nativeDetail = logDetail;
+		}
+		else if (logDetail != null)
+		{
+			nativeDetail += "\n" + logDetail;
+		}
+		nativeDetail = sanitizeDiagnostic(nativeDetail);
 		synchronized (mServiceLock)
 		{
 			if (mService != null)
 			{
 				if (!mIsDisconnecting)
 				{
-					mService.setError(error);
+					mService.setError(error, nativeDetail);
+				}
+			}
+		}
+	}
+
+	/**
+	 * Return a bounded tail of charon.log. Native errors are often only present
+	 * in this file (proposal, authentication, and TUN failures), so retaining the
+	 * tail is more useful than reducing every failure to an enum value.
+	 */
+	private String readLogDetail()
+	{
+		if (mLogFile == null)
+		{
+			return null;
+		}
+		RandomAccessFile input = null;
+		try
+		{
+			File file = new File(mLogFile);
+			if (!file.isFile() || file.length() == 0)
+			{
+				return null;
+			}
+			input = new RandomAccessFile(file, "r");
+			long length = input.length();
+			int byteCount = (int)Math.min(length, 8192);
+			input.seek(length - byteCount);
+			byte[] bytes = new byte[byteCount];
+			input.readFully(bytes);
+			String value = new String(bytes, java.nio.charset.StandardCharsets.UTF_8).trim();
+			if (value.length() > 6000)
+			{
+				value = value.substring(value.length() - 6000);
+			}
+			return value.isEmpty() ? null : sanitizeDiagnostic("charon.log: " + value);
+		}
+		catch (IOException ex)
+		{
+			Log.w(TAG, "Could not read charon.log diagnostic", ex);
+			return null;
+		}
+		finally
+		{
+			if (input != null)
+			{
+				try
+				{
+					input.close();
+				}
+				catch (IOException ignored)
+				{
 				}
 			}
 		}
@@ -637,7 +739,19 @@ public class CharonVpnService extends VpnService implements Runnable, VpnStateSe
 	 *
 	 * @param status new state
 	 */
+	@Keep
 	public void updateStatus(int status)
+	{
+		updateStatus(status, null);
+	}
+
+	/**
+	 * JNI overload carrying an explicit native diagnostic. The log tail is
+	 * appended when available so both the immediate cause and strongSwan's
+	 * detailed error remain visible to Flutter.
+	 */
+	@Keep
+	public void updateStatus(int status, String detail)
 	{
 		switch (status)
 		{
@@ -651,22 +765,22 @@ public class CharonVpnService extends VpnService implements Runnable, VpnStateSe
 				setState(State.CONNECTED);
 				break;
 			case STATE_AUTH_ERROR:
-				setErrorDisconnect(ErrorState.AUTH_FAILED);
+				setErrorDisconnect(ErrorState.AUTH_FAILED, detail);
 				break;
 			case STATE_PEER_AUTH_ERROR:
-				setErrorDisconnect(ErrorState.PEER_AUTH_FAILED);
+				setErrorDisconnect(ErrorState.PEER_AUTH_FAILED, detail);
 				break;
 			case STATE_LOOKUP_ERROR:
-				setErrorDisconnect(ErrorState.LOOKUP_FAILED);
+				setErrorDisconnect(ErrorState.LOOKUP_FAILED, detail);
 				break;
 			case STATE_UNREACHABLE_ERROR:
-				setErrorDisconnect(ErrorState.UNREACHABLE);
+				setErrorDisconnect(ErrorState.UNREACHABLE, detail);
 				break;
 			case STATE_CERTIFICATE_UNAVAILABLE:
-				setErrorDisconnect(ErrorState.CERTIFICATE_UNAVAILABLE);
+				setErrorDisconnect(ErrorState.CERTIFICATE_UNAVAILABLE, detail);
 				break;
 			case STATE_GENERIC_ERROR:
-				setErrorDisconnect(ErrorState.GENERIC_ERROR);
+				setErrorDisconnect(ErrorState.GENERIC_ERROR, detail);
 				break;
 			default:
 				Log.e(TAG, "Unknown status code received");
@@ -811,6 +925,22 @@ public class CharonVpnService extends VpnService implements Runnable, VpnStateSe
 	 */
 	public native void initiate(String config);
 
+	private void recordDnsConfiguration(BuilderCache cache)
+	{
+		if (cache == null)
+		{
+			return;
+		}
+		List<String> servers = cache.getDnsServers();
+		synchronized (mServiceLock)
+		{
+			if (mService != null)
+			{
+				mService.setDnsConfigured(!servers.isEmpty(), servers);
+			}
+		}
+	}
+
 	/**
 	 * Adapter for VpnService.Builder which is used to access it safely via JNI.
 	 * There is a corresponding C object to access it from native code.
@@ -930,15 +1060,21 @@ public class CharonVpnService extends VpnService implements Runnable, VpnStateSe
 				if (fd != null)
 				{
 					closeBlocking();
+					recordDnsConfiguration(mCache);
 				}
 			}
 			catch (Exception ex)
 			{
-				ex.printStackTrace();
+				String detail = "VpnService.Builder setup failed: " +
+					ex.getClass().getSimpleName() + ": " + ex.getMessage();
+				Log.e(TAG, detail, ex);
+				setErrorDisconnect(ErrorState.GENERIC_ERROR, detail);
 				return null;
 			}
 			if (fd == null)
 			{
+				setErrorDisconnect(ErrorState.GENERIC_ERROR,
+					"VpnService.Builder.establish() returned null; VPN permission or TUN setup failed");
 				return null;
 			}
 			/* now that the TUN device is created we don't need the current
@@ -993,14 +1129,23 @@ public class CharonVpnService extends VpnService implements Runnable, VpnStateSe
 				Builder builder = createBuilder(mProfile.getName());
 				mEstablishedCache.applyData(builder);
 				fd = builder.establish();
+				if (fd != null)
+				{
+					recordDnsConfiguration(mEstablishedCache);
+				}
 			}
 			catch (Exception ex)
 			{
-				ex.printStackTrace();
+				String detail = "VpnService.Builder reestablishment failed: " +
+					ex.getClass().getSimpleName() + ": " + ex.getMessage();
+				Log.e(TAG, detail, ex);
+				setErrorDisconnect(ErrorState.GENERIC_ERROR, detail);
 				return -1;
 			}
 			if (fd == null)
 			{
+				setErrorDisconnect(ErrorState.GENERIC_ERROR,
+					"VpnService.Builder.establish() returned null while reestablishing DNS-less TUN");
 				return -1;
 			}
 			return fd.detachFd();
@@ -1222,7 +1367,22 @@ public class CharonVpnService extends VpnService implements Runnable, VpnStateSe
 
 		public void setMtu(int mtu)
 		{
+			if (mtu <= 0)
+			{
+				throw new IllegalArgumentException("MTU must be positive");
+			}
 			mMtu = mtu;
+		}
+
+		/** DNS servers accepted by this cache, including server-provided DNS. */
+		public List<String> getDnsServers()
+		{
+			List<String> servers = new ArrayList<String>();
+			for (InetAddress server : mDnsServers)
+			{
+				servers.add(server.getHostAddress());
+			}
+			return servers;
 		}
 
 		public void recordAddressFamily(String address)

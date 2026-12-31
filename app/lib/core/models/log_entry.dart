@@ -76,8 +76,11 @@ class LogEntry {
 /// Removes common key/password assignments before a native error or user
 /// supplied message is persisted. Unknown text is retained for diagnostics.
 String sanitizeLogMessage(String message) {
+  // Match both native `key=value` diagnostics and JSON-like `"key": "value"`
+  // fragments. Quoted values may contain spaces; unquoted values end at the
+  // same delimiters as the original sanitizer.
   final assignment = RegExp(
-    r'((?:private|preshared|tls|password|psk)(?:[_ -]?key)?\s*[:=]\s*)[^\s,;]+',
+    r'''(["']?(?:private|pre[-_ ]?shared|tls|password|psk)(?:[_ -]?key)?["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;]+)''',
     caseSensitive: false,
   );
   return message.replaceAllMapped(

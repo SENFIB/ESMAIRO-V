@@ -52,6 +52,11 @@ public class VpnStateService extends Service
 	private VpnProfile mProfile;
 	private State mState = State.DISABLED;
 	private ErrorState mError = ErrorState.NO_ERROR;
+	/* The enum is intentionally retained for the stock notification UI. The
+	 * detail carries the native/JNI diagnostic to ESMAIRO-V's Flutter bridge. */
+	private volatile String mErrorDetail;
+	private volatile boolean mDnsConfigured;
+	private volatile List<String> mDnsServers = new LinkedList<String>();
 	private ImcState mImcState = ImcState.UNKNOWN;
 	private final LinkedList<RemediationInstruction> mRemediationInstructions = new LinkedList<RemediationInstruction>();
 	private static final long RETRY_INTERVAL = 1000;
@@ -204,6 +209,29 @@ public class VpnStateService extends Service
 	public ErrorState getErrorState()
 	{	/* only updated from the main thread so no synchronization needed */
 		return mError;
+	}
+
+	/**
+	 * Get the detailed native diagnostic, if one was supplied. This is separate
+	 * from getErrorText(), which is a localized resource for the stock UI.
+	 *
+	 * @return detailed error text or null
+	 */
+	public String getErrorDetail()
+	{
+		return mErrorDetail;
+	}
+
+	/** Whether VpnService.Builder accepted the current DNS configuration. */
+	public boolean getDnsConfigured()
+	{
+		return mDnsConfigured;
+	}
+
+	/** DNS servers accepted by the current VpnService.Builder. */
+	public List<String> getDnsServers()
+	{
+		return Collections.unmodifiableList(mDnsServers);
 	}
 
 	/**
@@ -399,6 +427,9 @@ public class VpnStateService extends Service
 				VpnStateService.this.mProfile = profile;
 				VpnStateService.this.mState = State.CONNECTING;
 				VpnStateService.this.mError = ErrorState.NO_ERROR;
+				VpnStateService.this.mErrorDetail = null;
+				VpnStateService.this.mDnsConfigured = false;
+				VpnStateService.this.mDnsServers = new LinkedList<String>();
 				VpnStateService.this.mImcState = ImcState.UNKNOWN;
 				VpnStateService.this.mRemediationInstructions.clear();
 				return true;
@@ -443,11 +474,23 @@ public class VpnStateService extends Service
 	 */
 	public void setError(final ErrorState error)
 	{
+		setError(error, null);
+	}
+
+	/**
+	 * Set the error enum and its native detail together. A detail-only update is
+	 * also a state change so listeners cannot miss a new JNI diagnostic when the
+	 * enum remains GENERIC_ERROR.
+	 */
+	public void setError(final ErrorState error, final String detail)
+	{
 		notifyListeners(new Callable<Boolean>()
 		{
 			@Override
 			public Boolean call() throws Exception
 			{
+				boolean changed = VpnStateService.this.mError != error ||
+					!java.util.Objects.equals(VpnStateService.this.mErrorDetail, detail);
 				if (VpnStateService.this.mError != error)
 				{
 					if (VpnStateService.this.mError == ErrorState.NO_ERROR)
@@ -459,9 +502,33 @@ public class VpnStateService extends Service
 						resetRetryTimer();
 					}
 					VpnStateService.this.mError = error;
-					return true;
 				}
-				return false;
+				VpnStateService.this.mErrorDetail = detail;
+				if (error == ErrorState.NO_ERROR)
+				{
+					VpnStateService.this.mDnsConfigured = false;
+					VpnStateService.this.mDnsServers = new LinkedList<String>();
+				}
+				return changed;
+			}
+		});
+	}
+
+	/** Record the DNS configuration accepted by VpnService.Builder. */
+	public void setDnsConfigured(final boolean configured, final List<String> servers)
+	{
+		final List<String> updated = servers == null ? new LinkedList<String>() :
+			new LinkedList<String>(servers);
+		notifyListeners(new Callable<Boolean>()
+		{
+			@Override
+			public Boolean call() throws Exception
+			{
+				boolean changed = VpnStateService.this.mDnsConfigured != configured ||
+					!VpnStateService.this.mDnsServers.equals(updated);
+				VpnStateService.this.mDnsConfigured = configured;
+				VpnStateService.this.mDnsServers = updated;
+				return changed;
 			}
 		});
 	}

@@ -85,7 +85,7 @@ func TestIKEv2EndpointParsing(t *testing.T) {
 			t.Errorf("parseIKEEndpoint(%q) = %q, %d, %v; want %q, %d", test.input, host, port, err, test.host, test.port)
 		}
 	}
-	for _, input := range []string{"", "host:bad", "[2001:db8::1]tail", "bad host"} {
+	for _, input := range []string{"", "host:bad", "[2001:db8::1]tail", "[192.0.2.1]:500", "[fe80::1%eth0]:500", "bad host"} {
 		if _, _, err := parseIKEEndpoint(input); err == nil {
 			t.Errorf("expected %q to be rejected", input)
 		}
@@ -115,6 +115,30 @@ func TestIKEv2RejectsUnsafeOrUnsupportedRouting(t *testing.T) {
 	}
 	if len(prepared.Routes) != 1 || prepared.Routes[0].String() != "10.20.0.0/16" {
 		t.Fatalf("unexpected split routes %v", prepared.Routes)
+	}
+}
+
+func TestIKEv2CustomDNSRequiresNumericEnabledFamily(t *testing.T) {
+	request := testIKERequest()
+	request.Settings.CustomDNS = []string{"dns.example.invalid"}
+	if _, err := request.Prepare(); err == nil || !strings.Contains(err.Error(), "numeric") {
+		t.Fatal("expected a hostname DNS server to be rejected without resolution")
+	}
+
+	request = testIKERequest()
+	request.Settings.CustomDNS = []string{"2001:db8::53"}
+	if _, err := request.Prepare(); err == nil || !strings.Contains(err.Error(), "family is disabled") {
+		t.Fatal("expected a DNS server in a disabled family to be rejected")
+	}
+
+	request = testIKERequest()
+	request.Settings.CustomDNS = []string{"192.0.2.53", "192.0.2.53"}
+	prepared, err := request.Prepare()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(prepared.DNS) != 1 || prepared.DNS[0].String() != "192.0.2.53" {
+		t.Fatalf("unexpected deduplicated DNS servers: %v", prepared.DNS)
 	}
 }
 

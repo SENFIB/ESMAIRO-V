@@ -49,6 +49,10 @@ typedef struct charonservice_t charonservice_t;
  * Default value for the MTU of TUN device and the size of IKE fragments
  */
 #define ANDROID_DEFAULT_MTU 1400
+/* ESMAIRO-V's request contract. These are not the strongSwan profile UI's
+ * 1280..1500 recommended range; VpnService.Builder accepts positive MTUs. */
+#define ANDROID_MIN_MTU 576
+#define ANDROID_MAX_MTU 65535
 
 /**
  * VPN status codes. As defined in CharonVpnService.java
@@ -88,6 +92,18 @@ struct charonservice_t {
 	 * @return				TRUE on success
 	 */
 	bool (*update_status)(charonservice_t *this, android_vpn_state_t code);
+
+	/**
+	 * Update the status and an optional detailed native diagnostic in Java.
+	 * The existing update_status callback remains for upstream callers; new
+	 * failure paths use this callback so JNI does not discard the cause.
+	 *
+	 * @param code			status code
+	 * @param message		Detailed diagnostic, may be NULL
+	 * @return				TRUE on success
+	 */
+	bool (*update_status_message)(charonservice_t *this, android_vpn_state_t code,
+								  const char *message);
 
 	/**
 	 * Update final IMC state in the Java domain (UI)

@@ -161,6 +161,43 @@ failed:
 	return success;
 }
 
+METHOD(charonservice_t, update_status_message, bool,
+	private_charonservice_t *this, android_vpn_state_t code, const char *message)
+{
+	JNIEnv *env;
+	jmethodID method_id;
+	jstring jmessage = NULL;
+	bool success = FALSE;
+
+	androidjni_attach_thread(&env);
+
+	method_id = (*env)->GetMethodID(env, android_charonvpnservice_class,
+									"updateStatus", "(ILjava/lang/String;)V");
+	if (!method_id)
+	{
+		goto failed;
+	}
+	if (message)
+	{
+		jmessage = (*env)->NewStringUTF(env, message);
+		if (!jmessage)
+		{
+			goto failed;
+		}
+	}
+	(*env)->CallVoidMethod(env, this->vpn_service, method_id, (jint)code, jmessage);
+	success = !androidjni_exception_occurred(env);
+
+failed:
+	if (jmessage)
+	{
+		(*env)->DeleteLocalRef(env, jmessage);
+	}
+	androidjni_exception_occurred(env);
+	androidjni_detach_thread();
+	return success;
+}
+
 METHOD(charonservice_t, update_imc_state, bool,
 	private_charonservice_t *this, android_imc_state_t state)
 {
@@ -559,6 +596,7 @@ static void charonservice_init(JNIEnv *env, jobject service, jobject builder,
 	INIT(this,
 		.public = {
 			.update_status = _update_status,
+			.update_status_message = _update_status_message,
 			.update_imc_state = _update_imc_state,
 			.add_remediation_instr = _add_remediation_instr,
 			.bypass_socket = _bypass_socket,

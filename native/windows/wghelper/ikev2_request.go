@@ -114,7 +114,7 @@ func (r *Request) prepareIKEv2() (*PreparedRequest, error) {
 	if mtu < 576 || mtu > 65535 {
 		return nil, fmt.Errorf("MTU must be between 576 and 65535")
 	}
-	dns, err := parseDNS(r.Settings.CustomDNS)
+	dns, err := parseIKEv2DNS(r.Settings.CustomDNS, r.Settings.IPv4, r.Settings.IPv6)
 	if err != nil {
 		return nil, err
 	}
@@ -149,6 +149,40 @@ func (r *Request) prepareIKEv2() (*PreparedRequest, error) {
 	return prepared, nil
 }
 
+// parseIKEv2DNS deliberately does not use parseDNS: RAS preparation must not
+// perform a resolver lookup for a custom DNS server. Keep the family check here
+// so a disabled IPv4/IPv6 transport cannot receive an apparently valid server.
+func parseIKEv2DNS(values []string, ipv4Enabled, ipv6Enabled bool) ([]netip.Addr, error) {
+	result := make([]netip.Addr, 0, len(values))
+	seen := make(map[string]bool)
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		address, err := netip.ParseAddr(value)
+		if err != nil || address.Zone() != "" {
+			return nil, fmt.Errorf("IKEv2 custom DNS servers must be numeric IP addresses without a zone: %q", value)
+		}
+		if address.Is4() {
+			if !ipv4Enabled {
+				return nil, fmt.Errorf("IKEv2 custom DNS server family is disabled: %q", value)
+			}
+		} else if address.Is6() {
+			if !ipv6Enabled {
+				return nil, fmt.Errorf("IKEv2 custom DNS server family is disabled: %q", value)
+			}
+		} else {
+			return nil, fmt.Errorf("invalid IKEv2 custom DNS address %q", value)
+		}
+		if !seen[address.String()] {
+			seen[address.String()] = true
+			result = append(result, address)
+		}
+	}
+	return result, nil
+}
+
 func parseIKEEndpoint(value string) (string, int, error) {
 	if value == "" || strings.ContainsAny(value, "\r\n\t ") {
 		return "", 0, fmt.Errorf("invalid IKEv2 server %q", value)
@@ -159,7 +193,8 @@ func parseIKEEndpoint(value string) (string, int, error) {
 			return "", 0, fmt.Errorf("invalid bracketed IKEv2 server")
 		}
 		host := value[1:close]
-		if _, err := netip.ParseAddr(host); err != nil {
+		address, err := netip.ParseAddr(host)
+		if err != nil || !address.Is6() || address.Zone() != "" {
 			return "", 0, fmt.Errorf("invalid bracketed IPv6 IKEv2 server")
 		}
 		rest := value[close+1:]
@@ -189,7 +224,7 @@ func parseIKEEndpoint(value string) (string, int, error) {
 	}
 	if strings.Count(value, ":") > 1 {
 		addr, err := netip.ParseAddr(value)
-		if err != nil || !addr.Is6() {
+		if err != nil || !addr.Is6() || addr.Zone() != "" {
 			return "", 0, fmt.Errorf("invalid unbracketed IPv6 IKEv2 server")
 		}
 		return value, 500, nil

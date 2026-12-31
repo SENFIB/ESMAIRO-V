@@ -144,7 +144,8 @@ class ConnectionController extends ChangeNotifier {
         if (hadActiveSession) _operation++;
         break;
       case ConnectionStatus.error:
-        final reason = s.errorMessage ?? 'Unknown error';
+        final reason = s.errorMessage ??
+            'Native VPN engine returned no error details';
         if (_sessionActive) {
           _finishActiveSession(ConnectionHistoryResult.failed, reason);
         } else if (isNewNativeEvent &&

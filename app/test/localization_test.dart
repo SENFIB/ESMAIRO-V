@@ -155,7 +155,11 @@ void main() {
     );
     expect(
       arabic.translateError('unrecognized native SDK failure'),
-      arabic.translate('unknown error'),
+      contains('unrecognized native SDK failure'),
+    );
+    expect(
+      arabic.translateError('unrecognized native SDK failure'),
+      contains('تفاصيل'),
     );
     final nativeError = persian.translateError(
       'Could not start the native VPN engine: MissingPluginException',
@@ -197,8 +201,19 @@ void main() {
     );
     expect(
       arabic.translateError('unrecognized native SDK failure'),
-      arabic.translate('unknown error'),
+      contains('unrecognized native SDK failure'),
     );
+    expect(
+      persian.translateError('strongSwan: no proposal chosen'),
+      contains('strongSwan: no proposal chosen'),
+    );
+    expect(
+      persian.translateError('strongSwan: no proposal chosen'),
+      contains('جزئیات'),
+    );
+    final masked = persian.translateError('native psk=do-not-display');
+    expect(masked, isNot(contains('do-not-display')));
+    expect(masked, contains('••••'));
   });
 
   test('language preference defaults to English and persists Arabic', () async {

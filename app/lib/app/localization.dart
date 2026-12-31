@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:esmairo_v/core/models/log_entry.dart';
 
 /// Application strings for English, Persian and Arabic.
 ///
@@ -39,8 +40,9 @@ class AppLocalizations {
       _translate(value, args, false);
 
   /// Translates an error at the presentation boundary. Known native messages
-  /// retain their dynamic details; an unrecognized native diagnostic becomes a
-  /// localized unknown error instead of leaking raw English into the UI.
+  /// retain their dynamic details. An unrecognized native diagnostic is wrapped
+  /// in a localized heading instead of being discarded: the original detail is
+  /// still needed to diagnose strongSwan, RAS, and platform SDK failures.
   String translateError(String value, [Map<String, String> args = const {}]) =>
       _translate(value, args, true);
 
@@ -101,10 +103,15 @@ class AppLocalizations {
       }
     }
     if (!matched && errorContext) {
-      return _translations['unknown error']![index];
+      // Never replace an unrecognized native diagnostic with "Unknown error".
+      // The detail may contain the only actionable strongSwan/RAS error code or
+      // JNI message. Keep it intact and localize only the surrounding heading.
+      final diagnostic = _translations['native vpn diagnostic: {detail}']![index];
+      return _fill(diagnostic, <String, String>{'detail': sanitizeLogMessage(source)});
     }
     if (errorContext) values = _sanitizeErrorArgs(values);
-    return _fill(result, values);
+    final filled = _fill(result, values);
+    return errorContext ? sanitizeLogMessage(filled) : filled;
   }
 
   static const _diagnosticArgumentNames = <String>{
@@ -635,6 +642,16 @@ class AppLocalizations {
     'rule': ['RULE', 'قاعده', 'القاعدة'],
     'route': ['ROUTE', 'مسیر', 'التوجيه'],
     'unknown error': ['Unknown error', 'خطای ناشناخته', 'خطأ غير معروف'],
+    'native vpn diagnostic: {detail}': [
+      'Native VPN diagnostic: {detail}',
+      'جزئیات خطای بومی VPN: {detail}',
+      'تفاصيل خطأ VPN الأصلي: {detail}',
+    ],
+    'native vpn engine returned no error details': [
+      'Native VPN engine returned no error details',
+      'موتور بومی VPN هیچ جزئیات خطایی برنگرداند',
+      'لم يُرجع محرك VPN الأصلي أي تفاصيل للخطأ',
+    ],
     'connected to {server} ({protocol})': [
       'Connected to {server} ({protocol})',
       'اتصال به {server} ({protocol})',

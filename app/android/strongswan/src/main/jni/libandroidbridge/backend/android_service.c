@@ -305,6 +305,15 @@ static bool setup_tun_device(private_android_service_t *this,
 	DBG1(DBG_DMN, "setting up TUN device for CHILD_SA %s{%u}",
 		 child_sa->get_name(child_sa), child_sa->get_unique_id(child_sa));
 
+	if (this->mtu < ANDROID_MIN_MTU || this->mtu > ANDROID_MAX_MTU)
+	{
+		DBG1(DBG_DMN, "invalid configured MTU %d", this->mtu);
+		charonservice->update_status_message(charonservice,
+										 CHARONSERVICE_GENERIC_ERROR,
+										 "invalid Android IKEv2 MTU; expected 576..65535");
+		return FALSE;
+	}
+
 	builder = charonservice->get_vpnservice_builder(charonservice);
 
 	enumerator = ike_sa->create_virtual_ip_enumerator(ike_sa, TRUE);
@@ -373,6 +382,15 @@ static bool setup_tun_device_without_dns(private_android_service_t *this)
 	int tunfd;
 
 	DBG1(DBG_DMN, "setting up TUN device without DNS");
+
+	if (this->mtu < ANDROID_MIN_MTU || this->mtu > ANDROID_MAX_MTU)
+	{
+		DBG1(DBG_DMN, "invalid configured MTU %d", this->mtu);
+		charonservice->update_status_message(charonservice,
+										 CHARONSERVICE_GENERIC_ERROR,
+										 "invalid Android IKEv2 MTU; expected 576..65535");
+		return FALSE;
+	}
 
 	builder = charonservice->get_vpnservice_builder(charonservice);
 
@@ -506,8 +524,9 @@ METHOD(listener_t, ike_reestablish_pre, bool,
 		if (!setup_tun_device_without_dns(this))
 		{
 			DBG1(DBG_DMN, "failed to setup TUN device without DNS");
-			charonservice->update_status(charonservice,
-										 CHARONSERVICE_GENERIC_ERROR);
+			charonservice->update_status_message(charonservice,
+										 CHARONSERVICE_GENERIC_ERROR,
+										 "strongSwan could not reestablish the Android TUN device");
 		}
 	}
 	return TRUE;
@@ -552,8 +571,9 @@ METHOD(listener_t, child_updown, bool,
 			if (!setup_tun_device(this, ike_sa, child_sa))
 			{
 				DBG1(DBG_DMN, "failed to setup TUN device");
-				charonservice->update_status(charonservice,
-											 CHARONSERVICE_GENERIC_ERROR);
+				charonservice->update_status_message(charonservice,
+											 CHARONSERVICE_GENERIC_ERROR,
+											 "strongSwan could not create the Android TUN device");
 				return FALSE;
 
 			}
@@ -792,7 +812,6 @@ static job_requeue_t initiate(private_android_service_t *this)
 	ike_cfg_t *ike_cfg;
 	peer_cfg_t *peer_cfg;
 	child_cfg_t *child_cfg;
-	traffic_selector_t *ts;
 	proposal_t *proposal;
 	ike_sa_t *ike_sa;
 	auth_cfg_t *auth;
@@ -823,6 +842,7 @@ static job_requeue_t initiate(private_android_service_t *this)
 		.close_action = ACTION_START,
 	};
 	char *type, *remote_id;
+	traffic_selector_t *ts;
 
 	if (android_sdk_version >= ANDROID_LOLLIPOP)
 	{   /* only try once and notify the GUI on Android 5+ where we have a blocking TUN device */
@@ -937,8 +957,10 @@ static job_requeue_t initiate(private_android_service_t *this)
 	peer_cfg->destroy(peer_cfg);
 	if (!ike_sa)
 	{
-		charonservice->update_status(charonservice,
-									 CHARONSERVICE_GENERIC_ERROR);
+		DBG1(DBG_CFG, "failed to create IKE_SA for the configured connection");
+		charonservice->update_status_message(charonservice,
+									 CHARONSERVICE_GENERIC_ERROR,
+									 "strongSwan could not create the IKEv2 connection");
 		return JOB_REQUEUE_NONE;
 	}
 
@@ -950,6 +972,9 @@ static job_requeue_t initiate(private_android_service_t *this)
 	if (ike_sa->initiate(ike_sa, child_cfg, NULL) != SUCCESS)
 	{
 		DBG1(DBG_CFG, "failed to initiate tunnel");
+		charonservice->update_status_message(charonservice,
+									 CHARONSERVICE_GENERIC_ERROR,
+									 "strongSwan failed to initiate the IKEv2 tunnel");
 		charon->ike_sa_manager->checkin_and_destroy(charon->ike_sa_manager,
 			ike_sa);
 		return JOB_REQUEUE_NONE;
