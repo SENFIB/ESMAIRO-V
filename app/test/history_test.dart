@@ -146,7 +146,7 @@ void main() {
             type == VpnType.wireguard || type == VpnType.ikev2;
         expect(VpnEngineRegistry.isImplementedOn(type, platform), engineImplemented);
         expect(capability!.canAttempt, engineImplemented);
-        if (!capability!.trafficVerified) {
+        if (!capability.trafficVerified) {
           expect(capability.canClaimOperational, isFalse);
         }
       }
