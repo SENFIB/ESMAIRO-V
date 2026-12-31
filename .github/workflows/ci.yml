@@ -59,21 +59,14 @@ jobs:
         if: failure()
         run: |
           if [ -f /tmp/esmairo-flutter-test.log ]; then
-            grep -nE 'FAILED|Expected|Actual|EXCEPTION|Error|tests passed|failed|overflow|RenderFlex|RenderViewport|Assertion|Bad state|\\[[EW]\\]|Thrown|at .*package:' /tmp/esmairo-flutter-test.log | head -140 | while IFS= read -r line; do
+            # Put exception context first: GitHub may retain only the first
+            # batch of annotations when a step emits a large filtered log.
+            grep -n -A 55 -B 2 'EXCEPTION CAUGHT' /tmp/esmairo-flutter-test.log | head -240 | while IFS= read -r line; do
               [ -z "$line" ] || echo "::error::Flutter test: $line"
             done || true
-            tail -80 /tmp/esmairo-flutter-test.log | while IFS= read -r line; do
-              [ -z "$line" ] || echo "::error::Flutter test tail: $line"
-            done
-            # Include enough surrounding context to diagnose rendering and
-            # asynchronous lifecycle failures; the filtered lines above alone
-            # omit the exception message and the failing widget tree.
-            grep -n -A 14 -B 2 'EXCEPTION CAUGHT' /tmp/esmairo-flutter-test.log | head -320 | while IFS= read -r line; do
-              [ -z "$line" ] || echo "::error::Flutter test exception context: $line"
+            grep -nE 'FAILED|Expected|Actual|tests passed|failed|Process completed' /tmp/esmairo-flutter-test.log | tail -40 | while IFS= read -r line; do
+              [ -z "$line" ] || echo "::error::Flutter test summary: $line"
             done || true
-            tail -180 /tmp/esmairo-flutter-test.log | while IFS= read -r line; do
-              [ -z "$line" ] || echo "::error::Flutter test context: $line"
-            done
           fi
           mkdir -p "$GITHUB_WORKSPACE/ci-logs"
           if [ -f /tmp/esmairo-flutter-test.log ]; then

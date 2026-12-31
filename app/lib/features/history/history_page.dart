@@ -73,6 +73,7 @@ class _HistoryPageState extends State<HistoryPage> {
                   child: DropdownButtonFormField<String>(
                     key: const ValueKey('history-result-filter'),
                     initialValue: _resultFilter?.name ?? 'all',
+                    isExpanded: true,
                     decoration: InputDecoration(
                       labelText: l10n.translate('result'),
                       border: const OutlineInputBorder(),
@@ -98,6 +99,7 @@ class _HistoryPageState extends State<HistoryPage> {
                   child: DropdownButtonFormField<String>(
                     key: const ValueKey('history-protocol-filter'),
                     initialValue: _protocolFilter ?? 'all',
+                    isExpanded: true,
                     decoration: InputDecoration(
                       labelText: l10n.translate('protocol'),
                       border: const OutlineInputBorder(),
@@ -118,6 +120,7 @@ class _HistoryPageState extends State<HistoryPage> {
                   child: DropdownButtonFormField<String>(
                     key: const ValueKey('history-platform-filter'),
                     initialValue: _platformFilter ?? 'all',
+                    isExpanded: true,
                     decoration: InputDecoration(
                       labelText: l10n.translate('platform'),
                       border: const OutlineInputBorder(),
