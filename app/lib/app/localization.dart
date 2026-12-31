@@ -381,7 +381,9 @@ class AppLocalizations {
     'openvpn': ['OpenVPN', 'OpenVPN', 'OpenVPN'],
     'ikev2': ['IKEv2', 'IKEv2', 'IKEv2'],
     'built-in': ['Built-in', 'پیش‌فرض', 'مدمج'],
+    'builtIn': ['Built-in', 'پیش‌فرض', 'مدمج'],
     'windows (built-in)': ['Windows (built-in)', 'Windows پیش‌فرض', 'الويندوز المدمج'],
+    'l2tp/ipsec': ['L2TP/IPsec', 'L2TP/IPsec', 'L2TP/IPsec'],
     'vpn': ['VPN', 'VPN', 'VPN'],
     'direct': ['Direct', 'مستقیم', 'مباشر'],
     'application': ['Application', 'برنامه', 'التطبيق'],
@@ -856,6 +858,193 @@ class AppLocalizations {
       'Flushing interface {interface}: {error}',
       'پاک کردن رابط {interface} شکست خورد: {error}',
       'فشل تفريغ الواجهة {interface}: {error}',
+    ],
+
+    // Persistent History and protocol capability audit.
+    'history': ['History', 'تاریخچه', 'السجل'],
+    'clear history': ['Clear history', 'پاک کردن تاریخچه', 'مسح السجل'],
+    'search history': ['Search history', 'جست‌وجوی تاریخچه', 'البحث في السجل'],
+    'search history hint': [
+      'Search profile, protocol, result or reason',
+      'جست‌وجوی پروفایل، پروتکل، نتیجه یا دلیل',
+      'ابحث عن الملف أو البروتوكول أو النتيجة أو السبب',
+    ],
+    'result': ['Result', 'نتیجه', 'النتيجة'],
+    'all results': ['All results', 'همه نتایج', 'كل النتائج'],
+    'all protocols': ['All protocols', 'همه پروتکل‌ها', 'كل البروتوكولات'],
+    'all platforms': ['All platforms', 'همه پلتفرم‌ها', 'كل المنصات'],
+    'platform': ['Platform', 'پلتفرم', 'المنصة'],
+    'no history yet. real connection events will appear here.': [
+      'No history yet. Real connection events will appear here.',
+      'هنوز تاریخچه‌ای وجود ندارد. رویدادهای واقعی اتصال اینجا نمایش داده می‌شوند.',
+      'لا يوجد سجل بعد. ستظهر أحداث الاتصال الحقيقية هنا.',
+    ],
+    'clear history?': ['Clear history?', 'تاریخچه پاک شود؟', 'مسح السجل؟'],
+    'this permanently removes {count} history entries.': [
+      'This permanently removes {count} history entries.',
+      'این کار {count} ورودی تاریخچه را برای همیشه حذف می‌کند.',
+      'سيؤدي هذا إلى حذف {count} عنصراً من السجل نهائياً.',
+    ],
+    'history cleared': ['History cleared', 'تاریخچه پاک شد', 'تم مسح السجل'],
+    'history protocol: {protocol}': [
+      'Protocol: {protocol}',
+      'پروتکل: {protocol}',
+      'البروتوكول: {protocol}',
+    ],
+    'history platform: {platform}': [
+      'Platform: {platform}',
+      'پلتفرم: {platform}',
+      'المنصة: {platform}',
+    ],
+    'history start: {start}': [
+      'Start: {start}',
+      'شروع: {start}',
+      'البداية: {start}',
+    ],
+    'history end: {end}': [
+      'End: {end}',
+      'پایان: {end}',
+      'النهاية: {end}',
+    ],
+    'history duration: {duration}': [
+      'Duration: {duration}',
+      'مدت: {duration}',
+      'المدة: {duration}',
+    ],
+    'history failure: {reason}': [
+      'Failure reason: {reason}',
+      'دلیل خطا: {reason}',
+      'سبب الفشل: {reason}',
+    ],
+    'not ended': ['Not ended', 'پایان نیافته', 'لم ينته'],
+    'session still active': [
+      'Session still active',
+      'نشست همچنان فعال است',
+      'الجلسة لا تزال نشطة',
+    ],
+    'failed': ['Failed', 'ناموفق', 'فشل'],
+    'cancelled': ['Cancelled', 'لغو شد', 'أُلغي'],
+    'interrupted': ['Interrupted', 'قطع شد', 'انقطع'],
+    'android': ['Android', 'اندروید', 'أندرويد'],
+    'windows': ['Windows', 'ویندوز', 'ويندوز'],
+    'l2tp-ipsec': ['L2TP/IPsec', 'L2TP/IPsec', 'L2TP/IPsec'],
+    'l2tpipsec': ['L2TP/IPsec', 'L2TP/IPsec', 'L2TP/IPsec'],
+    'sstp': ['SSTP', 'SSTP', 'SSTP'],
+    'softether': ['SoftEther', 'SoftEther', 'SoftEther'],
+    'v2ray': ['V2Ray', 'V2Ray', 'V2Ray'],
+    'operational': ['Operational', 'عملیاتی', 'تشغيل فعلي'],
+    'implemented — verification pending': [
+      'Implemented — verification pending',
+      'پیاده‌سازی شده — انتظار برای تأیید',
+      'مُنفَّذ — بانتظار التحقق',
+    ],
+    'native engine audit': ['Native engine audit', 'بازبینی موتور بومی', 'تدقيق المحرك الأصلي'],
+    'protocol capability audit': [
+      'Protocol capability audit',
+      'بازبینی قابلیت پروتکل‌ها',
+      'تدقيق قدرات البروتوكولات',
+    ],
+    'unsupported profile — connection is blocked': [
+      'Unsupported profile — connection is blocked',
+      'پروفایل پشتیبانی‌نشده — اتصال مسدود است',
+      'ملف غير مدعوم — الاتصال محظور',
+    ],
+    'Disconnect the active tunnel before starting another connection.': [
+      'Disconnect the active tunnel before starting another connection.',
+      'قبل از شروع اتصال دیگر، تونل فعال را قطع کنید.',
+      'افصل النفق النشط قبل بدء اتصال آخر.',
+    ],
+    'Native VPN state stream failed: {error}': [
+      'Native VPN state stream failed: {error}',
+      'جریان وضعیت بومی VPN شکست خورد: {error}',
+      'فشل تدفق حالة VPN الأصلي: {error}',
+    ],
+    'Application restarted before the session ended.': [
+      'Application restarted before the session ended.',
+      'برنامه قبل از پایان نشست راه‌اندازی مجدد شد.',
+      'أعيد تشغيل التطبيق قبل انتهاء الجلسة.',
+    ],
+    'Application restarted during a connection attempt.': [
+      'Application restarted during a connection attempt.',
+      'برنامه در حین تلاش اتصال راه‌اندازی مجدد شد.',
+      'أعيد تشغيل التطبيق أثناء محاولة الاتصال.',
+    ],
+    'native transport status note': [
+      'Only WireGuard has an integrated native packet path in this build. It remains attemptable, but real endpoint traffic has not been verified on a physical device. Other protocols are shown with their actual platform blockers; no simulated connection is created.',
+      'تنها WireGuard مسیر بسته بومی یکپارچه در این نسخه دارد. امکان تلاش وجود دارد اما ترافیک واقعی نقطه پایان روی دستگاه فیزیکی تأیید نشده است. سایر پروتکل‌ها با مانع واقعی پلتفرم نمایش داده می‌شوند و اتصال شبیه‌سازی‌شده ساخته نمی‌شود.',
+      'يحتوي هذا الإصدار على مسار حزم أصلي مدمج لـ WireGuard فقط. يمكن محاولة الاتصال لكن حركة مرور نقطة النهاية الحقيقية لم تتحقق على جهاز فعلي. تُعرض البروتوكولات الأخرى مع عوائق المنصة الفعلية ولا يُنشأ اتصال محاكي.',
+    ],
+
+    // Exact technical blockers shown by the per-platform capability matrix.
+    'Real endpoint traffic has not been verified on a physical device.': [
+      'Real endpoint traffic has not been verified on a physical device.',
+      'ترافیک واقعی نقطه پایان روی دستگاه فیزیکی تأیید نشده است.',
+      'لم يتم التحقق من حركة مرور نقطة النهاية الحقيقية على جهاز فعلي.',
+    ],
+    'OpenVPN is not integrated: ESMAIRO-V does not bundle OpenVPN 3 Core or a native Android tunnel adapter.': [
+      'OpenVPN is not integrated: ESMAIRO-V does not bundle OpenVPN 3 Core or a native Android tunnel adapter.',
+      'OpenVPN یکپارچه نشده است: ESMAIRO-V هسته OpenVPN 3 Core یا آداپتور تونل بومی Android را همراه ندارد.',
+      'OpenVPN غير مدمج: لا يضم ESMAIRO-V نواة OpenVPN 3 Core أو محول نفق أصلي لنظام Android.',
+    ],
+    'OpenVPN is not integrated: ESMAIRO-V does not bundle OpenVPN 3 Core or a native Windows tunnel adapter.': [
+      'OpenVPN is not integrated: ESMAIRO-V does not bundle OpenVPN 3 Core or a native Windows tunnel adapter.',
+      'OpenVPN یکپارچه نشده است: ESMAIRO-V هسته OpenVPN 3 Core یا آداپتور تونل بومی Windows را همراه ندارد.',
+      'OpenVPN غير مدمج: لا يضم ESMAIRO-V نواة OpenVPN 3 Core أو محول نفق أصلي لنظام Windows.',
+    ],
+    'IKEv2/IPsec requires strongSwan and a native tunnel adapter; neither is integrated in ESMAIRO-V.': [
+      'IKEv2/IPsec requires strongSwan and a native tunnel adapter; neither is integrated in ESMAIRO-V.',
+      'IKEv2/IPsec به strongSwan و آداپتور تونل بومی نیاز دارد؛ هیچ‌کدام در ESMAIRO-V یکپارچه نشده‌اند.',
+      'يتطلب IKEv2/IPsec برنامج strongSwan ومحول نفق أصلياً؛ كلاهما غير مدمج في ESMAIRO-V.',
+    ],
+    'IKEv2/IPsec requires a Windows VPNv2 or strongSwan backend and a native adapter; neither is integrated.': [
+      'IKEv2/IPsec requires a Windows VPNv2 or strongSwan backend and a native adapter; neither is integrated.',
+      'IKEv2/IPsec به پشتیبان Windows VPNv2 یا strongSwan و آداپتور بومی نیاز دارد؛ هیچ‌کدام یکپارچه نشده‌اند.',
+      'يتطلب IKEv2/IPsec مزود Windows VPNv2 أو strongSwan ومحولاً أصلياً؛ كلاهما غير مدمج.',
+    ],
+    'L2TP/IPsec is not interchangeable with IKEv2; Android has no official strongSwan L2TP client and no adapter is registered.': [
+      'L2TP/IPsec is not interchangeable with IKEv2; Android has no official strongSwan L2TP client and no adapter is registered.',
+      'L2TP/IPsec با IKEv2 یکسان نیست؛ Android مشتری رسمی strongSwan برای L2TP ندارد و آداپتری ثبت نشده است.',
+      'L2TP/IPsec ليس بديل IKEv2؛ لا يتوفر لـ Android عميل strongSwan رسمي لـ L2TP ولا يوجد محول مسجل.',
+    ],
+    'Windows offers L2TP/IPsec, but no ESMAIRO-V VPNv2 adapter is registered.': [
+      'Windows offers L2TP/IPsec, but no ESMAIRO-V VPNv2 adapter is registered.',
+      'Windows از L2TP/IPsec پشتیبانی می‌کند اما آداپتور VPNv2 برای ESMAIRO-V ثبت نشده است.',
+      'يوفر Windows بروتوكول L2TP/IPsec لكن لا يوجد محول ESMAIRO-V VPNv2 مسجل.',
+    ],
+    'SSTP requires a maintained SSTP client; Android has no official maintained client and no adapter is registered.': [
+      'SSTP requires a maintained SSTP client; Android has no official maintained client and no adapter is registered.',
+      'SSTP به مشتری SSTP نگهداری‌شده نیاز دارد؛ Android مشتری رسمی نگهداری‌شده ندارد و آداپتری ثبت نشده است.',
+      'يتطلب SSTP عميل SSTP صيانة مستمرة؛ لا يتوفر لـ Android عميل رسمي صيانة ولا يوجد محول مسجل.',
+    ],
+    'Windows offers SSTP, but no ESMAIRO-V VPNv2 adapter is registered.': [
+      'Windows offers SSTP, but no ESMAIRO-V VPNv2 adapter is registered.',
+      'Windows از SSTP پشتیبانی می‌کند اما آداپتور VPNv2 برای ESMAIRO-V ثبت نشده است.',
+      'يوفر Windows بروتوكول SSTP لكن لا يوجد محول ESMAIRO-V VPNv2 مسجل.',
+    ],
+    'SoftEther requires a stable official native client; Android has no integrated SoftEther adapter.': [
+      'SoftEther requires a stable official native client; Android has no integrated SoftEther adapter.',
+      'SoftEther به مشتری بومی رسمی پایدار نیاز دارد؛ Android آداپتور یکپارچه SoftEther ندارد.',
+      'يتطلب SoftEther عميل أصلياً رسمياً مستقراً؛ لا يوجد محول SoftEther مدمج لنظام Android.',
+    ],
+    'SoftEther requires the official SoftEther VPN Client or a stable native adapter; none is integrated.': [
+      'SoftEther requires the official SoftEther VPN Client or a stable native adapter; none is integrated.',
+      'SoftEther به SoftEther VPN Client رسمی یا آداپتور بومی پایدار نیاز دارد؛ هیچ‌کدام یکپارچه نشده‌اند.',
+      'يتطلب SoftEther برنامج SoftEther VPN Client الرسمي أو محولاً أصلياً مستقراً؛ كلاهما غير مدمج.',
+    ],
+    'V2Ray-compatible protocols require Xray-core with TUN and a real endpoint test; no adapter is registered.': [
+      'V2Ray-compatible protocols require Xray-core with TUN and a real endpoint test; no adapter is registered.',
+      'پروتکل‌های سازگار با V2Ray به Xray-core با TUN و آزمون واقعی نقطه پایان نیاز دارند؛ آداپتری ثبت نشده است.',
+      'تتطلب البروتوكولات المتوافقة مع V2Ray برنامج Xray-core مع TUN واختباراً حقيقياً لنقطة النهاية؛ لا يوجد محول مسجل.',
+    ],
+    'Windows built-in VPN is only applicable to Windows.': [
+      'Windows built-in VPN is only applicable to Windows.',
+      'VPN پیش‌فرض Windows فقط برای Windows کاربردی است.',
+      'VPN المدمج في Windows مخصص لنظام Windows فقط.',
+    ],
+    'Windows built-in VPN requires a VPNv2 adapter; no built-in backend is registered.': [
+      'Windows built-in VPN requires a VPNv2 adapter; no built-in backend is registered.',
+      'VPN پیش‌فرض Windows به آداپتور VPNv2 نیاز دارد؛ هیچ پشتیبان پیش‌فرضی ثبت نشده است.',
+      'يتطلب VPN المدمج في Windows محول VPNv2؛ لا يوجد مزود مدمج مسجل.',
     ],
   };
 

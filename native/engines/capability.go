@@ -14,6 +14,7 @@ const (
 	ProtocolSSTP      Protocol = "sstp"
 	ProtocolSoftEther Protocol = "softether"
 	ProtocolV2Ray     Protocol = "v2ray"
+	ProtocolBuiltIn   Protocol = "built-in"
 )
 
 // Platform identifies a supported client platform.
@@ -153,6 +154,18 @@ var capabilityMatrix = []Capability{
 		Backend: "Xray-core TUN (V2Ray-compatible)", Engine: EngineUnsupported,
 		OSBackend: OSBackendAvailable,
 		Note:      "TUN and V2Ray-compatible protocols require a real adapter and endpoint test.",
+	},
+	{
+		Protocol: ProtocolBuiltIn, Platform: PlatformAndroid,
+		Backend: "not applicable", Engine: EngineUnsupported,
+		OSBackend: OSBackendPlatformLimited,
+		Note:      "Windows built-in VPN is not applicable to Android.",
+	},
+	{
+		Protocol: ProtocolBuiltIn, Platform: PlatformWindows,
+		Backend: "Windows VPNv2", Engine: EngineUnsupported,
+		OSBackend: OSBackendAvailable,
+		Note:      "Windows offers VPNv2, but no ESMAIRO-V built-in adapter is registered.",
 	},
 }
 

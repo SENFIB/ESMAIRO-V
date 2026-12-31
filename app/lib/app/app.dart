@@ -10,6 +10,7 @@ import 'package:esmairo_v/features/split_tunneling/split_tunneling_page.dart';
 import 'package:esmairo_v/features/rules/rule_manager_page.dart';
 import 'package:esmairo_v/features/network_settings/network_settings_page.dart';
 import 'package:esmairo_v/features/logs/logs_page.dart';
+import 'package:esmairo_v/features/history/history_page.dart';
 import 'package:esmairo_v/features/about/about_page.dart';
 import 'package:esmairo_v/shared/widgets/common.dart';
 
@@ -65,6 +66,7 @@ class _AppShellState extends State<AppShell> {
     _NavItem(icon: Icons.call_split_rounded, label: 'Split Tunnel', page: SplitTunnelingPage()),
     _NavItem(icon: Icons.rule_folder_rounded, label: 'Rules', page: RuleManagerPage()),
     _NavItem(icon: Icons.settings_ethernet_rounded, label: 'Network', page: NetworkSettingsPage()),
+    _NavItem(icon: Icons.history_rounded, label: 'History', page: HistoryPage()),
     _NavItem(icon: Icons.article_rounded, label: 'Logs', page: LogsPage()),
     _NavItem(icon: Icons.info_rounded, label: 'About', page: AboutPage()),
   ];

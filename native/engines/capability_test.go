@@ -11,6 +11,7 @@ func TestCapabilityMatrixCoversRequestedProtocolsOnBothPlatforms(t *testing.T) {
 		ProtocolSSTP,
 		ProtocolSoftEther,
 		ProtocolV2Ray,
+		ProtocolBuiltIn,
 	}
 	platforms := []Platform{PlatformAndroid, PlatformWindows}
 	for _, protocol := range protocols {
@@ -44,6 +45,18 @@ func TestOperationalClaimRequiresVerifiedTraffic(t *testing.T) {
 	openVPN, ok := Lookup(ProtocolOpenVPN, PlatformWindows)
 	if !ok || CanAttempt(openVPN) {
 		t.Fatal("an unsupported OpenVPN engine must not be offered as connectable")
+	}
+}
+
+func TestOnlyRegisteredNativeEngineCanBeAttempted(t *testing.T) {
+	for _, capability := range Capabilities() {
+		expected := capability.Protocol == ProtocolWireGuard
+		if CanAttempt(capability) != expected {
+			t.Fatalf("unexpected attemptability for %s/%s: %+v", capability.Protocol, capability.Platform, capability)
+		}
+		if capability.Engine == EngineUnsupported && capability.TrafficVerified {
+			t.Fatalf("unsupported engine claims verified traffic: %+v", capability)
+		}
 	}
 }
 

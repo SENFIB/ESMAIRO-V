@@ -5,15 +5,53 @@ enum VpnProvider {
   windowsBuiltIn('Windows (built-in)'),
   wireguard('WireGuard'),
   openvpn('OpenVPN'),
-  ikev2('IKEv2');
+  ikev2('IKEv2'),
+  l2tpIpsec('L2TP/IPsec'),
+  sstp('SSTP'),
+  softether('SoftEther'),
+  v2ray('V2Ray');
 
   const VpnProvider(this.label);
   final String label;
 }
 
-/// The actual tunnel protocol. A protocol is only shown in the UI when its
-/// native engine is implemented (see VpnEngineRegistry).
-enum VpnType { wireguard, openvpn, ikev2, builtIn }
+/// The actual tunnel protocol. Unsupported values remain in the audit model so
+/// saved/imported profiles can be shown honestly; they are not connectable.
+enum VpnType {
+  wireguard,
+  openvpn,
+  ikev2,
+  l2tpIpsec,
+  sstp,
+  softether,
+  v2ray,
+  builtIn,
+}
+
+extension VpnTypeProfileX on VpnType {
+  /// Stable JSON/history identifier. Do not derive this from DisplayLanguage.
+  String get protocolId => switch (this) {
+        VpnType.wireguard => 'wireguard',
+        VpnType.openvpn => 'openvpn',
+        VpnType.ikev2 => 'ikev2',
+        VpnType.l2tpIpsec => 'l2tp-ipsec',
+        VpnType.sstp => 'sstp',
+        VpnType.softether => 'softether',
+        VpnType.v2ray => 'v2ray',
+        VpnType.builtIn => 'built-in',
+      };
+
+  String get displayName => switch (this) {
+        VpnType.wireguard => 'WireGuard',
+        VpnType.openvpn => 'OpenVPN',
+        VpnType.ikev2 => 'IKEv2',
+        VpnType.l2tpIpsec => 'L2TP/IPsec',
+        VpnType.sstp => 'SSTP',
+        VpnType.softether => 'SoftEther',
+        VpnType.v2ray => 'V2Ray',
+        VpnType.builtIn => 'Built-in',
+      };
+}
 
 class WireGuardConfig {
   final String privateKey;

@@ -1,3 +1,4 @@
+import 'package:esmairo_v/core/engine/protocol_capability.dart';
 import 'package:esmairo_v/core/models/connection_state.dart';
 import 'package:esmairo_v/core/models/network_settings.dart';
 import 'package:esmairo_v/core/models/split_rule.dart';
@@ -33,15 +34,21 @@ abstract class VpnEngine {
 class VpnEngineRegistry {
   VpnEngineRegistry._();
 
-  static final Set<VpnType> _implemented = {
-    // Only advertise engines whose native packet path is implemented. OpenVPN,
-    // IKEv2 and the Windows built-in backend remain unavailable until their real
-    // engines are integrated; selecting one must not produce a fake connection.
-    VpnType.wireguard,
-  };
+  /// Backwards-compatible registry query for callers which only need to know
+  /// whether a protocol has an implementation on a supported target. Platform
+  /// specific connection decisions must use [isImplementedOn].
+  static bool isImplemented(VpnType type) =>
+      VpnProtocolCapabilities.isImplemented(type.protocolId, VpnPlatform.android) ||
+      VpnProtocolCapabilities.isImplemented(type.protocolId, VpnPlatform.windows);
 
-  static bool isImplemented(VpnType type) => _implemented.contains(type);
+  static bool isImplementedOn(VpnType type, VpnPlatform? platform) {
+    if (platform == null) return false;
+    return VpnProtocolCapabilities.isImplemented(type.protocolId, platform);
+  }
 
   static List<VpnType> available() =>
       VpnType.values.where(isImplemented).toList();
+
+  static List<VpnType> availableOn(VpnPlatform? platform) =>
+      VpnType.values.where((type) => isImplementedOn(type, platform)).toList();
 }

@@ -9,6 +9,7 @@ import 'package:esmairo_v/core/models/connection_state.dart';
 import 'package:esmairo_v/core/models/log_entry.dart';
 import 'package:esmairo_v/data/platform/native_vpn_bridge.dart';
 import 'package:esmairo_v/data/repositories/connection_controller.dart';
+import 'package:esmairo_v/data/repositories/history_store.dart';
 import 'package:esmairo_v/data/repositories/profile_repository.dart';
 import 'package:esmairo_v/data/repositories/split_tunnel_store.dart';
 import 'package:esmairo_v/data/storage/settings_store.dart';
@@ -25,6 +26,8 @@ Future<void> _pumpApp(
   await profiles.init();
   final split = SplitTunnelStore();
   await split.init();
+  final history = HistoryStore();
+  await history.init();
   // Keep native IPC out of widget tests. An unmocked EventChannel would fail
   // before the localization assertions can run.
   final NativeVpnBridge bridge = _FakeNativeVpnBridge();
@@ -34,6 +37,7 @@ Future<void> _pumpApp(
     profiles: profiles,
     split: split,
     settings: settings,
+    history: history,
   );
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
@@ -45,6 +49,7 @@ Future<void> _pumpApp(
         ChangeNotifierProvider.value(value: settings),
         ChangeNotifierProvider.value(value: profiles),
         ChangeNotifierProvider.value(value: split),
+        ChangeNotifierProvider.value(value: history),
         Provider.value(value: bridge),
         ChangeNotifierProvider.value(value: connection),
       ],
@@ -78,9 +83,9 @@ Future<void> _pumpFrame(WidgetTester tester) async {
 }
 
 const _navigationLabels = <String, List<String>>{
-  'en': ['Dashboard', 'Connections', 'Split Tunnel', 'Rules', 'Network', 'Logs', 'About'],
-  'fa': ['داشبورد', 'اتصالات', 'تونل تقسیم‌شده', 'قوانین', 'شبکه', 'لاگ‌ها', 'درباره'],
-  'ar': ['لوحة التحكم', 'الاتصالات', 'النفق المجزأ', 'القواعد', 'الشبكة', 'السجلات', 'حول'],
+  'en': ['Dashboard', 'Connections', 'Split Tunnel', 'Rules', 'Network', 'History', 'Logs', 'About'],
+  'fa': ['داشبورد', 'اتصالات', 'تونل تقسیم‌شده', 'قوانین', 'شبکه', 'تاریخچه', 'لاگ‌ها', 'درباره'],
+  'ar': ['لوحة التحكم', 'الاتصالات', 'النفق المجزأ', 'القواعد', 'الشبكة', 'السجل', 'السجلات', 'حول'],
 };
 
 Future<void> _tapNavigationLabel(
@@ -273,7 +278,7 @@ void main() {
     for (final language in ['en', 'fa', 'ar']) {
       await _pumpApp(tester, language);
       expect(find.byType(NavigationRail), findsOneWidget);
-      for (var index = 0; index < 7; index++) {
+      for (var index = 0; index < _navigationLabels[language]!.length; index++) {
         await _tapNavigationLabel(
           tester,
           NavigationRail,
@@ -301,6 +306,7 @@ void main() {
       _expectDirection(tester, TextDirection.rtl);
     }
     await _tapNavigationLabel(tester, NavigationBar, 'المزيد');
+    expect(find.text('السجل'), findsWidgets);
     expect(find.text('السجلات'), findsWidgets);
     expect(find.text('حول'), findsWidgets);
     expect(tester.takeException(), isNull);

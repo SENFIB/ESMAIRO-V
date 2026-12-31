@@ -35,6 +35,15 @@ class NativeVpnBridge {
   /// Native rule capabilities are deliberately conservative. The pure Dart
   /// resolver supports more combinations than these OS backends can enforce.
   bool get _isAndroid => defaultTargetPlatform == TargetPlatform.android;
+
+  /// Canonical platform identifier persisted with real connection events.
+  /// Unknown hosts are deliberately not labelled as Android or Windows.
+  String get platform => _isWindows
+      ? 'windows'
+      : _isAndroid
+          ? 'android'
+          : 'unknown';
+
   bool get supportsAppRules => _isAndroid;
   bool get supportsDomainRules => false;
   bool get supportsNetworkRules => _isAndroid || _isWindows;
@@ -155,8 +164,20 @@ class NativeVpnBridge {
       return _windowsProcess.stateStream.map(_parseState);
     }
     return _stateChannel.receiveBroadcastStream().map((e) {
-      final map = jsonDecode(jsonEncode(e)) as Map<String, dynamic>;
-      return _parseState(map);
+      if (e == null) {
+        return const ConnectionStateData(
+          status: ConnectionStatus.error,
+          errorMessage: 'Empty native VPN state event',
+        );
+      }
+      final decoded = jsonDecode(jsonEncode(e));
+      if (decoded is! Map) {
+        return const ConnectionStateData(
+          status: ConnectionStatus.error,
+          errorMessage: 'Invalid native VPN state event',
+        );
+      }
+      return _parseState(Map<String, dynamic>.from(decoded));
     });
   }
 
@@ -165,8 +186,10 @@ class NativeVpnBridge {
       return _windowsProcess.statsStream.map(_parseStats);
     }
     return _statsChannel.receiveBroadcastStream().map((e) {
-      final map = jsonDecode(jsonEncode(e)) as Map<String, dynamic>;
-      return _parseStats(map);
+      if (e == null) return const TransferStats();
+      final decoded = jsonDecode(jsonEncode(e));
+      if (decoded is! Map) return const TransferStats();
+      return _parseStats(Map<String, dynamic>.from(decoded));
     });
   }
 

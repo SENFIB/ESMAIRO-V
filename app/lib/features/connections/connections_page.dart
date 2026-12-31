@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:esmairo_v/app/localization.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
+import 'package:esmairo_v/core/engine/protocol_capability.dart';
 import 'package:esmairo_v/core/engine/vpn_engine.dart';
 import 'package:esmairo_v/core/models/vpn_profile.dart';
 import 'package:esmairo_v/data/repositories/connection_controller.dart';
@@ -51,6 +52,10 @@ class ConnectionsPage extends StatelessWidget {
               itemBuilder: (_, i) {
                 final p = repo.profiles[i];
                 final active = conn.state.serverName == p.name && conn.isConnected;
+                final targetPlatform = VpnProtocolCapabilities.currentPlatform;
+                final implemented = targetPlatform == null
+                    ? VpnEngineRegistry.isImplemented(p.vpnType)
+                    : VpnEngineRegistry.isImplementedOn(p.vpnType, targetPlatform);
                 return Card(
                   child: ListTile(
                     leading: Icon(
@@ -69,13 +74,26 @@ class ConnectionsPage extends StatelessWidget {
                         if (p.isDefault) const Pill(label: 'default', color: Colors.blue),
                       ],
                     ),
-                    subtitle: AppText(
-                      'profile subtitle',
-                      args: {
-                        'provider': localizations.translate(p.provider.label),
-                        'type': localizations.translate(p.vpnType.name),
-                        'server': p.server,
-                      },
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        AppText(
+                          'profile subtitle',
+                          args: {
+                            'provider': localizations.translate(p.provider.label),
+                            'type': localizations.translate(p.vpnType.protocolId),
+                            'server': p.server,
+                          },
+                        ),
+                        if (!implemented)
+                          AppText(
+                            'unsupported profile — connection is blocked',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                              fontSize: 12,
+                            ),
+                          ),
+                      ],
                     ),
                     trailing: PopupMenuButton<String>(
                       tooltip: localizations.translate('connection actions'),
@@ -93,11 +111,18 @@ class ConnectionsPage extends StatelessWidget {
                           repo.setDefault(p.id);
                         }
                       },
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'connect', child: AppText('Connect')),
-                        PopupMenuItem(value: 'edit', child: AppText('Edit')),
-                        PopupMenuItem(value: 'default', child: AppText('Set as default')),
-                        PopupMenuItem(value: 'delete', child: AppText('Delete')),
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: 'connect',
+                          enabled: implemented,
+                          child: AppText('Connect'),
+                        ),
+                        const PopupMenuItem(value: 'edit', child: AppText('Edit')),
+                        const PopupMenuItem(
+                          value: 'default',
+                          child: AppText('Set as default'),
+                        ),
+                        const PopupMenuItem(value: 'delete', child: AppText('Delete')),
                       ],
                     ),
                     onLongPress: () => repo.setDefault(p.id),
@@ -305,7 +330,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
                 'VPN Type',
                 _type,
                 VpnType.values,
-                (e) => VpnEngineRegistry.isImplemented(e) ? e.name : 'protocol option',
+                (e) => e.protocolId,
                 (v) => setState(() {
                   _type = v;
                   _provider = _providerForType(v);
@@ -313,8 +338,9 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
                   _errorArgs = const {};
                 }),
                 argsOf: (e) => {
-                  'protocol': AppLocalizations.of(context).translate(e.name),
+                  'protocol': AppLocalizations.of(context).translate(e.protocolId),
                 },
+                enabledOf: VpnEngineRegistry.isImplemented,
               ),
               if (_type != VpnType.wireguard) ...[
                 _field('Username', _user),
@@ -361,11 +387,20 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
         ];
       case VpnType.openvpn:
       case VpnType.ikev2:
+      case VpnType.l2tpIpsec:
+      case VpnType.sstp:
+      case VpnType.softether:
+      case VpnType.v2ray:
       case VpnType.builtIn:
+        final platform = VpnProtocolCapabilities.currentPlatform;
+        final capability = platform == null
+            ? null
+            : VpnProtocolCapabilities.find(_type.protocolId, platform);
         return [
-          const AppText(
-            'This engine is not implemented. It cannot be saved as an active connection or reported as connected.',
-            style: TextStyle(fontWeight: FontWeight.w600),
+          AppText(
+            capability?.blocker ??
+                'This engine is not implemented. It cannot be saved as an active connection or reported as connected.',
+            style: const TextStyle(fontWeight: FontWeight.w600),
           ),
         ];
     }
@@ -392,6 +427,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     String Function(T) labelOf,
     ValueChanged<T> onChanged, {
     Map<String, String> Function(T)? argsOf,
+    bool Function(T)? enabledOf,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -405,6 +441,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
             .map(
               (e) => DropdownMenuItem(
                 value: e,
+                enabled: enabledOf?.call(e) ?? true,
                 child: AppText(labelOf(e), args: argsOf?.call(e) ?? const {}),
               ),
             )
@@ -418,6 +455,10 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
         VpnType.wireguard => VpnProvider.wireguard,
         VpnType.openvpn => VpnProvider.openvpn,
         VpnType.ikev2 => VpnProvider.ikev2,
+        VpnType.l2tpIpsec => VpnProvider.l2tpIpsec,
+        VpnType.sstp => VpnProvider.sstp,
+        VpnType.softether => VpnProvider.softether,
+        VpnType.v2ray => VpnProvider.v2ray,
         VpnType.builtIn => VpnProvider.windowsBuiltIn,
       };
 
@@ -429,8 +470,16 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
   }
 
   Future<void> _save() async {
-    if (!VpnEngineRegistry.isImplemented(_type)) {
-      _showError('This engine is not implemented and cannot be connected.');
+    final targetPlatform = VpnProtocolCapabilities.currentPlatform;
+    if (!VpnEngineRegistry.isImplementedOn(_type, targetPlatform) &&
+        !(targetPlatform == null && VpnEngineRegistry.isImplemented(_type))) {
+      final capability = targetPlatform == null
+          ? null
+          : VpnProtocolCapabilities.find(_type.protocolId, targetPlatform);
+      _showError(
+        capability?.blocker ??
+            'This engine is not implemented and cannot be connected.',
+      );
       return;
     }
     final name = _name.text.trim();

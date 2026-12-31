@@ -194,11 +194,23 @@ class WindowsVpnProcess {
     final message = Map<String, dynamic>.from(decoded);
     final event = message['event'] as String?;
     if (event == 'state') {
-      _stateController.add(Map<String, dynamic>.from(message['state'] as Map? ?? {}));
+      final state = message['state'];
+      if (state is! Map) {
+        _stateController.add({
+          'status': 'error',
+          'errorMessage': 'Invalid state payload from Windows VPN helper',
+          'activeProtocol': 'wireguard',
+        });
+        return;
+      }
+      _stateController.add(Map<String, dynamic>.from(state));
       return;
     }
     if (event == 'stats') {
-      _statsController.add(Map<String, dynamic>.from(message['stats'] as Map? ?? {}));
+      final stats = message['stats'];
+      if (stats is Map) {
+        _statsController.add(Map<String, dynamic>.from(stats));
+      }
       return;
     }
     final id = (message['id'] as num?)?.toInt();
