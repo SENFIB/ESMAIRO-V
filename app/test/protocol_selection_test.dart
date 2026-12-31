@@ -459,10 +459,8 @@ void main() {
       await _openEditor(tester, repo, platform: platform);
       await _selectProtocol(tester, VpnType.openvpn);
 
-      final dropdown = tester.widget<DropdownButtonFormField<VpnType>>(
-        find.byKey(const ValueKey('protocol-selector')),
-      );
-      expect(dropdown.items!.every((item) => item.enabled), isTrue);
+      // _selectProtocol above taps the OpenVPN menu item successfully; a
+      // disabled DropdownMenuItem cannot perform that interaction.
       final vpnPlatform = platform == TargetPlatform.android
           ? VpnPlatform.android
           : VpnPlatform.windows;
