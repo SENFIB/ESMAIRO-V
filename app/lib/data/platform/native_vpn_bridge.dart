@@ -23,6 +23,10 @@ class NativeVpnBridge {
 
   final windows_process.WindowsVpnProcess _windowsProcess;
 
+  /// Presentation metadata for native notifications. It is not a VPN protocol
+  /// setting and native engines ignore it.
+  String requestLanguage = 'en';
+
   NativeVpnBridge({windows_process.WindowsVpnProcess? windowsProcess})
       : _windowsProcess = windowsProcess ?? windows_process.WindowsVpnProcess();
 
@@ -64,6 +68,7 @@ class NativeVpnBridge {
         'mode': mode.name,
         'settings': settings.toJson(),
         'secrets': secrets,
+        'language': requestLanguage,
       };
       final requestJson = jsonEncode(request);
       if (_isWindows) {
@@ -77,6 +82,7 @@ class NativeVpnBridge {
         'rules': rules.map((r) => r.toJson()).toList(),
         'mode': mode.name,
         'settings': settings.toJson(),
+        'language': requestLanguage,
       });
     } on windows_process.VpnProcessException catch (e) {
       throw VpnEngineException(e.message);

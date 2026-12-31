@@ -437,13 +437,13 @@ class AppLocalizations {
     ],
     'no rules yet. add them from the split tunneling tab.': [
       'No rules yet. Add them from the Split Tunneling tab.',
-      'هنوز قاعده‌ای وجود ندارد. از تب Split Tunneling آن‌ها را اضافه کنید.',
-      'لا توجد قواعد بعد. أضفها من تبويب Split Tunneling.',
+      'هنوز قاعده‌ای وجود ندارد. از تب تونل تقسیم‌شده آن‌ها را اضافه کنید.',
+      'لا توجد قواعد بعد. أضفها من تبويب النفق المجزأ.',
     ],
     'rule resolver (live test)': ['Rule resolver (live test)', 'ارزیاب قوانین (آزمون زنده)', 'محلّل القواعد (اختبار مباشر)'],
     'enter a flow context and see the real engine decision.': [
       'Enter a flow context and see the real engine decision.',
-      'یک context جریان وارد کنید تا تصمیم واقعی موتور را ببینید.',
+      'یک زمینه جریان وارد کنید تا تصمیم واقعی موتور را ببینید.',
       'أدخل سياق تدفق لترى قرار المحرك الفعلي.',
     ],
     'app (package / exe)': ['App (package / exe)', 'برنامه (package / exe)', 'التطبيق (الحزمة / exe)'],
@@ -544,8 +544,8 @@ class AppLocalizations {
     ],
     'note: native vpn transport (wireguard / openvpn / ikev2 packet path) requires the platform sdk, administrator/root privileges, a vpn server and a real device. the split-tunneling decision engine is pure dart and fully unit-tested. see test_report.md for the honest validation matrix.': [
       'Note: Native VPN transport (WireGuard / OpenVPN / IKEv2 packet path) requires the platform SDK, administrator/root privileges, a VPN server and a real device. The split-tunneling decision engine is pure Dart and fully unit-tested. See TEST_REPORT.md for the honest validation matrix.',
-      'توجه: انتقال بومی VPN (مسیر بسته WireGuard / OpenVPN / IKEv2) به SDK پلتفرم، دسترسی administrator/root، سرور VPN و دستگاه واقعی نیاز دارد. تصمیم‌گیر split tunneling به‌صورت pure Dart و کاملاً unit-tested است. برای ماتریس صادق اعتبارسنجی، TEST_REPORT.md را ببینید.',
-      'ملاحظة: يتطلب نقل VPN الأصلي (مسار حزم WireGuard / OpenVPN / IKEv2) حزمة SDK للمنصة وصلاحيات administrator/root وخادماً VPN وجهازاً فعلياً. محرك قرار Split Tunneling بـ pure Dart ومختبر بالكامل. راجع TEST_REPORT.md لمصفوفة التحقق الصادقة.',
+      'توجه: انتقال بومی VPN (مسیر بسته WireGuard / OpenVPN / IKEv2) به SDK پلتفرم، دسترسی مدیر سیستم/ریشه، سرور VPN و دستگاه واقعی نیاز دارد. تصمیم‌گیر تونل تقسیم‌شده به‌صورت Dart خالص و کاملاً آزمون واحد شده است. برای ماتریس صادق اعتبارسنجی، TEST_REPORT.md را ببینید.',
+      'ملاحظة: يتطلب نقل VPN الأصلي (مسار حزم WireGuard / OpenVPN / IKEv2) حزمة SDK للمنصة وصلاحيات المدير/الجذر وخادماً VPN وجهازاً فعلياً. محرك قرار النفق المجزأ بـ Dart النقي ومختبر بالكامل. راجع TEST_REPORT.md لمصفوفة التحقق الصادقة.',
     ],
 
     // Logs and connection events.
@@ -597,7 +597,7 @@ class AppLocalizations {
     ],
     'native vpn engine error: {error}. build the android or windows target with the native engine to connect.': [
       'Native VPN engine error: {error}. Build the Android or Windows target with the native engine to connect.',
-      'خطای موتور بومی VPN: {error}. برای اتصال، هدف Android یا Windows را با موتور بومی build کنید.',
+      'خطای موتور بومی VPN: {error}. برای اتصال، هدف Android یا Windows را با موتور بومی کامپایل کنید.',
       'خطأ محرك VPN الأصلي: {error}. للاتصال، ابنِ هدف Android أو Windows مع المحرك الأصلي.',
     ],
     'native vpn engine is not available on this platform. run on android or windows with the native backend compiled in.': [
@@ -625,8 +625,8 @@ class AppLocalizations {
     ],
     'android supports app rules and prioritized ip/cidr/range vpn or direct routes. domain rules and mixed app/network rules require a forwarding engine and are rejected. kill switch and dns leak protection require an unbroken full tunnel.': [
       'Android supports app rules and prioritized IP/CIDR/range VPN or direct routes. Domain rules and mixed app/network rules require a forwarding engine and are rejected. Kill Switch and DNS leak protection require an unbroken full tunnel.',
-      'Android از قوانین برنامه و مسیرهای اولویت‌دار IP/CIDR/bازه برای VPN یا مستقیم پشتیبانی می‌کند. قوانین دامنه و برنامه/شبکه ترکیبی به موتور forwarding نیاز دارند و رد می‌شوند. Kill Switch و حفاظت نشت DNS به تونل کامل بدون وقفه نیاز دارند.',
-      'يدعم Android قواعد التطبيقات ومسارات IP/CIDR/Nطاق ذات الأولوية عبر VPN أو مباشرة. تتطلب قواعد النطاق والتطبيقات/الشبكة المختلطة محرك forwarding وتُرفض. يتطلب مفتاح القطع والحماية من تسرب DNS نفقاً كاملاً بلا انقطاع.',
+      'Android از قوانین برنامه و مسیرهای اولویت‌دار IP/CIDR/بازه برای VPN یا مستقیم پشتیبانی می‌کند. قوانین دامنه و برنامه/شبکه ترکیبی به موتور مسیریابی نیاز دارند و رد می‌شوند. کلید قطع و حفاظت نشت DNS به تونل کامل بدون وقفه نیاز دارند.',
+      'يدعم Android قواعد التطبيقات ومسارات IP/CIDR/النطاق ذات الأولوية عبر VPN أو مباشرة. تتطلب قواعد النطاق والتطبيقات/الشبكة المختلطة محرك التوجيه وتُرفض. يتطلب مفتاح القطع والحماية من تسرب DNS نفقاً كاملاً بلا انقطاع.',
     ],
     'native routing is available only on android and windows.': [
       'Native routing is available only on Android and Windows.',
@@ -666,12 +666,12 @@ class AppLocalizations {
     ],
     'windows vpn transport is disposed': [
       'Windows VPN transport is disposed',
-      'انتقال VPN ویندوز dispose شد',
+      'انتقال VPN ویندوز بسته شد',
       'تم التخلص من نقل VPN لنظام Windows',
     ],
     'windows vpn transport disposed': [
       'Windows VPN transport disposed',
-      'انتقال VPN ویندوز dispose شد',
+      'انتقال VPN ویندوز بسته شد',
       'تم التخلص من نقل VPN لنظام Windows',
     ],
     'no in-memory windows connection request is available': [
@@ -740,7 +740,7 @@ class AppLocalizations {
     ],
     'disconnect the active tunnel or its kill switch before reconnecting': [
       'Disconnect the active tunnel or its Kill Switch before reconnecting',
-      'قبل از اتصال مجدد، تونل فعال یا Kill Switch آن را قطع کنید',
+      'قبل از اتصال مجدد، تونل فعال یا کلید قطع آن را قطع کنید',
       'افصل النفق النشط أو مفتاح القطع قبل إعادة الاتصال',
     ],
     'vpn service.establish() returned null; vpn permission is required': [
@@ -750,7 +750,7 @@ class AppLocalizations {
     ],
     'could not duplicate the vpn descriptor': [
       'Could not duplicate the VPN descriptor',
-      'تکثیر descriptor VPN ممکن نشد',
+      'تکثیر توصیفگر VPN ممکن نشد',
       'تعذر نسخ توصيف VPN',
     ],
     'official wireguard engine failed to start (code {code})': [
@@ -758,20 +758,20 @@ class AppLocalizations {
       'راه‌اندازی موتور رسمی WireGuard شکست خورد (کد {code})',
       'فشل بدء محرك WireGuard الرسمي (الرمز {code})',
     ],
-    'kill switch remains active': ['Kill Switch remains active', 'Kill Switch همچنان فعال است', 'مفتاح القطع لا يزال نشطاً'],
+    'kill switch remains active': ['Kill Switch remains active', 'کلید قطع همچنان فعال است', 'مفتاح القطع لا يزال نشطاً'],
     'network changed; kill switch remains active': [
       'Network changed; Kill Switch remains active',
-      'شبکه تغییر کرد؛ Kill Switch همچنان فعال است',
+      'شبکه تغییر کرد؛ کلید قطع همچنان فعال است',
       'تغيّرت الشبكة؛ مفتاح القطع لا يزال نشطاً',
     ],
     'network changed; kill switch remains active; reconnect manually': [
       'Network changed; Kill Switch remains active; reconnect manually',
-      'شبکه تغییر کرد؛ Kill Switch فعال است؛ دستی reconnect کنید',
+      'شبکه تغییر کرد؛ کلید قطع فعال است؛ دستی اتصال مجدد کنید',
       'تغيّرت الشبكة؛ مفتاح القطع نشط؛ أعد الاتصال يدوياً',
     ],
     'vpn service stopped; kill switch blackhole remains active': [
       'VPN service stopped; Kill Switch blackhole remains active',
-      'سرویس VPN متوقف شد؛ blackhole کلید قطع همچنان فعال است',
+      'سرویس VPN متوقف شد؛ مسدودسازی کلید قطع همچنان فعال است',
       'توقفت خدمة VPN؛ يظل مفتاح القطع نشطاً',
     ],
     'network change reconnect failed: {error}': [
@@ -786,7 +786,7 @@ class AppLocalizations {
     ],
     'no pre-tunnel route to wireguard endpoint {endpoint}; refusing to connect': [
       'No pre-tunnel route to WireGuard endpoint {endpoint}; refusing to connect',
-      'مسیر پیش از تونل به endpoint WireGuard {endpoint} وجود ندارد؛ اتصال لغو شد',
+      'مسیر پیش از تونل به نقطه پایانی WireGuard ({endpoint}) وجود ندارد؛ اتصال لغو شد',
       'لا يوجد مسار قبل النفق إلى {endpoint}؛ يرفض الاتصال',
     ],
     'cannot inspect the pre-tunnel route table: {error}': [
@@ -796,7 +796,7 @@ class AppLocalizations {
     ],
     'windows udp bind does not support interface pinning; refusing to connect': [
       'Windows UDP bind does not support interface pinning; refusing to connect',
-      'Windows UDP bind از pinning interface پشتیبانی نمی‌کند؛ اتصال لغو شد',
+      'Windows UDP bind از ثابت‌سازی رابط پشتیبانی نمی‌کند؛ اتصال لغو شد',
       'لا يدعم ربط UDP في Windows تثبيت الواجهة؛ يرفض الاتصال',
     ],
     'socket is unavailable: {error}': [
@@ -811,12 +811,12 @@ class AppLocalizations {
     ],
     'disabling wfp kill switch: {error}': [
       'Disabling WFP Kill Switch: {error}',
-      'غیرفعال کردن Kill Switch WFP شکست خورد: {error}',
+      'غیرفعال کردن کلید قطع WFP شکست خورد: {error}',
       'فشل تعطيل مفتاح القطع WFP: {error}',
     ],
     'flushing interface {interface}: {error}': [
       'Flushing interface {interface}: {error}',
-      'پاک کردن interface {interface} شکست خورد: {error}',
+      'پاک کردن رابط {interface} شکست خورد: {error}',
       'فشل تفريغ الواجهة {interface}: {error}',
     ],
   };

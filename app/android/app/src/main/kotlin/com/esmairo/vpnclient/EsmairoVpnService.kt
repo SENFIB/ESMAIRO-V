@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.net.VpnService
 import android.os.Build
 import android.os.Handler
@@ -17,9 +18,11 @@ import androidx.core.app.NotificationCompat
 import com.wireguard.config.Config
 import com.wireguard.config.InetAddresses
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.FileInputStream
 import java.net.InetAddress
 import java.time.Instant
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -66,8 +69,12 @@ class EsmairoVpnService : VpnService() {
         }
         val requestJson = intent.getStringExtra(EXTRA_REQUEST_JSON)
             ?: intent.getStringExtra("requestJson")
+        val language = languageFromRequest(requestJson)
         if (requestJson.isNullOrBlank()) {
-            startVpnForeground(buildNotification("Invalid connection request"))
+            startVpnForeground(buildNotification(
+                notificationText(R.string.vpn_notification_invalid_request, language),
+                language,
+            ))
             emitState("error", errorMessage = "Missing native connection request")
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -79,7 +86,10 @@ class EsmairoVpnService : VpnService() {
         }
         lastRequestJson = requestJson
         cleanStop = false
-        startVpnForeground(buildNotification("Connecting…"))
+        startVpnForeground(buildNotification(
+            notificationText(R.string.vpn_notification_connecting, language),
+            language,
+        ))
         emitState("connecting")
         executor.execute { establish(requestJson) }
         // Never restart into a null intent: doing so could discard the only
@@ -435,10 +445,16 @@ class EsmairoVpnService : VpnService() {
                 )
                 // Keep the foreground service and its blackhole fd alive. This
                 // is deliberately not reported as a healthy connection.
-                mainHandler.post { buildNotification("Kill Switch active" ).let { notification ->
-                    val manager = getSystemService(NotificationManager::class.java)
-                    manager?.notify(NOTIF_ID, notification)
-                } }
+                val language = currentRequest?.language ?: "en"
+                mainHandler.post {
+                    buildNotification(
+                        notificationText(R.string.vpn_notification_kill_switch_active, language),
+                        language,
+                    ).let { notification ->
+                        val manager = getSystemService(NotificationManager::class.java)
+                        manager?.notify(NOTIF_ID, notification)
+                    }
+                }
             } else {
                 stopEngineAndBlackhole(restoreNetwork = true)
                 emitState("error", errorMessage = reason)
@@ -656,17 +672,39 @@ class EsmairoVpnService : VpnService() {
         }
     }
 
-    private fun buildNotification(text: String): Notification {
-        val launch = packageManager.getLaunchIntentForPackage(packageName)
-            ?: Intent(this, MainActivity::class.java)
+    private fun languageFromRequest(requestJson: String?): String {
+        if (requestJson.isNullOrBlank()) return "en"
+        val language = runCatching {
+            JSONObject(requestJson).optString("language", "en")
+        }.getOrDefault("en")
+        return if (language in setOf("en", "fa", "ar")) language else "en"
+    }
+
+    private fun localizedContext(language: String): Context {
+        val locale = Locale.forLanguageTag(
+            if (language in setOf("en", "fa", "ar")) language else "en",
+        )
+        val configuration = Configuration(resources.configuration)
+        configuration.setLocale(locale)
+        configuration.setLayoutDirection(locale)
+        return createConfigurationContext(configuration)
+    }
+
+    private fun notificationText(resource: Int, language: String): String =
+        localizedContext(language).getString(resource)
+
+    private fun buildNotification(text: String, language: String = "en"): Notification {
+        val context = localizedContext(language)
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?: Intent(context, MainActivity::class.java)
         val pending = PendingIntent.getActivity(
-            this,
+            context,
             0,
             launch,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("ESMAIRO-V")
+        return NotificationCompat.Builder(context, CHANNEL_ID)
+            .setContentTitle(context.getString(R.string.app_name))
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
             .setContentIntent(pending)

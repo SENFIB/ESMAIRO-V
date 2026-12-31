@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ESMAIRO-V</string>
+    <string name="vpn_notification_connecting">جارٍ الاتصال…</string>
+    <string name="vpn_notification_invalid_request">طلب اتصال غير صالح</string>
+    <string name="vpn_notification_kill_switch_active">مفتاح القطع نشط</string>
+</resources>

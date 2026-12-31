@@ -103,6 +103,7 @@ class ConnectionController extends ChangeNotifier {
           secrets['presharedKey'] = profile.wireguard!.presharedKey;
         }
       }
+      bridge.requestLanguage = settings.locale.languageCode;
       await bridge.connect(
         profile: profile,
         rules: split.rules,

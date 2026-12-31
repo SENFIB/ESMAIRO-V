@@ -19,6 +19,8 @@ data class NativeRequest(
     val rules: List<NativeRule>,
     val mode: String,
     val settings: JSONObject,
+    // Presentation-only metadata used by the foreground notification.
+    val language: String = "en",
 ) {
     val vpnType: String get() = profile.optString("vpnType", "wireguard")
     val serverName: String get() = profile.optString("name", profile.optString("server", "VPN"))
@@ -50,6 +52,7 @@ data class NativeRequest(
                 rules = rules,
                 mode = root.optString("mode", "full"),
                 settings = root.optJSONObject("settings") ?: JSONObject(),
+                language = root.optString("language", "en"),
             )
         }
     }
