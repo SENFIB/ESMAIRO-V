@@ -49,7 +49,10 @@ class LogsPage extends StatelessWidget {
                 return ListTile(
                   leading: Icon(Icons.circle, size: 10, color: colorOf(e.level)),
                   title: AppText(
-                    e.localizedLine((value) => localizations.translate(value)),
+                    e.localizedLine(
+                      (value) => localizations.translate(value),
+                      (value) => localizations.translateError(value),
+                    ),
                     translateText: false,
                     style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
                   ),

@@ -35,12 +35,23 @@ class AppLocalizations {
 
   /// Returns the translated string and fills any ``{name}`` placeholders.
   /// Unknown technical values are deliberately returned unchanged.
-  String translate(String value, [Map<String, String> args = const {}]) {
+  String translate(String value, [Map<String, String> args = const {}]) =>
+      _translate(value, args, false);
+
+  /// Translates an error at the presentation boundary. Known native messages
+  /// retain their dynamic details; an unrecognized native diagnostic becomes a
+  /// localized unknown error instead of leaking raw English into the UI.
+  String translateError(String value, [Map<String, String> args = const {}]) =>
+      _translate(value, args, true);
+
+  String _translate(String value, Map<String, String> args, bool errorContext) {
     if (value.isEmpty) return value;
     final index = _languageIndex;
     final key = _normalize(value);
     final exact = _translations[key];
+    var matched = exact != null;
     var result = exact != null ? exact[index] : value;
+    final values = Map<String, String>.of(args);
 
     // Native diagnostics and older saved logs are often complete sentences,
     // rather than a key. Match the same templates used by the UI so those
@@ -51,7 +62,6 @@ class AppLocalizations {
           .toList()
         ..sort((a, b) => b.key.length.compareTo(a.key.length));
       for (final entry in templates) {
-        if (!entry.key.contains('{')) continue;
         final names = _placeholderNames(entry.key);
         if (names.isEmpty) continue;
         final pattern = StringBuffer('^');
@@ -70,16 +80,39 @@ class AppLocalizations {
           dotAll: true,
         ).firstMatch(value.trim());
         if (match == null) continue;
-        final dynamicArgs = <String, String>{};
         for (var i = 0; i < names.length; i++) {
-          dynamicArgs[names[i]] = match.group(i + 1) ?? '';
+          values[names[i]] = match.group(i + 1) ?? '';
         }
-        result = _fill(entry.value[index], dynamicArgs);
+        result = entry.value[index];
+        matched = true;
         break;
       }
     }
 
-    return _fill(result, args);
+    if (!matched && errorContext) {
+      return _translations['unknown error']![index];
+    }
+    if (errorContext) values = _sanitizeErrorArgs(values);
+    return _fill(result, values);
+  }
+
+  static const _diagnosticArgumentNames = <String>{
+    'error',
+    'detail',
+    'reason',
+    'message',
+    'cause',
+  };
+
+  Map<String, String> _sanitizeErrorArgs(Map<String, String> args) {
+    final result = Map<String, String>.of(args);
+    for (final name in _diagnosticArgumentNames) {
+      final value = result[name];
+      if (value != null && value.isNotEmpty) {
+        result[name] = _translate(value, const {}, true);
+      }
+    }
+    return result;
   }
 
   String tr(String key, [Map<String, String> args = const {}]) =>
@@ -818,6 +851,7 @@ class AppText extends StatelessWidget {
     this.textDirection,
     this.args = const {},
     this.translateText = true,
+    this.isError = false,
   });
 
   final String data;
@@ -829,12 +863,18 @@ class AppText extends StatelessWidget {
   final TextDirection? textDirection;
   final Map<String, String> args;
   final bool translateText;
+  final bool isError;
 
   @override
   Widget build(BuildContext context) {
     final localizations = AppLocalizations.of(context);
+    final text = !translateText
+        ? data
+        : isError
+            ? localizations.translateError(data, args)
+            : localizations.translate(data, args);
     return Text(
-      translateText ? localizations.translate(data, args) : data,
+      text,
       style: style,
       textAlign: textAlign,
       overflow: overflow,

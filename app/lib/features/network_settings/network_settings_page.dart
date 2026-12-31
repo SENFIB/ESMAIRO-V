@@ -62,6 +62,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
             content: AppText(
               'network-change request failed: {error}',
               args: {'error': '$e'},
+              isError: true,
             ),
           ),
         );
@@ -218,6 +219,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
                     ? AppText(
                         _routeError!,
                         args: _routeErrorArgs,
+                        isError: true,
                         style: const TextStyle(fontSize: 12),
                       )
                     : SelectableText(

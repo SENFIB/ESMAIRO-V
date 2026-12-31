@@ -112,25 +112,17 @@ class LanguageSelector extends StatelessWidget {
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsStore>();
     final localizations = AppLocalizations.of(context);
-    final localeCode = localizations.locale.languageCode;
-    final current = AppLocalizations.supportedLanguageCodes.contains(localeCode)
-        ? localeCode
-        : 'en';
-    return Row(
+    return PopupMenuButton<String>(
       key: const ValueKey('language-selector'),
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Icon(Icons.language_rounded),
-        DropdownButton<String>(
-          value: current,
-          underline: const SizedBox.shrink(),
-          onChanged: settings.setLanguage,
-          items: const [
-            DropdownMenuItem(value: 'en', child: AppText('english')),
-            DropdownMenuItem(value: 'fa', child: AppText('persian')),
-            DropdownMenuItem(value: 'ar', child: AppText('arabic')),
-          ],
-        ),
+      tooltip: localizations.translate('language'),
+      icon: const Icon(Icons.language_rounded),
+      onSelected: (value) {
+        settings.setLanguage(value);
+      },
+      itemBuilder: (context) => const [
+        PopupMenuItem(value: 'en', child: AppText('english')),
+        PopupMenuItem(value: 'fa', child: AppText('persian')),
+        PopupMenuItem(value: 'ar', child: AppText('arabic')),
       ],
     );
   }

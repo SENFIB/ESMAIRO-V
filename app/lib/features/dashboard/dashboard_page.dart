@@ -46,6 +46,7 @@ class DashboardPage extends StatelessWidget {
                   AppText(
                     state.errorMessage ?? (state.serverName ?? 'No active connection'),
                     translateText: state.errorMessage != null || state.serverName == null,
+                    isError: state.errorMessage != null,
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                   const SizedBox(height: 20),

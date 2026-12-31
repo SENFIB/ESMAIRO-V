@@ -126,6 +126,15 @@ void main() {
       arabic.translate('DNS status: ok (1.1.1.1)'),
       contains('حالة DNS'),
     );
+    expect(
+      arabic.translateError('unrecognized native SDK failure'),
+      arabic.translate('unknown error'),
+    );
+    final nativeError = persian.translateError(
+      'Could not start the native VPN engine: MissingPluginException',
+    );
+    expect(nativeError, contains('راه‌اندازی'));
+    expect(nativeError, isNot(contains('MissingPluginException')));
   });
 
   test('language preference defaults to English and persists Arabic', () async {
@@ -185,10 +194,7 @@ void main() {
     _expectDirection(tester, TextDirection.rtl);
     expect(find.byKey(const ValueKey('language-selector')), findsOneWidget);
 
-    await tester.tap(find.descendant(
-      of: find.byKey(const ValueKey('language-selector')),
-      matching: find.byType(DropdownButton<String>),
-    ));
+    await tester.tap(find.byKey(const ValueKey('language-selector')));
     await _pumpFrame(tester);
     await tester.tap(find.text('English').last);
     await _pumpFrame(tester);

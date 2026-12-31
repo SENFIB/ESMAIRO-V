@@ -161,6 +161,7 @@ class _AppRulesTabState extends State<_AppRulesTab> {
           AppText(
             _error!,
             args: _errorArgs,
+            isError: true,
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         if (!supportsApps)

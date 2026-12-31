@@ -180,6 +180,7 @@ class ConnectionsPage extends StatelessWidget {
               content: AppText(
                 'import failed: {error}',
                 args: {'error': '$e'},
+                isError: true,
               ),
             ),
           );
@@ -324,6 +325,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
                 AppText(
                   _error!,
                   args: _errorArgs,
+                  isError: true,
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ],

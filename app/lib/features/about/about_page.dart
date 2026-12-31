@@ -58,14 +58,38 @@ class AboutPage extends StatelessWidget {
                 children: [
                   const AppText('Language', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
                   const SizedBox(height: 8),
-                  SegmentedButton<String?>(
-                    selected: {settings.language},
-                    onSelectionChanged: (selection) => settings.setLanguage(selection.first),
-                    segments: const [
-                      ButtonSegment<String?>(value: null, label: AppText('System')),
-                      ButtonSegment<String?>(value: 'fa', label: AppText('Persian')),
-                      ButtonSegment<String?>(value: 'ar', label: AppText('Arabic')),
-                      ButtonSegment<String?>(value: 'en', label: AppText('English')),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      ChoiceChip(
+                        label: const AppText('System'),
+                        selected: settings.language == null,
+                        onSelected: (_) {
+                          settings.setLanguage(null);
+                        },
+                      ),
+                      ChoiceChip(
+                        label: const AppText('Persian'),
+                        selected: settings.language == 'fa',
+                        onSelected: (_) {
+                          settings.setLanguage('fa');
+                        },
+                      ),
+                      ChoiceChip(
+                        label: const AppText('Arabic'),
+                        selected: settings.language == 'ar',
+                        onSelected: (_) {
+                          settings.setLanguage('ar');
+                        },
+                      ),
+                      ChoiceChip(
+                        label: const AppText('English'),
+                        selected: settings.language == 'en',
+                        onSelected: (_) {
+                          settings.setLanguage('en');
+                        },
+                      ),
                     ],
                   ),
                 ],
