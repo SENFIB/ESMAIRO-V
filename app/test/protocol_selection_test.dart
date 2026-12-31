@@ -126,16 +126,16 @@ Future<void> _selectProtocol(WidgetTester tester, VpnType type) async {
   );
   await tester.tap(button);
   await tester.pumpAndSettle();
-  expect(
-    find.byType(DropdownMenuItem),
-    findsWidgets,
-    reason: 'Protocol dropdown did not open',
-  );
+  if (find.byType(DropdownMenuItem).evaluate().isEmpty) {
+    throw StateError('Protocol dropdown did not open for ${type.protocolId}');
+  }
   var option = find.byKey(ValueKey('protocol-option-${type.protocolId}'));
   if (option.evaluate().isEmpty) {
     option = find.text(type.displayName);
   }
-  expect(option, findsWidgets, reason: 'Missing selectable ${type.protocolId}');
+  if (option.evaluate().isEmpty) {
+    throw StateError('Missing selectable ${type.protocolId}');
+  }
   await tester.ensureVisible(option.last);
   // The selected item and the overlay item can share a key. The last one is the
   // menu item in the overlay, which is the actual user interaction under test.
@@ -164,11 +164,9 @@ Future<void> _saveProfile(WidgetTester tester) async {
       .widgetList<AppText>(find.byType(AppText))
       .map((widget) => widget.data)
       .join(' | ');
-  expect(
-    find.byType(ProfileEditorDialog),
-    findsNothing,
-    reason: 'Editor remained open. Form text: $remainingText',
-  );
+  if (find.byType(ProfileEditorDialog).evaluate().isNotEmpty) {
+    throw StateError('Editor remained open. Form text: $remainingText');
+  }
 }
 
 Future<ProfileRepository> _makeRepository(_MemorySecureStorage secure) async {
