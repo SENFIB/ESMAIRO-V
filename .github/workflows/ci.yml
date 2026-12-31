@@ -93,6 +93,9 @@ jobs:
           cache-dependency-path: native/windows/wghelper/go.sum
       - run: go test ./
       - run: GOOS=windows GOARCH=amd64 go build -o /tmp/esmairo-vpn-helper.exe .
+      - name: Engine core tests
+        working-directory: native/engines
+        run: go test ./...
 
   android:
     name: Android unit tests and APK
@@ -209,6 +212,9 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path bin | Out-Null
           go build -o bin/esmairo-vpn-helper.exe .
+      - name: Engine core tests
+        working-directory: native/engines
+        run: go test ./...
       - name: Fetch verified Wintun
         shell: pwsh
         run: pwsh -File native/windows/fetch_wintun.ps1 -Destination native/windows/wghelper/bin
