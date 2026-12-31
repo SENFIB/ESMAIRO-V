@@ -129,5 +129,76 @@ void main() {
         RouteChoice.direct,
       );
     });
+
+    test('equal priority preserves declaration order', () {
+      final rules = [
+        SplitRule.create(
+          type: RuleType.domain,
+          target: 'example.com',
+          route: RouteChoice.direct,
+          priority: 100,
+        ),
+        SplitRule.create(
+          type: RuleType.domain,
+          target: 'example.com',
+          route: RouteChoice.vpn,
+          priority: 100,
+        ),
+      ];
+      expect(
+        SplitTunnelEngine.resolve(TunnelMode.full, rules, domain: 'example.com'),
+        RouteChoice.direct,
+      );
+    });
+
+    test('IPv4-mapped IPv6 and compressed addresses are parsed', () {
+      final mapped = [
+        SplitRule.create(
+          type: RuleType.ipRange,
+          target: '::ffff:192.0.2.0/120',
+          route: RouteChoice.vpn,
+        ),
+      ];
+      expect(
+        SplitTunnelEngine.resolve(TunnelMode.split, mapped, ip: '::ffff:192.0.2.42'),
+        RouteChoice.vpn,
+      );
+      final compressed = [
+        SplitRule.create(
+          type: RuleType.ipRange,
+          target: '2001:db8::/32',
+          route: RouteChoice.vpn,
+        ),
+      ];
+      expect(
+        SplitTunnelEngine.resolve(TunnelMode.split, compressed, ip: '2001:db8::1'),
+        RouteChoice.vpn,
+      );
+    });
+
+    test('invalid prefixes and ranges never match or throw', () {
+      for (final target in ['10.0.0.0/33', '10.0.0.0/-1', '10.0.0.0/24/1']) {
+        final rules = [
+          SplitRule.create(type: RuleType.ipRange, target: target, route: RouteChoice.vpn),
+        ];
+        expect(() => SplitTunnelEngine.resolve(TunnelMode.full, rules, ip: '10.0.0.1'),
+            returnsNormally);
+        expect(
+          SplitTunnelEngine.resolve(TunnelMode.split, rules, ip: '10.0.0.1'),
+          RouteChoice.direct,
+        );
+      }
+      final reversed = [
+        SplitRule.create(
+          type: RuleType.ipRange,
+          target: '10.0.0.20-10.0.0.1',
+          route: RouteChoice.vpn,
+        ),
+      ];
+      expect(
+        SplitTunnelEngine.resolve(TunnelMode.split, reversed, ip: '10.0.0.10'),
+        RouteChoice.direct,
+      );
+    });
   });
 }

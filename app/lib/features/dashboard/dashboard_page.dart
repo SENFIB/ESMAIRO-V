@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:esmairo_v/app/localization.dart';
 import 'package:provider/provider.dart';
+import 'package:esmairo_v/core/engine/protocol_capability.dart';
+import 'package:esmairo_v/core/engine/vpn_engine.dart';
 import 'package:esmairo_v/core/models/connection_state.dart';
 import 'package:esmairo_v/data/repositories/connection_controller.dart';
 import 'package:esmairo_v/data/repositories/profile_repository.dart';
@@ -16,10 +19,26 @@ class DashboardPage extends StatelessWidget {
     final stats = conn.stats;
 
     final statusColor = _statusColor(state.status);
-    final connectable = profiles.profiles.isNotEmpty;
+    final defaultProfile = profiles.defaultProfile;
+    final targetPlatform = VpnProtocolCapabilities.currentPlatform;
+    final engineAvailable = defaultProfile == null
+        ? false
+        : targetPlatform == null
+            ? VpnEngineRegistry.isImplemented(defaultProfile.vpnType)
+            : VpnEngineRegistry.isImplementedOn(
+                defaultProfile.vpnType,
+                targetPlatform,
+              );
+    final connectable = engineAvailable;
+    final hasProfiles = profiles.profiles.isNotEmpty;
+    final canDisconnect = state.status.canDisconnect;
+    final localizations = AppLocalizations.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Dashboard')),
+      appBar: AppBar(
+        title: const AppText('Dashboard'),
+        actions: const [LanguageSelector()],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -31,31 +50,34 @@ class DashboardPage extends StatelessWidget {
                 children: [
                   _StatusRing(status: state.status),
                   const SizedBox(height: 16),
-                  Text(state.status.label,
+                  AppText(state.status.label,
                       style: Theme.of(context)
                           .textTheme
                           .headlineSmall
                           ?.copyWith(fontWeight: FontWeight.bold, color: statusColor)),
                   const SizedBox(height: 4),
-                  Text(state.errorMessage ?? (state.serverName ?? 'No active connection'),
-                      style: Theme.of(context).textTheme.bodyMedium),
+                  AppText(
+                    state.errorMessage ?? (state.serverName ?? 'No active connection'),
+                    translateText: state.errorMessage != null || state.serverName == null,
+                    isError: state.errorMessage != null,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
                   const SizedBox(height: 20),
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
-                      icon: Icon(state.status.isActive ? Icons.stop_rounded : Icons.power_settings_new_rounded),
-                      label: Text(state.status.isActive ? 'Disconnect' : 'Connect'),
+                      icon: Icon(canDisconnect ? Icons.stop_rounded : Icons.power_settings_new_rounded),
+                      label: AppText(canDisconnect ? 'Disconnect' : 'Connect'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: state.status.isActive ? Colors.redAccent : null,
+                        backgroundColor: canDisconnect ? Colors.redAccent : null,
                         padding: const EdgeInsets.symmetric(vertical: 16),
                       ),
-                      onPressed: connectable
+                      onPressed: (connectable || canDisconnect)
                           ? () {
-                              if (state.status.isActive) {
+                              if (canDisconnect) {
                                 conn.disconnect();
-                              } else {
-                                final p = profiles.defaultProfile;
-                                if (p != null) conn.connect(p);
+                              } else if (defaultProfile != null) {
+                                conn.connect(defaultProfile);
                               }
                             }
                           : null,
@@ -75,23 +97,48 @@ class DashboardPage extends StatelessWidget {
             physics: const NeverScrollableScrollPhysics(),
             crossAxisSpacing: 12,
             mainAxisSpacing: 12,
-            childAspectRatio: 2.4,
+            childAspectRatio: MediaQuery.of(context).size.width >= 720 ? 2.4 : 1.35,
             children: [
-              _StatTile(label: 'Public IP', value: state.publicIp ?? '—'),
+              _StatTile(
+                label: 'Public IP',
+                value: state.publicIp ?? localizations.translate('not measured'),
+              ),
               _StatTile(label: 'Server', value: state.serverName ?? '—'),
-              _StatTile(label: 'Protocol', value: state.activeProtocol ?? '—'),
-              _StatTile(label: 'Uptime', value: _formatDuration(state.uptime)),
+              _StatTile(
+                label: 'Protocol',
+                value: state.activeProtocol == null
+                    ? '—'
+                    : localizations.translate(state.activeProtocol!),
+              ),
+              _StatTile(
+                label: 'Uptime',
+                value: localizations.translate(_formatDuration(state.uptime)),
+              ),
               _StatTile(label: '↓ Download', value: _formatSpeed(stats.rxSpeedBps)),
               _StatTile(label: '↑ Upload', value: _formatSpeed(stats.txSpeedBps)),
               _StatTile(label: 'Data used', value: _formatBytes(stats.rxTotalBytes + stats.txTotalBytes)),
-              _StatTile(label: 'Tunnel mode', value: state.tunnelMode?.name.toUpperCase() ?? '—'),
+              _StatTile(
+                label: 'Tunnel mode',
+                value: state.tunnelMode == null
+                    ? '—'
+                    : localizations.translate(state.tunnelMode!.name),
+              ),
               _StatTile(label: 'Profiles', value: '${profiles.profiles.length}'),
             ],
           ),
 
           const SizedBox(height: 16),
-          if (!connectable)
+          if (!hasProfiles)
             const EmptyHint('No VPN profiles yet. Add one from the Connections tab.'),
+          if (defaultProfile != null && !engineAvailable && !canDisconnect) ...[
+            const SizedBox(height: 12),
+            AppText(
+              'configuration saved — connection is blocked',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.error,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -156,7 +203,7 @@ class _StatusRing extends StatelessWidget {
             value: status == ConnectionStatus.connected ? 1 : null,
             strokeWidth: 8,
             color: color,
-            backgroundColor: color.withOpacity(0.2),
+            backgroundColor: color.withValues(alpha: 0.2),
           ),
           Icon(
             status == ConnectionStatus.connected
@@ -185,16 +232,20 @@ class _StatTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Theme.of(context).dividerColor.withOpacity(0.2)),
+        border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: 0.2)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(label.toUpperCase(),
+          AppText(label.toUpperCase(),
               style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).hintColor)),
           const SizedBox(height: 4),
-          Text(value, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+          AppText(
+            value,
+            translateText: false,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+          ),
         ],
       ),
     );

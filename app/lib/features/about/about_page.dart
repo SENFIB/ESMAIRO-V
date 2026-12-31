@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:esmairo_v/app/localization.dart';
 import 'package:provider/provider.dart';
-import 'package:esmairo_v/core/engine/vpn_engine.dart';
+import 'package:esmairo_v/core/engine/protocol_capability.dart';
 import 'package:esmairo_v/data/storage/settings_store.dart';
+import 'package:esmairo_v/shared/widgets/common.dart';
 
 class AboutPage extends StatelessWidget {
   const AboutPage({super.key});
@@ -11,16 +13,19 @@ class AboutPage extends StatelessWidget {
     final settings = context.watch<SettingsStore>();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('About')),
+      appBar: AppBar(
+        title: const AppText('About'),
+        actions: const [LanguageSelector()],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           const CircleAvatar(radius: 36, child: Icon(Icons.shield_rounded, size: 36)),
           const SizedBox(height: 12),
           const Center(
-            child: Text('ESMAIRO-V', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+            child: AppText('ESMAIRO-V', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
           ),
-          const Center(child: Text('Professional VPN Client · v0.1.0')),
+          const Center(child: AppText('Professional VPN Client · v0.1.0')),
           const SizedBox(height: 24),
           Card(
             child: Padding(
@@ -28,15 +33,27 @@ class AboutPage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Appearance', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                  const AppText('Appearance', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
                   const SizedBox(height: 8),
-                  SegmentedButton<ThemeMode>(
-                    selected: {settings.themeMode},
-                    onSelectionChanged: (s) => settings.setThemeMode(s.first),
-                    segments: const [
-                      ButtonSegment(value: ThemeMode.system, label: Text('System')),
-                      ButtonSegment(value: ThemeMode.light, label: Text('Light')),
-                      ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      ChoiceChip(
+                        label: const AppText('System'),
+                        selected: settings.themeMode == ThemeMode.system,
+                        onSelected: (_) => settings.setThemeMode(ThemeMode.system),
+                      ),
+                      ChoiceChip(
+                        label: const AppText('Light'),
+                        selected: settings.themeMode == ThemeMode.light,
+                        onSelected: (_) => settings.setThemeMode(ThemeMode.light),
+                      ),
+                      ChoiceChip(
+                        label: const AppText('Dark'),
+                        selected: settings.themeMode == ThemeMode.dark,
+                        onSelected: (_) => settings.setThemeMode(ThemeMode.dark),
+                      ),
                     ],
                   ),
                 ],
@@ -50,21 +67,104 @@ class AboutPage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Implemented protocols (native engines)',
+                  const AppText('Language', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      ChoiceChip(
+                        label: const AppText('System'),
+                        selected: settings.language == null,
+                        onSelected: (_) {
+                          settings.setLanguage(null);
+                        },
+                      ),
+                      ChoiceChip(
+                        label: const AppText('Persian'),
+                        selected: settings.language == 'fa',
+                        onSelected: (_) {
+                          settings.setLanguage('fa');
+                        },
+                      ),
+                      ChoiceChip(
+                        label: const AppText('Arabic'),
+                        selected: settings.language == 'ar',
+                        onSelected: (_) {
+                          settings.setLanguage('ar');
+                        },
+                      ),
+                      ChoiceChip(
+                        label: const AppText('English'),
+                        selected: settings.language == 'en',
+                        onSelected: (_) {
+                          settings.setLanguage('en');
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const AppText('Implemented protocols (native engines)',
                       style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
                   const SizedBox(height: 8),
-                  ...VpnType.values.map((t) => ListTile(
-                        dense: true,
-                        leading: Icon(
-                          VpnEngineRegistry.isImplemented(t)
-                              ? Icons.check_circle_rounded
-                              : Icons.cancel_rounded,
-                          color: VpnEngineRegistry.isImplemented(t) ? Colors.green : Colors.grey,
-                        ),
-                        title: Text(t.name.toUpperCase()),
-                        subtitle: Text(VpnEngineRegistry.isImplemented(t)
-                            ? 'Engine registered (Android Kotlin / Windows C++)'
-                            : 'Not implemented — hidden in UI'),
+                  const AppText(
+                    'protocol capability audit',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  const SizedBox(height: 8),
+                  ...VpnProtocolCapabilities.protocolIds.map((protocol) =>
+                      ExpansionTile(
+                        key: ValueKey('capability-$protocol'),
+                        title: AppText(protocol),
+                        subtitle: const AppText('native engine audit'),
+                        children: [
+                          for (final capability
+                              in VpnProtocolCapabilities.forProtocol(protocol))
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    crossAxisAlignment: WrapCrossAlignment.start,
+                                    children: [
+                                      AppText(
+                                        capability.platform.name,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      Pill(
+                                        label: capability.statusKey,
+                                        color: capability.engineImplemented
+                                            ? Colors.green
+                                            : Colors.grey,
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  AppText(capability.backend),
+                                  const SizedBox(height: 4),
+                                  AppText(
+                                    capability.blocker,
+                                    style: Theme.of(context).textTheme.bodySmall,
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
                       )),
                 ],
               ),
@@ -74,11 +174,8 @@ class AboutPage extends StatelessWidget {
           const Card(
             child: Padding(
               padding: EdgeInsets.all(16),
-              child: Text(
-                'Note: Native VPN transport (WireGuard / OpenVPN / IKEv2 packet path) '
-                'requires the platform SDK, administrator/root privileges, a VPN server and a '
-                'real device. The split-tunneling decision engine is pure Dart and fully '
-                'unit-tested. See TEST_REPORT.md for the honest validation matrix.',
+              child: AppText(
+                'native transport status note',
                 style: TextStyle(fontSize: 13),
               ),
             ),

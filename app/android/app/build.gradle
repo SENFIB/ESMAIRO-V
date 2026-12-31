@@ -7,11 +7,12 @@ plugins {
 android {
     namespace = "com.esmairo.vpnclient"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    ndkVersion = "27.0.12077973"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        coreLibraryDesugaringEnabled = true
     }
 
     kotlinOptions {
@@ -24,11 +25,19 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    externalNativeBuild {
+        cmake {
+            path "src/main/cpp/CMakeLists.txt"
+        }
     }
 
     buildTypes {
         release {
-            // TODO: configure signing for production releases.
+            // CI produces an installable debug-signed artifact. Production
+            // signing must be supplied by the distributor, not hard-coded here.
             signingConfig = signingConfigs.debug
             minifyEnabled = false
             shrinkResources = false
@@ -41,5 +50,14 @@ flutter {
 }
 
 dependencies {
+    implementation project(":strongswan")
     implementation "androidx.core:core-ktx:1.13.1"
+    implementation "com.google.android.material:material:1.12.0"
+    // Official WireGuard for Android tunnel library (Apache-2.0). Its AAR
+    // contains the operational wireguard-go native engine used by JNI.
+    implementation "com.wireguard.android:tunnel:1.0.20260102"
+    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.0.3"
+    testImplementation "junit:junit:4.13.2"
+    androidTestImplementation "androidx.test.ext:junit:1.2.1"
+    androidTestImplementation "androidx.test.espresso:espresso-core:3.6.1"
 }

@@ -12,11 +12,11 @@ class AppThemes {
       useMaterial3: true,
       brightness: Brightness.light,
       colorSchemeSeed: _brand,
-      fontFamily: 'Inter',
+      fontFamily: 'Shabnam',
     );
     return base.copyWith(
       scaffoldBackgroundColor: const Color(0xFFF5F7FA),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         color: Colors.white,
@@ -42,11 +42,11 @@ class AppThemes {
       useMaterial3: true,
       brightness: Brightness.dark,
       colorSchemeSeed: _brandDark,
-      fontFamily: 'Inter',
+      fontFamily: 'Shabnam',
     );
     return base.copyWith(
       scaffoldBackgroundColor: const Color(0xFF0B0F17),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         color: const Color(0xFF151B26),

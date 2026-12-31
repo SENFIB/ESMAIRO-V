@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:esmairo_v/app/localization.dart';
+import 'package:esmairo_v/data/storage/settings_store.dart';
+import 'package:provider/provider.dart';
 
 class SectionCard extends StatelessWidget {
   final String? title;
@@ -27,7 +30,7 @@ class SectionCard extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text(title!,
+                    child: AppText(title!,
                         style: theme.textTheme.titleMedium
                             ?.copyWith(fontWeight: FontWeight.w600)),
                   ),
@@ -65,9 +68,9 @@ class SettingsSwitch extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: const TextStyle(fontWeight: FontWeight.w500)),
+              AppText(label, style: const TextStyle(fontWeight: FontWeight.w500)),
               if (subtitle != null)
-                Text(subtitle!, style: Theme.of(context).textTheme.bodySmall),
+                AppText(subtitle!, style: Theme.of(context).textTheme.bodySmall),
             ],
           ),
         ),
@@ -91,11 +94,36 @@ class Pill extends StatelessWidget {
         color: color,
         borderRadius: BorderRadius.circular(999),
       ),
-      child: Text(label,
+      child: AppText(label,
           style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
               color: textColor ?? Colors.white)),
+    );
+  }
+}
+
+/// Language selector intended for the main AppBar on every destination. It
+/// changes the MaterialApp locale immediately and SettingsStore persists it.
+class LanguageSelector extends StatelessWidget {
+  const LanguageSelector({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = context.watch<SettingsStore>();
+    final localizations = AppLocalizations.of(context);
+    return PopupMenuButton<String>(
+      key: const ValueKey('language-selector'),
+      tooltip: localizations.translate('language'),
+      icon: const Icon(Icons.language_rounded),
+      onSelected: (value) {
+        settings.setLanguage(value);
+      },
+      itemBuilder: (context) => const [
+        PopupMenuItem(value: 'en', child: AppText('english')),
+        PopupMenuItem(value: 'fa', child: AppText('persian')),
+        PopupMenuItem(value: 'ar', child: AppText('arabic')),
+      ],
     );
   }
 }
@@ -108,7 +136,7 @@ class EmptyHint extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 24),
         child: Center(
-          child: Text(message,
+          child: AppText(message,
               style: Theme.of(context)
                   .textTheme
                   .bodyMedium

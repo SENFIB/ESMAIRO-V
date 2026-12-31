@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="ESMAIRO-V" Language="1033" Version="$(var.AppVersion)"
+           Manufacturer="SENFIB" UpgradeCode="6f0d3f1e-7f4e-4f5f-b3f0-7a7f0f3f6f21">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" />
+    <MajorUpgrade DowngradeErrorMessage="A newer ESMAIRO-V is already installed."
+                  AllowSameVersionUpgrades="yes" />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- The same icon is embedded in the executable and used by shortcuts/ARP. -->
+    <Icon Id="AppIcon.ico" SourceFile="$(var.AppDir)\esmairo_v_icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
+
+    <!-- Public MSI property: DESKTOP_SHORTCUT=0 disables the Desktop link. -->
+    <Property Id="DESKTOP_SHORTCUT" Value="1" Secure="yes" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER" Name="ESMAIRO-V" />
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="ApplicationProgramsFolder" Name="ESMAIRO-V" />
+      </Directory>
+      <Directory Id="DesktopFolder" Name="Desktop" />
+    </Directory>
+
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Component Id="InstallMetadata" Guid="60bc749d-4fa5-5b23-87c9-2a7b98667772">
+        <RegistryValue Root="HKLM" Key="Software\SENFIB\ESMAIRO-V"
+                       Name="InstallLocation" Type="string" Value="[INSTALLFOLDER]"
+                       KeyPath="yes" />
+        <RegistryValue Root="HKLM"
+                       Key="Software\Microsoft\Windows\CurrentVersion\App Paths\esmairo_v.exe"
+                       Type="string" Value="[INSTALLFOLDER]esmairo_v.exe" />
+        <RegistryValue Root="HKLM"
+                       Key="Software\Microsoft\Windows\CurrentVersion\App Paths\esmairo_v.exe"
+                       Name="Path" Type="string" Value="[INSTALLFOLDER]" />
+      </Component>
+    </DirectoryRef>
+
+    <DirectoryRef Id="ApplicationProgramsFolder">
+      <Component Id="StartMenuShortcut" Guid="4c4a0037-ac49-5e91-9556-5dba304ab6b5">
+        <RegistryValue Root="HKCU" Key="Software\SENFIB\ESMAIRO-V"
+                       Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+        <Shortcut Id="StartMenuShortcutLink" Name="ESMAIRO-V"
+                  Description="Launch ESMAIRO-V"
+                  Target="[INSTALLFOLDER]esmairo_v.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="AppIcon.ico" IconIndex="0" />
+        <RemoveFolder Id="RemoveApplicationProgramsFolder" On="uninstall" />
+      </Component>
+    </DirectoryRef>
+
+    <DirectoryRef Id="DesktopFolder">
+      <Component Id="DesktopShortcut" Guid="d8847ca3-9745-5435-ba92-b7e0d1e3c7b6">
+        <!-- REMOVE keeps cleanup reliable if the property is changed at uninstall. -->
+        <Condition>DESKTOP_SHORTCUT = "1" Or REMOVE</Condition>
+        <RegistryValue Root="HKCU" Key="Software\SENFIB\ESMAIRO-V"
+                       Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+        <Shortcut Id="DesktopShortcutLink" Name="ESMAIRO-V"
+                  Description="Launch ESMAIRO-V"
+                  Target="[INSTALLFOLDER]esmairo_v.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="AppIcon.ico" IconIndex="0" />
+      </Component>
+    </DirectoryRef>
+
+    <Feature Id="Complete" Title="ESMAIRO-V" Level="1">
+      <ComponentGroupRef Id="AppComponents" />
+      <ComponentRef Id="InstallMetadata" />
+      <ComponentRef Id="StartMenuShortcut" />
+      <ComponentRef Id="DesktopShortcut" />
+    </Feature>
+  </Product>
+</Wix>

@@ -1,3 +1,5 @@
+import 'package:esmairo_v/core/models/split_rule.dart';
+
 /// Connection lifecycle states (matches the brief exactly).
 enum ConnectionStatus {
   disconnected,
@@ -24,7 +26,14 @@ extension ConnectionStatusX on ConnectionStatus {
   }
 
   bool get isActive =>
-      this == ConnectionStatus.connected || this == ConnectionStatus.reconnecting;
+      this == ConnectionStatus.connecting ||
+      this == ConnectionStatus.connected ||
+      this == ConnectionStatus.reconnecting;
+
+  /// Error can mean that native cleanup or a Kill Switch is still active.
+  /// Keep a disconnect action available even though this is not a healthy
+  /// active connection; disconnect is idempotent when there is nothing to stop.
+  bool get canDisconnect => isActive || this == ConnectionStatus.error;
 }
 
 /// Snapshot of the live connection, fed to the dashboard.

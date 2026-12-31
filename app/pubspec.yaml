@@ -10,6 +10,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   provider: ^6.1.2
   flutter_secure_storage: ^9.2.2
   shared_preferences: ^2.3.2
@@ -21,3 +23,13 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/fonts/
+  fonts:
+    - family: Shabnam
+      fonts:
+        - asset: assets/fonts/Shabnam.ttf
+        - asset: assets/fonts/Shabnam-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Shabnam-Bold.ttf
+          weight: 700

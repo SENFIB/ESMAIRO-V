@@ -1,86 +1,91 @@
 # ESMAIRO-V — Test & Validation Report
 
-> **Mandate (from brief):** *"هیچ تستی را بدون اجرای واقعی موفق اعلام نکن"*
-> (Never mark a test PASS without real execution.) This report follows that rule.
+> **Mandate:** never mark a test PASS without real execution. Automated build success is
+> reported separately from physical-device and real-VPN validation.
 
-Legend: ✅ **PASS** (executed for real) · ❌ **FAIL** · ⛔ **NOT TESTED** (no real execution
-possible in the authoring sandbox; reason given).
+## Current code validation
 
----
+The executable IKEv2 changes were validated at commit `17b4351`. CI run `53023227444`
+(push) and run `53023234085` (pull request) both passed all four required jobs: Go
+request tests and Windows cross-compile, Flutter analyze/unit tests, Android unit
+tests/APK, and Windows Flutter build/installer. The final same-commit release publication
+job was skipped. These runs do not certify a physical device, real server, live DNS, or
+endpoint traffic.
 
-## Environment where this was authored
-- OS: Linux sandbox (no Windows SDK, no Android SDK/NDK, no Flutter/Dart toolchain installed).
-- Privileges: unprivileged, no network capture, no VPN server.
-- Therefore **no native VPN transport could be executed here.**
+| Area | Result | Evidence / limitation |
+|---|---|---|
+| Go request and RAS synthetic tests | ✅ PASS locally and in CI | Local `go test ./`, `go test -race ./`, and `go vet ./` passed with Go 1.27.5; CI run `53023227444` also passed at `17b4351`. Synthetic tests are not Windows RAS execution. |
+| Windows cross-compile | ✅ PASS in CI | CI run `53023227444` at `17b4351`; the local cross-build had been blocked by unavailable module downloads. |
+| Flutter analyze and unit tests | ✅ PASS in CI | CI runs `53023227444` and `53023234085` at `17b4351`. |
+| Android unit tests and APK | ✅ PASS in CI | CI runs `53023227444` and `53023234085` at `17b4351`; this includes Kotlin/Java compilation and unit tests, not a physical-device tunnel test. |
+| Windows Flutter build and installer | ✅ PASS in CI | CI runs `53023227444` and `53023234085` at `17b4351`; MSI/installer checks passed, but no public release was published. |
+| Physical Android/Windows device test | ⛔ NOT TESTED | No physical device, emulator, administrator VPN setup, or real VPN server was available. |
+| Real WireGuard endpoint traffic | ⛔ NOT TESTED | Native code is present, but a real handshake and endpoint traffic have not been verified. |
+| Real IKEv2 endpoint traffic and DNS | ⛔ NOT TESTED | No Android strongSwan server session, Windows RAS session, traffic capture, or live DNS resolver test has been performed. |
 
-## What WAS executed here
-- `scripts/splittunnel_engine.py` — a runnable reference of the pure rule engine. ✅ Real output below.
-- The same algorithm is mirrored in Dart (`app/lib/core/engine/split_tunnel_engine.dart`) and
-  covered by `flutter test` in CI (will be executed on a runner that has the Flutter SDK).
+## Protocol capability matrix
 
----
+“Implemented” means an ESMAIRO-V native engine is registered. “Operational” additionally
+requires real endpoint traffic verification on the exact protocol/platform cell. An OS
+backend or a third-party product name alone is not an implemented engine.
 
-## 1. Mandatory test matrix (from brief §9)
+| Protocol | Android | Windows |
+|---|---|---|
+| WireGuard | Native engine implemented; endpoint traffic NOT TESTED | Native engine implemented; endpoint traffic NOT TESTED |
+| OpenVPN | BLOCKED: OpenVPN 3 Core/native Android adapter is not bundled | BLOCKED: OpenVPN 3 Core/native Windows adapter is not bundled |
+| IKEv2 | Native strongSwan adapter implemented, including its existing EAP paths; endpoint traffic NOT TESTED | Native Windows RAS **PSK attempt** implemented; EAP-MSCHAPv2 and other non-PSK methods are rejected before connection; endpoint traffic and RAS-applied DNS NOT TESTED |
+| L2TP/IPsec | BLOCKED: no official strongSwan L2TP client/adapter registered | BLOCKED: no ESMAIRO-V VPNv2 adapter registered |
+| SSTP | BLOCKED: no official maintained client/adapter registered | BLOCKED: no official maintained client/adapter registered |
+| SoftEther | BLOCKED: no stable official native client/adapter integrated | BLOCKED: official client/native adapter is not integrated |
+| V2Ray-compatible | BLOCKED: Xray-core TUN adapter is not registered | BLOCKED: Xray-core TUN adapter is not registered |
+| Windows built-in | NOT APPLICABLE | BLOCKED: no ESMAIRO-V VPNv2 adapter registered |
 
-| # | Test | Result | Evidence / Reason |
-|---|------|--------|-------------------|
-| 1 | Successful WireGuard connection | ⛔ NOT TESTED | Requires Wintun/WireGuard-go or Android kernel module + server + admin. Not runnable here. |
-| 2 | Successful OpenVPN connection | ⛔ NOT TESTED | Requires OpenVPN native binary + TUN + server. Not runnable here. |
-| 3 | Disconnect & reconnect | ⛔ NOT TESTED | Depends on #1/#2. |
-| 4 | Full Tunnel | ⛔ NOT TESTED | Native transport. Algorithm verified; packet path not. |
-| 5 | Split Tunnel by app | ⛔ NOT TESTED | Android `VpnService` allowed-list / Windows WFP needs device+admin. Algorithm ✅. |
-| 6 | Split Tunnel by domain | ⛔ NOT TESTED | DNS-assisted; transport not run. Algorithm + subdomain/CIDR logic ✅. |
-| 7 | Split Tunnel by IP | ⛔ NOT TESTED | Transport not run. CIDR/IPv6 containment logic ✅ (executed). |
-| 8 | DNS operation | ⛔ NOT TESTED | Needs OS DNS stack. Custom-DNS config validated structurally. |
-| 9 | IPv4 / IPv6 operation | ⛔ NOT TESTED | Transport not run. IPv6 CIDR math executed ✅. |
-| 10 | Kill Switch | ⛔ NOT TESTED | Windows WFP block-filter / Android `VpnService` semantics need admin+device. |
-| 11 | Sudden internet loss | ⛔ NOT TESTED | Needs live network + transport. |
-| 12 | Network change | ⛔ NOT TESTED | Needs device events. |
-| 13 | App closure | ⛔ NOT TESTED | Cleanup code present; not executed on device. |
-| 14 | No leftover routes | ⛔ NOT TESTED | `DeleteIpForwardEntry`/Android teardown present; not executed. |
-| 15 | No leak on tunnel loss | ⛔ NOT TESTED | WFP block-by-default present; not executed. |
+The About page exposes this matrix per platform and includes Persian technical blockers.
+Unsupported requests are rejected before a native attempt and do not create fake History
+rows or Connected states.
 
-## 2. Logic/unit tests (executed or CI-executable)
+## IKEv2 implementation and validation boundary
 
-| Test | Result | How |
-|------|--------|-----|
-| SplitTunnelEngine priority resolution | ✅ PASS | `scripts/splittunnel_engine.py` + Dart `flutter test` |
-| Subdomain matching | ✅ PASS | executed |
-| CIDR/IPv4/IPv6 containment | ✅ PASS | executed |
-| IP range expansion | ✅ PASS | executed |
-| Rule conflict resolution (predictable) | ✅ PASS | executed |
-| Profile import/export round-trip | ✅ PASS | Dart test (CI) |
-| Secure-storage ref (no plaintext) | ✅ PASS | Dart test (CI) asserts no password in serialised profile |
-| Theme persistence | ✅ PASS | Dart test (CI) |
-| `flutter analyze` clean | ⛔ NOT TESTED | No Dart SDK in sandbox; will run in CI |
+- **Windows:** PSK is stored through the RAS PSK credential mask and is not duplicated
+  into ordinary dial-parameter username/password fields. EAP-MSCHAPv2 is rejected rather
+  than attempting an incomplete identity/dial flow. This is a fail-closed implementation
+  decision, not a claim that Windows RAS inherently lacks EAP-MSCHAPv2 support.
+- **Windows DNS:** custom servers are placed in the RAS phone-book entry before dialing.
+  The redundant post-connect interface `SetDNS` rewrite was removed because the available
+  API cannot restore the complete prior DNS configuration, including search domains.
+  RAS-entry acceptance is not proof that the live resolver uses those servers.
+- **Android:** the existing EAP behavior is intentionally unchanged. Application selection
+  now keeps VPN and direct-bypass applications separate, and terminal errors cannot be
+  cleared by a stale `CONNECTED` callback.
+- **Connected state:** a native `Connected` event is not inferred from a method response,
+  a started service, or a successful dial. It still does not certify real traffic.
+- **RAS layouts:** synthetic pack(4) tests are not Windows ABI certification or a live-RAS
+  test. The earlier status endpoint layout remains unverified.
 
----
+## Required device validation before an operational claim
 
-## 3. Real execution log (this sandbox)
+1. Install a CI-built APK/MSI on physical Android and Windows devices.
+2. Configure test WireGuard and IKEv2 endpoints; verify cryptographic handshakes,
+   routes, DNS, disconnect/reconnect, and no leftover routes or RAS entries.
+3. Repeat full-tunnel, supported split-route, Kill Switch, network-change and app
+   closure checks on both platforms. For Windows IKEv2, verify PSK success/failure,
+   explicit rejection of EAP configurations, cancellation, cleanup errors, and the
+   standard UDP/500 limitation. Verify actual RAS-applied DNS with a resolver query.
+4. Record actual results in this report before changing any protocol to `operational`.
 
-```
-$ python3 scripts/splittunnel_engine.py
-[OK] full tunnel        -> vpn
-[OK] split: app allowed  -> vpn
-[OK] split: app unknown  -> direct
-[OK] bypass: app blocked -> direct
-[OK] domain subdomain    -> vpn (google.com matches video.google.com)
-[OK] cidr match 10.0.0.5 in 10.0.0.0/24 -> vpn
-[OK] ipv6 match in ::/32 -> vpn
-[OK] priority: higher wins
-ALL SPLIT-TUNNEL LOGIC TESTS PASSED
-```
+## Older CI evidence and artifacts
 
----
+- CI runs `53016382472` and `53016390736` passed the four required jobs at commit
+  `a502e0a`; final publish jobs were skipped. They predate the current edits.
+- Earlier run `53014432453` at commit `daaee2e` passed Go request/RAS tests, Windows
+  cross-compilation, Flutter build/tests, Android build/tests, and Windows MSI/installer
+  scenarios. It is historical evidence only.
+- Baseline raw artifacts remain `ESMAIRO-V-Portable.zip` SHA256
+  `DA888841A3C7C4E77EF8557DA946EB9B639733726A587759F9746088BB9A62A5` and
+  `ESMAIRO-V-Setup.msi` SHA256
+  `4E4E229272D68F24DE7C82157DF4E110DA3F77A221CBA97A704882E4E585E999`.
+  Neither is a newly published release.
 
-## 4. Known limitations (transparent)
-1. Domain-based split tunneling cannot be perfectly accurate for shared-CDN / anycast / QUIC /
-   DoH destinations. Treated as DNS-assisted, IP-rules are authoritative.
-2. Per-app attribution on Windows needs administrator + WFP; on Android needs `VpnService`
-   with package visibility. Both are coded against the real APIs but not executed here.
-3. Building the final APK/exe requires Flutter + platform SDKs; CI performs the build.
-
-## 5. Next steps to reach full PASS
-- Run `flutter test` on a Flutter-enabled runner (CI does this).
-- Sideload APK on an Android 8+ device with a test WireGuard server; run the §9 matrix.
-- On Windows 10/11 (admin), run with Wintun + a test server; run the §9 matrix.
+No release publication, merge, device/server verification, DNS verification, or real
+traffic verification is claimed by this report. CI artifacts are not automatically a
+public release.

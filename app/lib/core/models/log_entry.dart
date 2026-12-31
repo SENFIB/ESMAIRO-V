@@ -1,4 +1,4 @@
-import 'package:esmairo_v/core/models/connection_state.dart';
+export 'connection_state.dart' show ConnectionStatus;
 
 enum LogLevel { info, success, warning, error }
 
@@ -29,15 +29,33 @@ class LogEntry {
   LogEntry({
     required this.level,
     required this.category,
-    required this.message,
+    required String message,
     DateTime? time,
-  }) : time = time ?? DateTime.now();
+  })  : message = sanitizeLogMessage(message),
+        time = time ?? DateTime.now();
 
   String get line {
     final t = '${time.hour.toString().padLeft(2, '0')}:'
         '${time.minute.toString().padLeft(2, '0')}:'
         '${time.second.toString().padLeft(2, '0')}';
     return '[$t] ${level.label} ${category.name.toUpperCase()}: $message';
+  }
+
+  /// Localizes the presentation without changing the canonical message stored
+  /// in preferences or exported diagnostics. The translator is supplied by the
+  /// UI layer, keeping this model independent of Flutter localization.
+  String localizedLine(
+    String Function(String) translate, [
+    String Function(String)? errorTranslator,
+  ]) {
+    final t = '${time.hour.toString().padLeft(2, '0')}:'
+        '${time.minute.toString().padLeft(2, '0')}:'
+        '${time.second.toString().padLeft(2, '0')}';
+    final localizedMessage = level == LogLevel.error && errorTranslator != null
+        ? errorTranslator(message)
+        : translate(message);
+    return '[$t] ${translate(level.label)} ${translate(category.name)}: '
+        '$localizedMessage';
   }
 
   Map<String, dynamic> toJson() => {
@@ -55,12 +73,25 @@ class LogEntry {
       );
 }
 
+/// Removes common key/password assignments before a native error or user
+/// supplied message is persisted. Unknown text is retained for diagnostics.
+String sanitizeLogMessage(String message) {
+  // Match both native `key=value` diagnostics and JSON-like `"key": "value"`
+  // fragments. Quoted values may contain spaces; unquoted values end at the
+  // same delimiters as the original sanitizer.
+  final assignment = RegExp(
+    r'''(["']?(?:private|pre[-_ ]?shared|tls|password|psk)(?:[_ -]?key)?["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;]+)''',
+    caseSensitive: false,
+  );
+  return message.replaceAllMapped(
+    assignment,
+    (match) => '${match.group(1)}••••',
+  );
+}
+
 /// Helper: mask a private key / password so it never lands in logs.
 String maskSecret(String? value) {
   if (value == null || value.isEmpty) return '(none)';
   if (value.length <= 4) return '••••';
   return '${value.substring(0, 2)}••••${value.substring(value.length - 2)}';
 }
-
-/// Status enum re-export for convenience in UI.
-export 'connection_state.dart' show ConnectionStatus;

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:esmairo_v/app/localization.dart';
 import 'package:provider/provider.dart';
-import 'package:esmairo_v/core/models/network_settings.dart';
 import 'package:esmairo_v/data/platform/native_vpn_bridge.dart';
 import 'package:esmairo_v/data/storage/settings_store.dart';
 import 'package:esmairo_v/shared/widgets/common.dart';
@@ -14,6 +14,8 @@ class NetworkSettingsPage extends StatefulWidget {
 
 class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
   String? _routeTable;
+  String? _routeError;
+  Map<String, String> _routeErrorArgs = const {};
   Map<String, dynamic> _dnsStatus = const {};
   bool _loading = false;
 
@@ -24,30 +26,88 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
   }
 
   Future<void> _refresh() async {
+    if (!mounted) return;
     setState(() => _loading = true);
     final bridge = context.read<NativeVpnBridge>();
-    final routes = await bridge.fetchRouteTable();
-    final dns = await bridge.fetchDnsStatus();
-    setState(() {
-      _routeTable = routes;
-      _dnsStatus = dns;
-      _loading = false;
-    });
+    try {
+      final routes = await bridge.fetchRouteTable();
+      final dns = await bridge.fetchDnsStatus();
+      if (!mounted) return;
+      setState(() {
+        _routeTable = routes;
+        _routeError = null;
+        _routeErrorArgs = const {};
+        _dnsStatus = dns;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _routeTable = null;
+        _routeError = 'route inspection failed: {error}';
+        _routeErrorArgs = {'error': '$e'};
+        _dnsStatus = <String, dynamic>{'status': 'unavailable', 'errorMessage': '$e'};
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _simulateNetworkChange() async {
+    try {
+      await context.read<NativeVpnBridge>().simulateNetworkChange();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: AppText(
+              'network-change request failed: {error}',
+              args: {'error': '$e'},
+              isError: true,
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  String _routeTableForDisplay(String value) {
+    const statusValues = <String>{'(empty)', '(unavailable)'};
+    if (statusValues.contains(value) ||
+        value.startsWith('(route table requires the native engine')) {
+      return AppLocalizations.of(context).translate(value);
+    }
+    final lower = value.toLowerCase();
+    if (value.startsWith('(') &&
+        (lower.contains('unavailable') || lower.contains('failed') || lower.contains('error'))) {
+      return AppLocalizations.of(context).translateError(value);
+    }
+    return value;
   }
 
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsStore>();
     final n = settings.network;
+    final localizations = AppLocalizations.of(context);
+    final dnsStatus = _dnsStatus['status']?.toString() ?? 'unknown';
+    final dnsServers = _dnsStatus['servers']?.toString();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Network & Security')),
+      appBar: AppBar(
+        title: const AppText('Network & Security'),
+        actions: const [LanguageSelector()],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           SectionCard(
             title: 'Security',
             children: [
+              AppText(
+                'IKEv2 currently requires Kill Switch and DNS leak protection to be disabled. '
+                'This does not change the shared WireGuard settings.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
               SettingsSwitch(
                 label: 'Kill Switch',
                 subtitle: 'Block all traffic if the tunnel drops (OS-level).',
@@ -95,7 +155,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  const Text('MTU', style: TextStyle(fontWeight: FontWeight.w500)),
+                  const AppText('MTU', style: TextStyle(fontWeight: FontWeight.w500)),
                   const SizedBox(width: 16),
                   Expanded(
                     child: Slider(
@@ -107,7 +167,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
                       onChanged: (v) => settings.updateNetwork(n.copyWith(mtu: v.toInt())),
                     ),
                   ),
-                  SizedBox(width: 48, child: Text('${n.mtu}', textAlign: TextAlign.end)),
+                  SizedBox(width: 48, child: AppText('${n.mtu}', textAlign: TextAlign.end)),
                 ],
               ),
             ],
@@ -118,9 +178,10 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
             children: [
               ...n.customDns.map((d) => ListTile(
                     dense: true,
-                    title: Text(d),
+                    title: AppText(d, translateText: false),
                     trailing: IconButton(
                       icon: const Icon(Icons.remove_circle_outline_rounded),
+                      tooltip: localizations.translate('remove dns'),
                       onPressed: () => settings.updateNetwork(
                         n.copyWith(customDns: n.customDns.where((e) => e != d).toList()),
                       ),
@@ -138,12 +199,23 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
             title: 'Live status',
             trailing: _loading
                 ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                : IconButton(icon: const Icon(Icons.refresh_rounded), onPressed: _refresh),
+                : IconButton(
+                    icon: const Icon(Icons.refresh_rounded),
+                    tooltip: localizations.translate('refresh'),
+                    onPressed: _refresh,
+                  ),
             children: [
-              Text('DNS status: ${_dnsStatus['status'] ?? 'unknown'}'
-                  '${_dnsStatus['servers'] != null ? ' (${_dnsStatus['servers']})' : ''}'),
+              AppText(
+                dnsServers == null
+                    ? 'dns status: {status}'
+                    : 'dns status: {status} ({servers})',
+                args: {
+                  'status': localizations.translate(dnsStatus),
+                  'servers': dnsServers ?? '',
+                },
+              ),
               const SizedBox(height: 8),
-              const Text('Route table', style: TextStyle(fontWeight: FontWeight.w600)),
+              const AppText('Route table', style: TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(height: 6),
               Container(
                 width: double.infinity,
@@ -153,12 +225,24 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: Theme.of(context).dividerColor),
                 ),
-                child: SelectableText(_routeTable ?? '(loading…)', style: const TextStyle(fontSize: 12)),
+                child: _routeError != null
+                    ? AppText(
+                        _routeError!,
+                        args: _routeErrorArgs,
+                        isError: true,
+                        style: const TextStyle(fontSize: 12),
+                      )
+                    : SelectableText(
+                        _routeTable == null
+                            ? localizations.translate('(loading…)')
+                            : _routeTableForDisplay(_routeTable!),
+                        style: const TextStyle(fontSize: 12),
+                      ),
               ),
               const SizedBox(height: 10),
               FilledButton.tonal(
-                onPressed: () => context.read<NativeVpnBridge>().simulateNetworkChange(),
-                child: const Text('Simulate network change'),
+                onPressed: _simulateNetworkChange,
+                child: const AppText('Simulate network change'),
               ),
             ],
           ),
@@ -196,7 +280,7 @@ class _DnsAddRowState extends State<_DnsAddRow> {
           const SizedBox(width: 8),
           ElevatedButton(
             onPressed: () => _submit(_c.text),
-            child: const Text('Add'),
+            child: const AppText('Add'),
           ),
         ],
       );

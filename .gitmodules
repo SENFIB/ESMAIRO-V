@@ -1,0 +1,6 @@
+[submodule "native/android/strongswan"]
+	path = native/android/strongswan
+	url = https://github.com/strongswan/strongswan.git
+[submodule "native/android/openssl"]
+	path = native/android/openssl
+	url = https://github.com/openssl/openssl.git

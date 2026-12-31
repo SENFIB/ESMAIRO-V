@@ -28,10 +28,17 @@ class SplitTunnelEngine {
     String? domain,
     String? ip,
   }) {
-    final effective = rules.where((r) => r.enabled).toList()
-      ..sort((a, b) => b.priority.compareTo(a.priority));
+    // Dart's sort is not stable. Keep the input position as a tie-breaker so
+    // equal-priority rules have exactly the same first-match behavior as the
+    // Android and Windows native planners.
+    final effective = rules.asMap().entries.where((e) => e.value.enabled).toList()
+      ..sort((a, b) {
+        final byPriority = b.value.priority.compareTo(a.value.priority);
+        return byPriority != 0 ? byPriority : a.key.compareTo(b.key);
+      });
 
-    for (final rule in effective) {
+    for (final entry in effective) {
+      final rule = entry.value;
       if (_ruleMatches(rule, appId: appId, domain: domain, ip: ip)) {
         return rule.route;
       }
@@ -78,77 +85,79 @@ class SplitTunnelEngine {
   }
 
   static bool _domainMatches(String rule, String domain) {
-    final r = rule.toLowerCase().trim();
-    final d = domain.toLowerCase().trim();
-    if (r == d) return true;
-    if (d.endsWith('.$r')) return true;
-    if (r.startsWith('*.')) {
-      final base = r.substring(2);
-      return d == base || d.endsWith('.$base');
-    }
-    return false;
+    var r = rule.toLowerCase().trim();
+    final d = domain.toLowerCase().trim().replaceFirst(RegExp(r'\.$'), '');
+    if (r.isEmpty || d.isEmpty) return false;
+    if (r.startsWith('*.')) r = r.substring(2);
+    r = r.replaceFirst(RegExp(r'\.$'), '');
+    if (r.isEmpty || r.contains(RegExp(r'[\s/]'))) return false;
+    return d == r || d.endsWith('.$r');
   }
 
   // ---- IP helpers (IPv4 + IPv6 + CIDR + range) ----
 
   static List<int>? _parseIp(String s) {
     final trimmed = s.trim();
+    if (trimmed.isEmpty) return null;
     if (trimmed.contains(':')) return _parseV6(trimmed);
     return _parseV4(trimmed);
   }
 
   static List<int>? _parseV4(String s) {
-    final parts = s.split('.');
+    final parts = s.trim().split('.');
     if (parts.length != 4) return null;
     final out = <int>[];
     for (final p in parts) {
+      if (!RegExp(r'^[0-9]{1,3}$').hasMatch(p)) return null;
       final v = int.tryParse(p);
-      if (v == null || v < 0 || v > 255) return null;
+      if (v == null || v > 255) return null;
       out.add(v);
     }
     return out;
   }
 
   static List<int>? _parseV6(String s) {
-    String str = s;
-    List<int>? tailBytes;
-    if (str.contains('.')) {
-      final lastColon = str.lastIndexOf(':');
-      final v4 = _parseV4(str.substring(lastColon + 1));
+    var value = s.trim();
+    if (value.isEmpty || value.contains('%')) return null;
+
+    // Convert an embedded IPv4 tail into its two hexadecimal groups before
+    // parsing. This handles ::ffff:192.0.2.1 and ::192.0.2.1 without the
+    // byte-count errors of the previous parser.
+    if (value.contains('.')) {
+      final lastColon = value.lastIndexOf(':');
+      if (lastColon < 0) return null;
+      final v4 = _parseV4(value.substring(lastColon + 1));
       if (v4 == null) return null;
-      tailBytes = v4;
-      str = str.substring(0, lastColon);
+      final high = ((v4[0] << 8) | v4[1]).toRadixString(16);
+      final low = ((v4[2] << 8) | v4[3]).toRadixString(16);
+      value = '${value.substring(0, lastColon)}:$high:$low';
     }
 
-    final hasDouble = str.contains('::');
-    late List<String> parts;
-    if (hasDouble) {
-      final sides = str.split('::');
-      final left = sides[0].isEmpty ? <String>[] : sides[0].split(':');
-      final right = sides[1].isEmpty ? <String>[] : sides[1].split(':');
-      final missing = 8 - (left.length + right.length);
-      if (missing < 0) return null;
-      parts = [...left, for (int i = 0; i < missing; i++) '0', ...right];
-    } else {
-      parts = str.split(':');
-      if (parts.length != 8) return null;
-    }
+    if (value.split('::').length > 2) return null;
+    final hasCompression = value.contains('::');
+    final sides = value.split('::');
+    final left = sides[0].isEmpty ? <String>[] : sides[0].split(':');
+    final right = sides.length == 2 && sides[1].isNotEmpty
+        ? sides[1].split(':')
+        : <String>[];
+    if (left.any((p) => p.isEmpty) || right.any((p) => p.isEmpty)) return null;
+    final missing = hasCompression ? 8 - (left.length + right.length) : 0;
+    if (missing < (hasCompression ? 1 : 0)) return null;
+    final parts = <String>[
+      ...left,
+      if (hasCompression) for (var i = 0; i < missing; i++) '0',
+      ...right,
+    ];
     if (parts.length != 8) return null;
 
-    final groups = <int>[];
+    final bytes = <int>[];
     for (final p in parts) {
-      if (p.isEmpty) return null;
-      final v = int.tryParse(p, radix: 16);
-      if (v == null || v < 0 || v > 0xFFFF) return null;
-      groups.add(v >> 8);
-      groups.add(v & 0xFF);
+      if (!RegExp(r'^[0-9A-Fa-f]{1,4}$').hasMatch(p)) return null;
+      final v = int.parse(p, radix: 16);
+      bytes.add(v >> 8);
+      bytes.add(v & 0xFF);
     }
-    if (tailBytes != null) {
-      for (int i = 0; i < 4; i++) groups.removeLast();
-      groups.addAll(tailBytes);
-    }
-    if (groups.length != 16) return null;
-    return groups;
+    return bytes.length == 16 ? bytes : null;
   }
 
   static bool _cidrContains(String cidr, List<int> ip) {
@@ -157,19 +166,28 @@ class SplitTunnelEngine {
       final net = _parseIp(cidr);
       return net != null && _listEqual(net, ip);
     }
+    if (slash != cidr.lastIndexOf('/')) return false;
     final netStr = cidr.substring(0, slash);
-    final prefix = int.tryParse(cidr.substring(slash + 1));
+    final prefixText = cidr.substring(slash + 1);
+    if (!RegExp(r'^[0-9]+$').hasMatch(prefixText)) return false;
+    final prefix = int.tryParse(prefixText);
     final net = _parseIp(netStr);
-    if (net == null || prefix == null || net.length != ip.length) return false;
+    if (net == null || prefix == null || net.length != ip.length ||
+        prefix < 0 || prefix > net.length * 8) {
+      return false;
+    }
     return _prefixEqual(net, ip, prefix);
   }
 
   static bool _rangeContains(String range, List<int> ip) {
     final dash = range.indexOf('-');
-    if (dash == -1) return false;
+    if (dash <= 0 || dash != range.lastIndexOf('-')) return false;
     final start = _parseIp(range.substring(0, dash));
     final end = _parseIp(range.substring(dash + 1));
-    if (start == null || end == null || start.length != ip.length) return false;
+    if (start == null || end == null || start.length != ip.length ||
+        end.length != ip.length || _cmpBytes(start, end) > 0) {
+      return false;
+    }
     return _cmpBytes(start, ip) <= 0 && _cmpBytes(ip, end) <= 0;
   }
 

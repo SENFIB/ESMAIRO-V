@@ -27,15 +27,48 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         fun startVpn(context: Context, intent: Intent) {
-            context.startForegroundService(intent)
+            if (intent.getStringExtra(VpnEngineChannel.EXTRA_ENGINE) == "ikev2") {
+                // IKEv2 uses strongSwan's own Charon VpnService. Do not also
+                // start (or start a blackhole for) the WireGuard service.
+                Ikev2Engine.start(context, intent.getStringExtra(EsmairoVpnService.EXTRA_REQUEST_JSON) ?: "")
+            } else {
+                context.startForegroundService(intent)
+            }
         }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == VpnEngineChannel.VPN_REQUEST_CODE && resultCode == Activity.RESULT_OK) {
-            VpnEngineChannel.pendingConnectIntent?.let { startVpn(this, it) }
+        if (requestCode == VpnEngineChannel.VPN_REQUEST_CODE) {
+            val intent = VpnEngineChannel.pendingConnectIntent
+            val cancelled = VpnEngineChannel.pendingConnectCancelled
             VpnEngineChannel.pendingConnectIntent = null
+            VpnEngineChannel.pendingConnectCancelled = false
+            if (cancelled) {
+                StateStreamHandler.emit(mapOf("status" to "disconnected"))
+                return
+            }
+            if (resultCode == Activity.RESULT_OK && intent != null) {
+                try {
+                    startVpn(this, intent)
+                } catch (e: Exception) {
+                    StateStreamHandler.emit(mapOf(
+                        "status" to "error",
+                        "errorMessage" to "Could not start VPN service: ${e.message}",
+                        "activeProtocol" to VpnEngineChannel.pendingProtocol,
+                    ))
+                }
+            } else {
+                StateStreamHandler.emit(mapOf(
+                    "status" to "error",
+                    "errorMessage" to if (resultCode == Activity.RESULT_OK) {
+                        "The VPN connection request expired; please try again"
+                    } else {
+                        "Android VPN permission was denied"
+                    },
+                    "activeProtocol" to VpnEngineChannel.pendingProtocol,
+                ))
+            }
         }
     }
 }
