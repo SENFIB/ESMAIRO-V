@@ -62,7 +62,7 @@ jobs:
             # GitHub retains only a small batch of annotations. Emit compact
             # failure/test-name lines instead of a large stack-trace batch so
             # the failing interaction remains identifiable in the check run.
-            grep -nE '✖|✗|EXCEPTION CAUGHT|Expected:|Actual:|Which:|Test Failure|TestFailure|protocol_selection_test|ProfileEditorDialog|tests passed|failed|Process completed' /tmp/esmairo-flutter-test.log | head -120 | while IFS= read -r line; do
+            grep -nE '✖|✗|EXCEPTION CAUGHT|Expected:|Actual:|Which:|Test Failure|TestFailure|protocol_selection_test|ProfileEditorDialog|Editor remained open|tests passed|failed|Process completed' /tmp/esmairo-flutter-test.log | head -120 | while IFS= read -r line; do
               [ -z "$line" ] || echo "::error::Flutter test: $line"
             done || true
           fi

@@ -145,7 +145,15 @@ Future<void> _enterText(WidgetTester tester, Key key, String value) async {
 Future<void> _saveProfile(WidgetTester tester) async {
   await tester.tap(find.byKey(const ValueKey('save-profile')));
   await tester.pumpAndSettle();
-  expect(find.byType(ProfileEditorDialog), findsNothing);
+  final remainingText = tester
+      .widgetList<AppText>(find.byType(AppText))
+      .map((widget) => widget.data)
+      .join(' | ');
+  expect(
+    find.byType(ProfileEditorDialog),
+    findsNothing,
+    reason: 'Editor remained open. Form text: $remainingText',
+  );
 }
 
 Future<ProfileRepository> _makeRepository(_MemorySecureStorage secure) async {
