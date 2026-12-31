@@ -34,6 +34,7 @@ class ConnectionsPage extends StatelessWidget {
             onPressed: () => _export(context, repo),
           ),
           IconButton(
+            key: const ValueKey('new-connection'),
             icon: const Icon(Icons.add_rounded),
             tooltip: localizations.translate('new connection'),
             onPressed: () => showDialog(
@@ -87,7 +88,7 @@ class ConnectionsPage extends StatelessWidget {
                         ),
                         if (!implemented)
                           AppText(
-                            'unsupported profile — connection is blocked',
+                            'configuration saved — connection is blocked',
                             style: TextStyle(
                               color: Theme.of(context).colorScheme.error,
                               fontSize: 12,
@@ -96,6 +97,7 @@ class ConnectionsPage extends StatelessWidget {
                       ],
                     ),
                     trailing: PopupMenuButton<String>(
+                      key: const ValueKey('connection-actions'),
                       tooltip: localizations.translate('connection actions'),
                       onSelected: (action) {
                         if (action == 'connect') {
@@ -215,6 +217,82 @@ class ConnectionsPage extends StatelessWidget {
   }
 }
 
+const _protocolSettingLabels = <VpnType, Map<String, String>>{
+  VpnType.openvpn: {
+    'configText': 'Config (.ovpn)',
+    'caCert': 'CA Certificate',
+    'clientCert': 'Client Certificate',
+    'tlsKey': 'TLS Key',
+  },
+  VpnType.ikev2: {
+    'authType': 'Auth Type (certificate|eap-mschapv2|psk)',
+    'eapIdentity': 'EAP Identity',
+    'psk': 'Pre-shared Key',
+  },
+  VpnType.l2tpIpsec: {
+    'presharedKey': 'Pre-shared Key',
+    'ipsecGateway': 'IPsec Gateway (optional)',
+  },
+  VpnType.sstp: {
+    'certificateThumbprint': 'Certificate Thumbprint (optional)',
+  },
+  VpnType.softether: {
+    'hubName': 'Hub Name',
+  },
+  VpnType.v2ray: {
+    'port': 'Port',
+    'userId': 'User ID / UUID',
+    'transport': 'Transport',
+  },
+  VpnType.builtIn: {
+    'tunnelType': 'Tunnel Type',
+  },
+};
+
+const _protocolSettingDefaults = <VpnType, Map<String, String>>{
+  VpnType.openvpn: {
+    'configText': '',
+    'caCert': '',
+    'clientCert': '',
+    'tlsKey': '',
+    'authUserPass': 'true',
+  },
+  VpnType.ikev2: {
+    'server': '',
+    'authType': 'eap-mschapv2',
+    'eapIdentity': '',
+    'psk': '',
+  },
+  VpnType.l2tpIpsec: {
+    'presharedKey': '',
+    'ipsecGateway': '',
+  },
+  VpnType.sstp: {
+    'certificateThumbprint': '',
+  },
+  VpnType.softether: {
+    'hubName': '',
+  },
+  VpnType.v2ray: {
+    'port': '443',
+    'userId': '',
+    'transport': 'tcp',
+  },
+  VpnType.builtIn: {
+    'tunnelType': 'automatic',
+  },
+};
+
+const _obscureProtocolSettings = <String>{
+  'configText',
+  'caCert',
+  'clientCert',
+  'tlsKey',
+  'psk',
+  'presharedKey',
+  'userId',
+};
+
 class ProfileEditorDialog extends StatefulWidget {
   final ProfileRepository repo;
   final VpnProfile? profile;
@@ -246,17 +324,8 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
   late final TextEditingController _wgMtu;
   late final TextEditingController _wgKeepalive;
 
-  // OpenVPN
-  late final TextEditingController _ovpnConfig;
-  late final TextEditingController _ovpnCa;
-  late final TextEditingController _ovpnCert;
-  late final TextEditingController _ovpnKey;
-
-  // IKEv2
-  late final TextEditingController _ikeServer;
-  late final TextEditingController _ikeAuth;
-  late final TextEditingController _ikeIdentity;
-  late final TextEditingController _ikePsk;
+  // Each protocol keeps its own controllers while the user switches forms.
+  late final Map<VpnType, Map<String, TextEditingController>> _protocolControllers;
 
   @override
   void initState() {
@@ -267,7 +336,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     _user = TextEditingController(text: p?.username ?? '');
     _pass = TextEditingController();
     _type = p?.vpnType ?? VpnType.wireguard;
-    _provider = _providerForType(_type);
+    _provider = _type.provider;
 
     _wgPriv = TextEditingController(text: p?.wireguard?.privateKey ?? '');
     _wgPub = TextEditingController(text: p?.wireguard?.publicKey ?? '');
@@ -280,15 +349,20 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     _wgMtu = TextEditingController(text: '${p?.wireguard?.mtu ?? 1420}');
     _wgKeepalive = TextEditingController(text: '${p?.wireguard?.persistentKeepalive ?? 25}');
 
-    _ovpnConfig = TextEditingController(text: p?.openvpn?.configText ?? '');
-    _ovpnCa = TextEditingController(text: p?.openvpn?.caCert ?? '');
-    _ovpnCert = TextEditingController(text: p?.openvpn?.clientCert ?? '');
-    _ovpnKey = TextEditingController(text: p?.openvpn?.tlsKey ?? '');
-
-    _ikeServer = TextEditingController(text: p?.ikev2?.server ?? '');
-    _ikeAuth = TextEditingController(text: p?.ikev2?.authType ?? 'eap-mschapv2');
-    _ikeIdentity = TextEditingController(text: p?.ikev2?.eapIdentity ?? '');
-    _ikePsk = TextEditingController(text: p?.ikev2?.psk ?? '');
+    final savedSettings = p?.effectiveProtocolSettings ?? const <String, String>{};
+    _protocolControllers = <VpnType, Map<String, TextEditingController>>{};
+    for (final type in VpnType.values) {
+      if (type == VpnType.wireguard) continue;
+      final controllers = <String, TextEditingController>{};
+      for (final entry in _protocolSettingLabels[type]!.entries) {
+        controllers[entry.key] = TextEditingController(
+          text: savedSettings[entry.key] ??
+              _protocolSettingDefaults[type]?[entry.key] ??
+              '',
+        );
+      }
+      _protocolControllers[type] = controllers;
+    }
   }
 
   @override
@@ -296,10 +370,13 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     for (final c in [
       _name, _server, _user, _pass, _wgPriv, _wgPub, _wgEndpoint, _wgAllowed,
       _wgDns, _wgAddress, _wgPsk, _wgListenPort, _wgMtu, _wgKeepalive,
-      _ovpnConfig, _ovpnCa, _ovpnCert, _ovpnKey,
-      _ikeServer, _ikeAuth, _ikeIdentity, _ikePsk,
     ]) {
       c.dispose();
+    }
+    for (final group in _protocolControllers.values) {
+      for (final controller in group.values) {
+        controller.dispose();
+      }
     }
     super.dispose();
   }
@@ -315,7 +392,11 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _field('Connection name', _name),
+              _field(
+                'Connection name',
+                _name,
+                fieldKey: const ValueKey('profile-name'),
+              ),
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: AppText(
@@ -325,7 +406,11 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
                   },
                 ),
               ),
-              _field('Server name or address', _server),
+              _field(
+                'Server name or address',
+                _server,
+                fieldKey: const ValueKey('profile-server'),
+              ),
               _dropdown<VpnType>(
                 'VPN Type',
                 _type,
@@ -333,18 +418,28 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
                 (e) => e.protocolId,
                 (v) => setState(() {
                   _type = v;
-                  _provider = _providerForType(v);
+                  _provider = v.provider;
                   _error = null;
                   _errorArgs = const {};
                 }),
+                key: const ValueKey('protocol-selector'),
+                keyOf: (e) => ValueKey('protocol-option-${e.protocolId}'),
                 argsOf: (e) => {
                   'protocol': AppLocalizations.of(context).translate(e.protocolId),
                 },
-                enabledOf: VpnEngineRegistry.isImplemented,
               ),
               if (_type != VpnType.wireguard) ...[
-                _field('Username', _user),
-                _field('Password', _pass, obscure: true),
+                _field(
+                  'Username',
+                  _user,
+                  fieldKey: const ValueKey('profile-username'),
+                ),
+                _field(
+                  'Password',
+                  _pass,
+                  obscure: true,
+                  fieldKey: const ValueKey('profile-password'),
+                ),
               ],
               if (_error != null) ...[
                 const SizedBox(height: 8),
@@ -358,58 +453,98 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
               const Divider(height: 24),
               AppText('Protocol-specific settings', style: Theme.of(context).textTheme.titleSmall),
               const SizedBox(height: 8),
-              ..._protocolFields(),
+              KeyedSubtree(
+                key: ValueKey('protocol-form-${_type.protocolId}'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: _protocolFields(),
+                ),
+              ),
             ],
           ),
         ),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const AppText('Cancel')),
-        FilledButton(onPressed: _save, child: const AppText('Save')),
+        FilledButton(
+          key: const ValueKey('save-profile'),
+          onPressed: _save,
+          child: const AppText('Save'),
+        ),
       ],
     );
   }
 
   List<Widget> _protocolFields() {
-    switch (_type) {
-      case VpnType.wireguard:
-        return [
-          _field('Private Key', _wgPriv, obscure: true),
-          _field('Peer Public Key', _wgPub),
-          _field('Tunnel Address (IP/prefix)', _wgAddress),
-          _field('Endpoint (host:port)', _wgEndpoint),
-          _field('Allowed IPs', _wgAllowed),
-          _field('DNS', _wgDns),
-          _field('Pre-shared Key (optional)', _wgPsk, obscure: true),
-          _field('Listen Port (0 = automatic)', _wgListenPort),
-          _field('MTU', _wgMtu),
-          _field('Persistent Keepalive (s)', _wgKeepalive),
-        ];
-      case VpnType.openvpn:
-      case VpnType.ikev2:
-      case VpnType.l2tpIpsec:
-      case VpnType.sstp:
-      case VpnType.softether:
-      case VpnType.v2ray:
-      case VpnType.builtIn:
-        final platform = VpnProtocolCapabilities.currentPlatform;
-        final capability = platform == null
-            ? null
-            : VpnProtocolCapabilities.find(_type.protocolId, platform);
-        return [
-          AppText(
-            capability?.blocker ??
-                'This engine is not implemented. It cannot be saved as an active connection or reported as connected.',
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-        ];
+    if (_type == VpnType.wireguard) {
+      return [
+        _field('Private Key', _wgPriv, obscure: true,
+            fieldKey: const ValueKey('setting-wireguard-privateKey')),
+        _field('Peer Public Key', _wgPub,
+            fieldKey: const ValueKey('setting-wireguard-publicKey')),
+        _field('Tunnel Address (IP/prefix)', _wgAddress,
+            fieldKey: const ValueKey('setting-wireguard-address')),
+        _field('Endpoint (host:port)', _wgEndpoint,
+            fieldKey: const ValueKey('setting-wireguard-endpoint')),
+        _field('Allowed IPs', _wgAllowed,
+            fieldKey: const ValueKey('setting-wireguard-allowedIPs')),
+        _field('DNS', _wgDns,
+            fieldKey: const ValueKey('setting-wireguard-dns')),
+        _field('Pre-shared Key (optional)', _wgPsk, obscure: true,
+            fieldKey: const ValueKey('setting-wireguard-presharedKey')),
+        _field('Listen Port (0 = automatic)', _wgListenPort,
+            fieldKey: const ValueKey('setting-wireguard-listenPort')),
+        _field('MTU', _wgMtu,
+            fieldKey: const ValueKey('setting-wireguard-mtu')),
+        _field('Persistent Keepalive (s)', _wgKeepalive,
+            fieldKey: const ValueKey('setting-wireguard-keepalive')),
+      ];
     }
+
+    final platform = VpnProtocolCapabilities.currentPlatform;
+    final capability = platform == null
+        ? null
+        : VpnProtocolCapabilities.find(_type.protocolId, platform);
+    final controllers = _protocolControllers[_type]!;
+    return [
+      AppText(
+        'Configuration can be saved; connection is blocked because this engine is not implemented.',
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      ),
+      if (capability != null) ...[
+        const SizedBox(height: 4),
+        AppText(
+          capability.blocker,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+      const SizedBox(height: 8),
+      for (final entry in _protocolSettingLabels[_type]!.entries)
+        _field(
+          entry.value,
+          controllers[entry.key]!,
+          obscure: _obscureProtocolSettings.contains(entry.key),
+          maxLines: entry.key == 'configText'
+              ? 4
+              : entry.key.contains('Cert') || entry.key == 'tlsKey'
+                  ? 3
+                  : 1,
+          fieldKey: ValueKey('setting-${_type.protocolId}-${entry.key}'),
+        ),
+    ];
   }
 
-  Widget _field(String label, TextEditingController c, {bool obscure = false, int maxLines = 1}) =>
+  Widget _field(
+    String label,
+    TextEditingController c, {
+    bool obscure = false,
+    int maxLines = 1,
+    Key? fieldKey,
+  }) =>
       Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: TextField(
+          key: fieldKey,
           controller: c,
           obscureText: obscure,
           maxLines: maxLines,
@@ -426,12 +561,14 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     List<T> items,
     String Function(T) labelOf,
     ValueChanged<T> onChanged, {
+    Key? key,
+    Key Function(T)? keyOf,
     Map<String, String> Function(T)? argsOf,
-    bool Function(T)? enabledOf,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: DropdownButtonFormField<T>(
+        key: key,
         initialValue: value,
         decoration: InputDecoration(
           labelText: AppLocalizations.of(context).translate(label),
@@ -440,27 +577,18 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
         items: items
             .map(
               (e) => DropdownMenuItem(
+                key: keyOf?.call(e),
                 value: e,
-                enabled: enabledOf?.call(e) ?? true,
                 child: AppText(labelOf(e), args: argsOf?.call(e) ?? const {}),
               ),
             )
             .toList(),
-        onChanged: (v) => onChanged(v as T),
+        onChanged: (v) {
+          if (v != null) onChanged(v as T);
+        },
       ),
     );
   }
-
-  VpnProvider _providerForType(VpnType type) => switch (type) {
-        VpnType.wireguard => VpnProvider.wireguard,
-        VpnType.openvpn => VpnProvider.openvpn,
-        VpnType.ikev2 => VpnProvider.ikev2,
-        VpnType.l2tpIpsec => VpnProvider.l2tpIpsec,
-        VpnType.sstp => VpnProvider.sstp,
-        VpnType.softether => VpnProvider.softether,
-        VpnType.v2ray => VpnProvider.v2ray,
-        VpnType.builtIn => VpnProvider.windowsBuiltIn,
-      };
 
   void _showError(String message, [Map<String, String> args = const {}]) {
     if (mounted) setState(() {
@@ -469,19 +597,21 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
     });
   }
 
-  Future<void> _save() async {
-    final targetPlatform = VpnProtocolCapabilities.currentPlatform;
-    if (!VpnEngineRegistry.isImplementedOn(_type, targetPlatform) &&
-        !(targetPlatform == null && VpnEngineRegistry.isImplemented(_type))) {
-      final capability = targetPlatform == null
-          ? null
-          : VpnProtocolCapabilities.find(_type.protocolId, targetPlatform);
-      _showError(
-        capability?.blocker ??
-            'This engine is not implemented and cannot be connected.',
-      );
-      return;
+  Map<String, String> _currentProtocolSettings() {
+    final result = <String, String>{};
+    for (final entry in _protocolSettingLabels[_type]!.entries) {
+      final value = _protocolControllers[_type]![entry.key]!.text;
+      result[entry.key] = entry.key == 'configText' ||
+              entry.key.contains('Cert') ||
+              entry.key == 'tlsKey'
+          ? value
+          : value.trim();
     }
+    return result;
+  }
+
+  Future<void> _save() async {
+    final existing = widget.profile;
     final name = _name.text.trim();
     final server = _server.text.trim();
     if (name.isEmpty || server.isEmpty) {
@@ -489,32 +619,28 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
       return;
     }
 
-    final listenPort = int.tryParse(_wgListenPort.text.trim());
-    final mtu = int.tryParse(_wgMtu.text.trim());
-    final keepalive = int.tryParse(_wgKeepalive.text.trim());
-    if (listenPort == null || listenPort < 0 || listenPort > 65535 ||
-        mtu == null || mtu < 576 || mtu > 65535 ||
-        keepalive == null || keepalive < 0 || keepalive > 65535) {
-      _showError('Listen port, MTU and keepalive contain invalid values.');
-      return;
-    }
-    if (_wgPriv.text.trim().isEmpty || _wgPub.text.trim().isEmpty ||
-        _wgEndpoint.text.trim().isEmpty || _wgAllowed.text.trim().isEmpty ||
-        _wgAddress.text.trim().isEmpty) {
-      _showError('WireGuard keys, endpoint, Allowed IPs and tunnel address are required.');
-      return;
-    }
+    WireGuardConfig? wireguard;
+    OpenVpnConfig? openvpn;
+    Ikev2Config? ikev2;
+    Map<String, String> protocolSettings = const <String, String>{};
 
-    final existing = widget.profile;
-    final profile = VpnProfile(
-      id: existing?.id ?? const Uuid().v4(),
-      provider: _providerForType(_type),
-      name: name,
-      server: server,
-      vpnType: _type,
-      username: _user.text.trim().isEmpty ? null : _user.text.trim(),
-      passwordRef: existing?.passwordRef,
-      wireguard: WireGuardConfig(
+    if (_type == VpnType.wireguard) {
+      final listenPort = int.tryParse(_wgListenPort.text.trim());
+      final mtu = int.tryParse(_wgMtu.text.trim());
+      final keepalive = int.tryParse(_wgKeepalive.text.trim());
+      if (listenPort == null || listenPort < 0 || listenPort > 65535 ||
+          mtu == null || mtu < 576 || mtu > 65535 ||
+          keepalive == null || keepalive < 0 || keepalive > 65535) {
+        _showError('Listen port, MTU and keepalive contain invalid values.');
+        return;
+      }
+      if (_wgPriv.text.trim().isEmpty || _wgPub.text.trim().isEmpty ||
+          _wgEndpoint.text.trim().isEmpty || _wgAllowed.text.trim().isEmpty ||
+          _wgAddress.text.trim().isEmpty) {
+        _showError('WireGuard keys, endpoint, Allowed IPs and tunnel address are required.');
+        return;
+      }
+      wireguard = WireGuardConfig(
         privateKey: _wgPriv.text.trim(),
         publicKey: _wgPub.text.trim(),
         endpoint: _wgEndpoint.text.trim(),
@@ -525,20 +651,58 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
         listenPort: listenPort,
         mtu: mtu,
         persistentKeepalive: keepalive,
-      ),
+      );
+    } else {
+      protocolSettings = _currentProtocolSettings();
+      switch (_type) {
+        case VpnType.openvpn:
+          openvpn = OpenVpnConfig(
+            configText: protocolSettings['configText'] ?? '',
+            caCert: protocolSettings['caCert'] ?? '',
+            clientCert: protocolSettings['clientCert'] ?? '',
+            tlsKey: protocolSettings['tlsKey'] ?? '',
+            authUserPass: existing?.openvpn?.authUserPass ?? true,
+          );
+          protocolSettings['authUserPass'] = openvpn.authUserPass.toString();
+          break;
+        case VpnType.ikev2:
+          ikev2 = Ikev2Config(
+            server: server,
+            authType: protocolSettings['authType'] ?? 'eap-mschapv2',
+            eapIdentity: protocolSettings['eapIdentity'] ?? '',
+            psk: protocolSettings['psk'] ?? '',
+          );
+          protocolSettings['server'] = server;
+          break;
+        default:
+          break;
+      }
+    }
+
+    final profile = VpnProfile(
+      id: existing?.id ?? const Uuid().v4(),
+      provider: _type.provider,
+      name: name,
+      server: server,
+      vpnType: _type,
+      username: _user.text.trim().isEmpty ? null : _user.text.trim(),
+      passwordRef: existing?.passwordRef,
+      wireguard: wireguard,
+      openvpn: openvpn,
+      ikev2: ikev2,
+      protocolSettings: protocolSettings,
       isDefault: existing?.isDefault ?? widget.repo.profiles.isEmpty,
     );
     try {
       await widget.repo.addOrUpdate(
         profile,
         password: _pass.text.isEmpty ? null : _pass.text,
-        wgPrivateKey: profile.wireguard?.privateKey,
-        wgPsk: profile.wireguard?.presharedKey,
+        wgPrivateKey: wireguard?.privateKey,
+        wgPsk: wireguard?.presharedKey,
       );
       if (mounted) Navigator.pop(context);
     } catch (e) {
       _showError('could not save the profile: {error}', {'error': '$e'});
     }
   }
-
 }

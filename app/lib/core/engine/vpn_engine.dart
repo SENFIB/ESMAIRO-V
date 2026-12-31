@@ -7,8 +7,8 @@ import 'package:esmairo_v/core/models/vpn_profile.dart';
 /// Abstract contract for a platform VPN engine.
 ///
 /// Concrete implementations live in the native layer (Android Kotlin / Windows C++)
-/// and are reached through [NativeVpnBridge]. A protocol becomes selectable in the
-/// UI only when an implementation is registered for it (brief requirement).
+/// and are reached through [NativeVpnBridge]. Protocol selection and profile
+/// configuration are independent of this connection-support query.
 abstract class VpnEngine {
   /// Whether this engine can actually provide the given protocol on this platform.
   bool supports(VpnType type);

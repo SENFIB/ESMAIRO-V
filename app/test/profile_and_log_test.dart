@@ -51,6 +51,47 @@ void main() {
     });
   });
 
+  group('Protocol selection serialization', () {
+    test('every listed protocol round-trips without falling back to another type', () {
+      for (final type in VpnType.values) {
+        final profile = VpnProfile.create(
+          provider: type.provider,
+          name: 'Profile ${type.name}',
+          server: 'vpn.example.com',
+          vpnType: type,
+          protocolSettings: {
+            'transport': 'test-transport',
+            'psk': 'do-not-export',
+          },
+        );
+        final json = profile.toJson();
+        expect(json['vpnType'], type.protocolId);
+        expect(json.toString(), isNot(contains('do-not-export')));
+
+        final restored = VpnProfile.fromJson(json);
+        expect(restored.vpnType, type, reason: type.protocolId);
+        expect(restored.provider, type.provider);
+        expect(restored.protocolSettings['transport'], 'test-transport');
+        expect(restored.protocolSettings['psk'], isEmpty);
+
+        final legacyJson = Map<String, dynamic>.of(json)
+          ..['vpnType'] = type.name;
+        expect(VpnProfile.fromJson(legacyJson).vpnType, type);
+      }
+    });
+
+    test('unknown protocol ids are rejected instead of silently changing type', () {
+      final profile = VpnProfile.create(
+        provider: VpnProvider.wireguard,
+        name: 'Profile',
+        server: 'vpn.example.com',
+        vpnType: VpnType.wireguard,
+      ).toJson()
+        ..['vpnType'] = 'not-a-protocol';
+      expect(() => VpnProfile.fromJson(profile), throwsFormatException);
+    });
+  });
+
   group('LogEntry / secret masking', () {
     test('maskSecret hides private keys', () {
       expect(maskSecret('abcdefghijklmnop'), 'ab••••op');

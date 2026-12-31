@@ -4,6 +4,36 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:esmairo_v/core/models/vpn_profile.dart';
 import 'package:esmairo_v/data/storage/secure_storage.dart';
 
+VpnProfile _withProtocolSettings(VpnProfile profile, Map<String, String> settings) {
+  var result = profile.copyWith(protocolSettings: settings);
+  switch (profile.vpnType) {
+    case VpnType.openvpn:
+      result = result.copyWith(
+        openvpn: OpenVpnConfig(
+          configText: settings['configText'] ?? '',
+          caCert: settings['caCert'] ?? '',
+          clientCert: settings['clientCert'] ?? '',
+          tlsKey: settings['tlsKey'] ?? '',
+          authUserPass: settings['authUserPass'] != 'false',
+        ),
+      );
+      break;
+    case VpnType.ikev2:
+      result = result.copyWith(
+        ikev2: Ikev2Config(
+          server: settings['server'] ?? profile.server,
+          authType: settings['authType'] ?? 'eap-mschapv2',
+          eapIdentity: settings['eapIdentity'] ?? '',
+          psk: settings['psk'] ?? '',
+        ),
+      );
+      break;
+    default:
+      break;
+  }
+  return result;
+}
+
 /// Owns saved VPN profiles. Profile metadata is persisted without key material;
 /// WireGuard secrets are kept in the OS-backed secure store and referenced by
 /// the profile id.
@@ -32,6 +62,7 @@ class ProfileRepository extends ChangeNotifier {
         final decoded = jsonDecode(s) as Map<String, dynamic>;
         var profile = VpnProfile.fromJson(decoded);
         profile = await _restoreWireGuardSecrets(profile);
+        profile = await _restoreProtocolSettings(profile);
         _profiles.add(profile);
       } catch (_) {
         // Skip a corrupt entry instead of preventing the whole app from starting.
@@ -64,6 +95,26 @@ class ProfileRepository extends ChangeNotifier {
     return profile;
   }
 
+  Future<VpnProfile> _restoreProtocolSettings(VpnProfile profile) async {
+    if (profile.vpnType == VpnType.wireguard) return profile;
+    try {
+      final raw = await _secure.read(SecureStorage.protocolSettingsKey(profile.id));
+      if (raw == null || raw.isEmpty) return profile;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return profile;
+      final secureSettings = decoded.map<String, String>(
+        (key, value) => MapEntry(key.toString(), value?.toString() ?? ''),
+      );
+      final merged = Map<String, String>.of(profile.effectiveProtocolSettings)
+        ..addAll(secureSettings);
+      return _withProtocolSettings(profile, merged);
+    } catch (_) {
+      // Keep the non-secret metadata available for editing if the secure value
+      // is unavailable; connecting remains guarded by the capability check.
+      return profile;
+    }
+  }
+
   Future<void> _persist() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(
@@ -82,6 +133,16 @@ class ProfileRepository extends ChangeNotifier {
     String? wgPrivateKey,
     String? wgPsk,
   }) async {
+    profile = _withProtocolSettings(profile, profile.effectiveProtocolSettings);
+    final settingsKey = SecureStorage.protocolSettingsKey(profile.id);
+    if (profile.vpnType == VpnType.wireguard) {
+      await _secure.delete(settingsKey);
+    } else {
+      // Keep the complete protocol configuration in the OS-backed secure
+      // store. Ordinary JSON retains only non-secret values for portability.
+      await _secure.write(settingsKey, jsonEncode(profile.effectiveProtocolSettings));
+    }
+
     final wg = profile.wireguard;
     if (wg != null) {
       final privateKey = wgPrivateKey ?? wg.privateKey;
@@ -92,6 +153,11 @@ class ProfileRepository extends ChangeNotifier {
       if (presharedKey.isNotEmpty) {
         await _secure.write(SecureStorage.wgPskKey(profile.id), presharedKey);
       }
+    } else {
+      // A protocol switch must not leave stale WireGuard credentials attached
+      // to a profile that is no longer a WireGuard profile.
+      await _secure.delete(SecureStorage.wgKeyKey(profile.id));
+      await _secure.delete(SecureStorage.wgPskKey(profile.id));
     }
     if (password != null && password.isNotEmpty) {
       await _secure.write(SecureStorage.passwordKey(profile.id), password);
@@ -112,6 +178,7 @@ class ProfileRepository extends ChangeNotifier {
     await _secure.delete(SecureStorage.passwordKey(id));
     await _secure.delete(SecureStorage.wgKeyKey(id));
     await _secure.delete(SecureStorage.wgPskKey(id));
+    await _secure.delete(SecureStorage.protocolSettingsKey(id));
     if (_defaultId == id) _defaultId = null;
     if (_lastConnectedId == id) _lastConnectedId = null;
     await _persist();
@@ -152,8 +219,15 @@ class ProfileRepository extends ChangeNotifier {
     final data = jsonDecode(json) as Map<String, dynamic>;
     final list = (data['profiles'] as List<dynamic>?) ?? [];
     for (final item in list) {
-      final imported = VpnProfile.fromJson(item as Map<String, dynamic>);
+      var imported = VpnProfile.fromJson(item as Map<String, dynamic>);
       if (_profiles.any((p) => p.id == imported.id)) continue;
+      if (imported.vpnType != VpnType.wireguard &&
+          imported.effectiveProtocolSettings.isNotEmpty) {
+        await _secure.write(
+          SecureStorage.protocolSettingsKey(imported.id),
+          jsonEncode(imported.effectiveProtocolSettings),
+        );
+      }
       final wg = imported.wireguard;
       if (wg != null) {
         // Imported JSON may contain secrets from an older version. Move them to
@@ -165,7 +239,9 @@ class ProfileRepository extends ChangeNotifier {
           await _secure.write(SecureStorage.wgPskKey(imported.id), wg.presharedKey);
         }
       }
-      _profiles.add(await _restoreWireGuardSecrets(imported));
+      imported = await _restoreWireGuardSecrets(imported);
+      imported = await _restoreProtocolSettings(imported);
+      _profiles.add(imported);
     }
     await _persist();
     notifyListeners();
