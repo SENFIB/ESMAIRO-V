@@ -14,17 +14,17 @@ class WindowsVpnProcess {
   Stream<Map<String, dynamic>> get statsStream => const Stream.empty();
 
   Future<void> connect(String requestJson) async =>
-      throw UnsupportedError('Windows native process transport is unavailable');
+      throw VpnProcessException('Windows native process transport is unavailable');
   Future<void> disconnect() async {}
   Future<void> reconnectLast() async =>
-      throw UnsupportedError('No Windows native connection is available');
+      throw VpnProcessException('No Windows native connection is available');
   Future<List<dynamic>> listApps() async =>
-      throw UnsupportedError('Installed-application listing requires Windows');
+      throw VpnProcessException('Installed-application listing requires Windows');
   Future<String> getRouteTable() async =>
-      throw UnsupportedError('Route inspection requires Windows');
+      throw VpnProcessException('Route inspection requires Windows');
   Future<Map<dynamic, dynamic>> getDnsStatus() async =>
-      throw UnsupportedError('DNS inspection requires Windows');
+      throw VpnProcessException('DNS inspection requires Windows');
   Future<void> simulateNetworkChange() async =>
-      throw UnsupportedError('Network-change handling requires Windows');
+      throw VpnProcessException('Network-change handling requires Windows');
   void dispose() {}
 }

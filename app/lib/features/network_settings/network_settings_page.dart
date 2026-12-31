@@ -14,6 +14,8 @@ class NetworkSettingsPage extends StatefulWidget {
 
 class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
   String? _routeTable;
+  String? _routeError;
+  Map<String, String> _routeErrorArgs = const {};
   Map<String, dynamic> _dnsStatus = const {};
   bool _loading = false;
 
@@ -33,13 +35,17 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
       if (!mounted) return;
       setState(() {
         _routeTable = routes;
+        _routeError = null;
+        _routeErrorArgs = const {};
         _dnsStatus = dns;
         _loading = false;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _routeTable = 'Route inspection failed: $e';
+        _routeTable = null;
+        _routeError = 'route inspection failed: {error}';
+        _routeErrorArgs = {'error': '$e'};
         _dnsStatus = <String, dynamic>{'status': 'unavailable', 'errorMessage': '$e'};
         _loading = false;
       });
@@ -52,19 +58,39 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: AppText('Network-change request failed: $e')),
+          SnackBar(
+            content: AppText(
+              'network-change request failed: {error}',
+              args: {'error': '$e'},
+            ),
+          ),
         );
       }
     }
+  }
+
+  String _routeTableForDisplay(String value) {
+    const statusValues = <String>{'(empty)', '(unavailable)'};
+    if (statusValues.contains(value) ||
+        value.startsWith('(route table requires the native engine')) {
+      return AppLocalizations.of(context).translate(value);
+    }
+    return value;
   }
 
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsStore>();
     final n = settings.network;
+    final localizations = AppLocalizations.of(context);
+    final dnsStatus = _dnsStatus['status']?.toString() ?? 'unknown';
+    final dnsServers = _dnsStatus['servers']?.toString();
 
     return Scaffold(
-      appBar: AppBar(title: const AppText('Network & Security')),
+      appBar: AppBar(
+        title: const AppText('Network & Security'),
+        actions: const [LanguageSelector()],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -141,9 +167,10 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
             children: [
               ...n.customDns.map((d) => ListTile(
                     dense: true,
-                    title: AppText(d),
+                    title: AppText(d, translateText: false),
                     trailing: IconButton(
                       icon: const Icon(Icons.remove_circle_outline_rounded),
+                      tooltip: localizations.translate('remove dns'),
                       onPressed: () => settings.updateNetwork(
                         n.copyWith(customDns: n.customDns.where((e) => e != d).toList()),
                       ),
@@ -161,10 +188,21 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
             title: 'Live status',
             trailing: _loading
                 ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                : IconButton(icon: const Icon(Icons.refresh_rounded), onPressed: _refresh),
+                : IconButton(
+                    icon: const Icon(Icons.refresh_rounded),
+                    tooltip: localizations.translate('refresh'),
+                    onPressed: _refresh,
+                  ),
             children: [
-              AppText('DNS status: ${_dnsStatus['status'] ?? 'unknown'}'
-                  '${_dnsStatus['servers'] != null ? ' (${_dnsStatus['servers']})' : ''}'),
+              AppText(
+                dnsServers == null
+                    ? 'dns status: {status}'
+                    : 'dns status with servers: {status} ({servers})',
+                args: {
+                  'status': localizations.translate(dnsStatus),
+                  'servers': dnsServers ?? '',
+                },
+              ),
               const SizedBox(height: 8),
               const AppText('Route table', style: TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(height: 6),
@@ -176,7 +214,18 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: Theme.of(context).dividerColor),
                 ),
-                child: SelectableText(_routeTable ?? '(loading…)', style: const TextStyle(fontSize: 12)),
+                child: _routeError != null
+                    ? AppText(
+                        _routeError!,
+                        args: _routeErrorArgs,
+                        style: const TextStyle(fontSize: 12),
+                      )
+                    : SelectableText(
+                        _routeTable == null
+                            ? localizations.translate('(loading…)')
+                            : _routeTableForDisplay(_routeTable!),
+                        style: const TextStyle(fontSize: 12),
+                      ),
               ),
               const SizedBox(height: 10),
               FilledButton.tonal(

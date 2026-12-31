@@ -10,13 +10,17 @@ import 'package:esmairo_v/core/models/network_settings.dart';
 /// insertion (no passwords / private keys).
 class SettingsStore extends ChangeNotifier {
   ThemeMode _themeMode = ThemeMode.system;
-  String? _language; // null = system, otherwise en or fa
+  // English is the explicit first-run default. null remains available for the
+  // existing System option and is persisted as "system" so it survives restart.
+  String? _language = 'en';
   NetworkSettings _network = const NetworkSettings();
   final List<LogEntry> _logs = [];
 
   ThemeMode get themeMode => _themeMode;
   String? get language => _language;
-  Locale? get locale => _language == null ? null : Locale(_language!);
+  Locale get locale => _language == null
+      ? WidgetsBinding.instance.platformDispatcher.locale
+      : Locale(_language!);
   NetworkSettings get network => _network;
   List<LogEntry> get logs => List.unmodifiable(_logs);
 
@@ -30,7 +34,14 @@ class SettingsStore extends ChangeNotifier {
       );
     }
     final language = prefs.getString('language');
-    if (language == 'en' || language == 'fa') _language = language;
+    if (language == 'system') {
+      _language = null;
+    } else if (language == 'en' || language == 'fa' || language == 'ar') {
+      _language = language;
+    } else {
+      // Missing or invalid values must not silently select a device language.
+      _language = 'en';
+    }
     final netJson = prefs.getString('networkSettings');
     if (netJson != null) {
       try {
@@ -58,11 +69,16 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setLanguage(String? language) {
-    if (language != null && language != 'en' && language != 'fa') return;
+  Future<void> setLanguage(String? language) async {
+    if (language != null &&
+        language != 'en' &&
+        language != 'fa' &&
+        language != 'ar') {
+      return;
+    }
     _language = language;
-    _persist();
     notifyListeners();
+    await _persist();
   }
 
   void updateNetwork(NetworkSettings next) {
@@ -87,11 +103,7 @@ class SettingsStore extends ChangeNotifier {
   Future<void> _persist() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('themeMode', _themeMode.name);
-    if (_language == null) {
-      await prefs.remove('language');
-    } else {
-      await prefs.setString('language', _language!);
-    }
+    await prefs.setString('language', _language ?? 'system');
     await prefs.setString('networkSettings', _encode(_network.toJson()));
   }
 

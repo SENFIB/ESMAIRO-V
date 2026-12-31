@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:esmairo_v/app/localization.dart';
+import 'package:esmairo_v/data/storage/settings_store.dart';
+import 'package:provider/provider.dart';
 
 class SectionCard extends StatelessWidget {
   final String? title;
@@ -97,6 +99,39 @@ class Pill extends StatelessWidget {
               fontSize: 12,
               fontWeight: FontWeight.w600,
               color: textColor ?? Colors.white)),
+    );
+  }
+}
+
+/// Language selector intended for the main AppBar on every destination. It
+/// changes the MaterialApp locale immediately and SettingsStore persists it.
+class LanguageSelector extends StatelessWidget {
+  const LanguageSelector({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = context.watch<SettingsStore>();
+    final localizations = AppLocalizations.of(context);
+    final localeCode = localizations.locale.languageCode;
+    final current = AppLocalizations.supportedLanguageCodes.contains(localeCode)
+        ? localeCode
+        : 'en';
+    return Row(
+      key: const ValueKey('language-selector'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.language_rounded),
+        DropdownButton<String>(
+          value: current,
+          underline: const SizedBox.shrink(),
+          onChanged: settings.setLanguage,
+          items: const [
+            DropdownMenuItem(value: 'en', child: AppText('english')),
+            DropdownMenuItem(value: 'fa', child: AppText('persian')),
+            DropdownMenuItem(value: 'ar', child: AppText('arabic')),
+          ],
+        ),
+      ],
     );
   }
 }

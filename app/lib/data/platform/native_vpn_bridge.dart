@@ -130,7 +130,7 @@ class NativeVpnBridge {
       return (result ?? const [])
           .whereType<Map<dynamic, dynamic>>()
           .map((e) => InstalledApp(
-                name: (e['name'] as String?) ?? 'Unknown',
+                name: (e['name'] as String?) ?? '',
                 package: (e['package'] as String?) ?? '',
                 path: (e['path'] as String?) ?? '',
               ))

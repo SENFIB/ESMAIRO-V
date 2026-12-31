@@ -11,6 +11,7 @@ import 'package:esmairo_v/features/rules/rule_manager_page.dart';
 import 'package:esmairo_v/features/network_settings/network_settings_page.dart';
 import 'package:esmairo_v/features/logs/logs_page.dart';
 import 'package:esmairo_v/features/about/about_page.dart';
+import 'package:esmairo_v/shared/widgets/common.dart';
 
 class EsmairoVApp extends StatelessWidget {
   const EsmairoVApp({super.key});
@@ -23,17 +24,18 @@ class EsmairoVApp extends StatelessWidget {
       title: 'ESMAIRO-V',
       debugShowCheckedModeBanner: false,
       locale: settings.locale,
-      supportedLocales: const [Locale('en'), Locale('fa')],
-      localizationsDelegates: const [
-        AppLocalizationsDelegate(),
+      supportedLocales: const [Locale('en'), Locale('fa'), Locale('ar')],
+      localizationsDelegates: [
+        const AppLocalizationsDelegate(),
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
       builder: (context, child) {
-        final isPersian = Localizations.localeOf(context).languageCode == 'fa';
+        final language = Localizations.localeOf(context).languageCode;
+        final isRtl = language == 'fa' || language == 'ar';
         return Directionality(
-          textDirection: isPersian ? TextDirection.rtl : TextDirection.ltr,
+          textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
           child: child ?? const SizedBox.shrink(),
         );
       },
@@ -141,7 +143,10 @@ class _MorePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const AppText('More')),
+      appBar: AppBar(
+        title: const AppText('More'),
+        actions: const [LanguageSelector()],
+      ),
       body: ListView(
         children: [
           for (var i = 5; i < items.length; i++)

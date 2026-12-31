@@ -19,9 +19,13 @@ class DashboardPage extends StatelessWidget {
     final statusColor = _statusColor(state.status);
     final connectable = profiles.profiles.isNotEmpty;
     final canDisconnect = state.status.canDisconnect;
+    final localizations = AppLocalizations.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const AppText('Dashboard')),
+      appBar: AppBar(
+        title: const AppText('Dashboard'),
+        actions: const [LanguageSelector()],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -39,8 +43,11 @@ class DashboardPage extends StatelessWidget {
                           .headlineSmall
                           ?.copyWith(fontWeight: FontWeight.bold, color: statusColor)),
                   const SizedBox(height: 4),
-                  AppText(state.errorMessage ?? (state.serverName ?? 'No active connection'),
-                      style: Theme.of(context).textTheme.bodyMedium),
+                  AppText(
+                    state.errorMessage ?? (state.serverName ?? 'No active connection'),
+                    translateText: state.errorMessage != null || state.serverName == null,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
                   const SizedBox(height: 20),
                   SizedBox(
                     width: double.infinity,
@@ -79,14 +86,30 @@ class DashboardPage extends StatelessWidget {
             mainAxisSpacing: 12,
             childAspectRatio: 2.4,
             children: [
-              _StatTile(label: 'Public IP', value: state.publicIp ?? 'Not measured'),
+              _StatTile(
+                label: 'Public IP',
+                value: state.publicIp ?? localizations.translate('not measured'),
+              ),
               _StatTile(label: 'Server', value: state.serverName ?? '—'),
-              _StatTile(label: 'Protocol', value: state.activeProtocol ?? '—'),
-              _StatTile(label: 'Uptime', value: _formatDuration(state.uptime)),
+              _StatTile(
+                label: 'Protocol',
+                value: state.activeProtocol == null
+                    ? '—'
+                    : localizations.translate(state.activeProtocol!),
+              ),
+              _StatTile(
+                label: 'Uptime',
+                value: localizations.translate(_formatDuration(state.uptime)),
+              ),
               _StatTile(label: '↓ Download', value: _formatSpeed(stats.rxSpeedBps)),
               _StatTile(label: '↑ Upload', value: _formatSpeed(stats.txSpeedBps)),
               _StatTile(label: 'Data used', value: _formatBytes(stats.rxTotalBytes + stats.txTotalBytes)),
-              _StatTile(label: 'Tunnel mode', value: state.tunnelMode?.name.toUpperCase() ?? '—'),
+              _StatTile(
+                label: 'Tunnel mode',
+                value: state.tunnelMode == null
+                    ? '—'
+                    : localizations.translate(state.tunnelMode!.name),
+              ),
               _StatTile(label: 'Profiles', value: '${profiles.profiles.length}'),
             ],
           ),
@@ -196,7 +219,11 @@ class _StatTile extends StatelessWidget {
           AppText(label.toUpperCase(),
               style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).hintColor)),
           const SizedBox(height: 4),
-          AppText(value, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+          AppText(
+            value,
+            translateText: false,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+          ),
         ],
       ),
     );

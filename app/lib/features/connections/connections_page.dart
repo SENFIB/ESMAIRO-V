@@ -15,24 +15,26 @@ class ConnectionsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final repo = context.watch<ProfileRepository>();
     final conn = context.watch<ConnectionController>();
+    final localizations = AppLocalizations.of(context);
 
     return Scaffold(
       appBar: AppBar(
         title: const AppText('VPN Connections'),
         actions: [
+          const LanguageSelector(),
           IconButton(
             icon: const Icon(Icons.upload_rounded),
-            tooltip: 'Import',
+            tooltip: localizations.translate('import'),
             onPressed: () => _import(context, repo),
           ),
           IconButton(
             icon: const Icon(Icons.download_rounded),
-            tooltip: 'Export',
+            tooltip: localizations.translate('export'),
             onPressed: () => _export(context, repo),
           ),
           IconButton(
             icon: const Icon(Icons.add_rounded),
-            tooltip: 'New connection',
+            tooltip: localizations.translate('new connection'),
             onPressed: () => showDialog(
               context: context,
               builder: (_) => ProfileEditorDialog(repo: repo),
@@ -57,13 +59,26 @@ class ConnectionsPage extends StatelessWidget {
                     ),
                     title: Row(
                       children: [
-                        Expanded(child: AppText(p.name, style: const TextStyle(fontWeight: FontWeight.w600))),
-                        if (p.isDefault) const Pill(label: 'DEFAULT', color: Colors.blue),
+                        Expanded(
+                          child: AppText(
+                            p.name,
+                            translateText: false,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        if (p.isDefault) const Pill(label: 'default', color: Colors.blue),
                       ],
                     ),
-                    subtitle: AppText('${p.provider.label} · ${p.vpnType.name.toUpperCase()} · ${p.server}'),
+                    subtitle: AppText(
+                      'profile subtitle',
+                      args: {
+                        'provider': localizations.translate(p.provider.label),
+                        'type': localizations.translate(p.vpnType.name),
+                        'server': p.server,
+                      },
+                    ),
                     trailing: PopupMenuButton<String>(
-                      tooltip: 'Connection actions',
+                      tooltip: localizations.translate('connection actions'),
                       onSelected: (action) {
                         if (action == 'connect') {
                           conn.connect(p);
@@ -98,7 +113,10 @@ class ConnectionsPage extends StatelessWidget {
       context: context,
       builder: (_) => AlertDialog(
         title: const AppText('Delete connection?'),
-        content: AppText('Remove "${p.name}" permanently?'),
+        content: AppText(
+          'remove "{name}" permanently?',
+          args: {'name': p.name},
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const AppText('Cancel')),
           TextButton(
@@ -136,7 +154,10 @@ class ConnectionsPage extends StatelessWidget {
         content: TextField(
           controller: ctrl,
           maxLines: 6,
-          decoration: const InputDecoration(hintText: 'Paste exported JSON here…'),
+          decoration: InputDecoration(
+            hintText: AppLocalizations.of(context).translate('paste exported json here…'),
+            border: const OutlineInputBorder(),
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const AppText('Cancel')),
@@ -154,7 +175,14 @@ class ConnectionsPage extends StatelessWidget {
         }
       } catch (e) {
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: AppText('Import failed: $e')));
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: AppText(
+                'import failed: {error}',
+                args: {'error': '$e'},
+              ),
+            ),
+          );
         }
       }
     }
@@ -178,6 +206,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
   late VpnProvider _provider;
   late VpnType _type;
   String? _error;
+  Map<String, String> _errorArgs = const {};
 
   // WireGuard
   late final TextEditingController _wgPriv;
@@ -263,25 +292,40 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
               _field('Connection name', _name),
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: AppText('VPN Provider: ${_provider.label}'),
+                child: AppText(
+                  'vpn provider value',
+                  args: {
+                    'provider': AppLocalizations.of(context).translate(_provider.label),
+                  },
+                ),
               ),
               _field('Server name or address', _server),
-              _dropdown<VpnType>('VPN Type', _type, VpnType.values,
-                  (e) => VpnEngineRegistry.isImplemented(e)
-                      ? e.name.toUpperCase()
-                      : '${e.name.toUpperCase()} (unsupported)',
-                  (v) => setState(() {
-                        _type = v;
-                        _provider = _providerForType(v);
-                        _error = null;
-                      })),
+              _dropdown<VpnType>(
+                'VPN Type',
+                _type,
+                VpnType.values,
+                (e) => VpnEngineRegistry.isImplemented(e) ? e.name : 'protocol option',
+                (v) => setState(() {
+                  _type = v;
+                  _provider = _providerForType(v);
+                  _error = null;
+                  _errorArgs = const {};
+                }),
+                argsOf: (e) => {
+                  'protocol': AppLocalizations.of(context).translate(e.name),
+                },
+              ),
               if (_type != VpnType.wireguard) ...[
                 _field('Username', _user),
                 _field('Password', _pass, obscure: true),
               ],
               if (_error != null) ...[
                 const SizedBox(height: 8),
-                AppText(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                AppText(
+                  _error!,
+                  args: _errorArgs,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               ],
               const Divider(height: 24),
               AppText('Protocol-specific settings', style: Theme.of(context).textTheme.titleSmall),
@@ -332,19 +376,36 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
           controller: c,
           obscureText: obscure,
           maxLines: maxLines,
-          decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
+          decoration: InputDecoration(
+            labelText: AppLocalizations.of(context).translate(label),
+            border: const OutlineInputBorder(),
+          ),
         ),
       );
 
-  Widget _dropdown<T>(String label, T value, List<T> items, String Function(T) labelOf,
-      ValueChanged<T> onChanged) {
+  Widget _dropdown<T>(
+    String label,
+    T value,
+    List<T> items,
+    String Function(T) labelOf,
+    ValueChanged<T> onChanged, {
+    Map<String, String> Function(T)? argsOf,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: DropdownButtonFormField<T>(
         initialValue: value,
-        decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
+        decoration: InputDecoration(
+          labelText: AppLocalizations.of(context).translate(label),
+          border: const OutlineInputBorder(),
+        ),
         items: items
-            .map((e) => DropdownMenuItem(value: e, child: AppText(labelOf(e))))
+            .map(
+              (e) => DropdownMenuItem(
+                value: e,
+                child: AppText(labelOf(e), args: argsOf?.call(e) ?? const {}),
+              ),
+            )
             .toList(),
         onChanged: (v) => onChanged(v as T),
       ),
@@ -358,8 +419,11 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
         VpnType.builtIn => VpnProvider.windowsBuiltIn,
       };
 
-  void _showError(String message) {
-    if (mounted) setState(() => _error = message);
+  void _showError(String message, [Map<String, String> args = const {}]) {
+    if (mounted) setState(() {
+      _error = message;
+      _errorArgs = args;
+    });
   }
 
   Future<void> _save() async {
@@ -422,7 +486,7 @@ class _ProfileEditorDialogState extends State<ProfileEditorDialog> {
       );
       if (mounted) Navigator.pop(context);
     } catch (e) {
-      _showError('Could not save the profile: $e');
+      _showError('could not save the profile: {error}', {'error': '$e'});
     }
   }
 

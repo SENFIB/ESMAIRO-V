@@ -12,6 +12,7 @@ class LogsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.watch<SettingsStore>();
     final logs = store.logs.reversed.toList();
+    final localizations = AppLocalizations.of(context);
 
     final Color Function(LogLevel) colorOf = (l) => switch (l) {
           LogLevel.info => Colors.blueGrey,
@@ -24,14 +25,15 @@ class LogsPage extends StatelessWidget {
       appBar: AppBar(
         title: const AppText('Logs'),
         actions: [
+          const LanguageSelector(),
           IconButton(
             icon: const Icon(Icons.download_rounded),
-            tooltip: 'Export',
+            tooltip: localizations.translate('export'),
             onPressed: () => _export(context, store),
           ),
           IconButton(
             icon: const Icon(Icons.delete_sweep_rounded),
-            tooltip: 'Clear',
+            tooltip: localizations.translate('clear'),
             onPressed: () => store.clearLogs(),
           ),
         ],
@@ -46,7 +48,11 @@ class LogsPage extends StatelessWidget {
                 final e = logs[i];
                 return ListTile(
                   leading: Icon(Icons.circle, size: 10, color: colorOf(e.level)),
-                  title: AppText(e.line, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+                  title: AppText(
+                    e.localizedLine((value) => localizations.translate(value)),
+                    translateText: false,
+                    style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                  ),
                 );
               },
             ),

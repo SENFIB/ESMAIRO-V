@@ -4,14 +4,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:esmairo_v/app/app.dart';
+import 'package:esmairo_v/app/localization.dart';
 import 'package:esmairo_v/core/models/connection_state.dart';
+import 'package:esmairo_v/core/models/log_entry.dart';
 import 'package:esmairo_v/data/platform/native_vpn_bridge.dart';
 import 'package:esmairo_v/data/repositories/connection_controller.dart';
 import 'package:esmairo_v/data/repositories/profile_repository.dart';
 import 'package:esmairo_v/data/repositories/split_tunnel_store.dart';
 import 'package:esmairo_v/data/storage/settings_store.dart';
 
-Future<void> _pumpApp(WidgetTester tester, String language) async {
+Future<void> _pumpApp(
+  WidgetTester tester,
+  String language, {
+  Size size = const Size(1280, 720),
+}) async {
   SharedPreferences.setMockInitialValues(<String, Object>{'language': language});
   final settings = SettingsStore();
   await settings.init();
@@ -19,9 +25,8 @@ Future<void> _pumpApp(WidgetTester tester, String language) async {
   await profiles.init();
   final split = SplitTunnelStore();
   await split.init();
-  // Keep native IPC out of this widget/localization test. In particular, an
-  // unmocked EventChannel would produce MissingPluginException before any of
-  // the assertions above can run.
+  // Keep native IPC out of widget tests. An unmocked EventChannel would fail
+  // before the localization assertions can run.
   final NativeVpnBridge bridge = _FakeNativeVpnBridge();
   addTearDown(() => bridge.dispose());
   final connection = ConnectionController(
@@ -30,7 +35,7 @@ Future<void> _pumpApp(WidgetTester tester, String language) async {
     split: split,
     settings: settings,
   );
-  tester.view.physicalSize = const Size(1280, 720);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -62,6 +67,16 @@ class _FakeNativeVpnBridge extends NativeVpnBridge {
   Future<List<InstalledApp>> listApps() async => const <InstalledApp>[];
 }
 
+void _expectDirection(WidgetTester tester, TextDirection expected) {
+  final directions = tester.widgetList<Directionality>(find.byType(Directionality));
+  expect(directions.any((item) => item.textDirection == expected), isTrue);
+}
+
+Future<void> _pumpFrame(WidgetTester tester) async {
+  await tester.pump(const Duration(milliseconds: 320));
+  await tester.pump();
+}
+
 void main() {
   test('connecting is an active state so the UI can cancel it', () {
     expect(ConnectionStatus.connecting.isActive, isTrue);
@@ -71,12 +86,87 @@ void main() {
     expect(ConnectionStatus.disconnected.canDisconnect, isFalse);
   });
 
+  test('catalog has three complete translations and consistent placeholders', () {
+    expect(AppLocalizations.catalog, isNotEmpty);
+    final placeholder = RegExp(r'\{([A-Za-z][A-Za-z0-9_]*)\}');
+    for (final entry in AppLocalizations.catalog.entries) {
+      expect(entry.value, hasLength(3), reason: entry.key);
+      for (final value in entry.value) {
+        expect(value.trim(), isNotEmpty, reason: entry.key);
+      }
+      final expected = placeholder.allMatches(entry.value.first).map((m) => m.group(1)).toList()
+        ..sort();
+      for (final value in entry.value.skip(1)) {
+        final actual = placeholder.allMatches(value).map((m) => m.group(1)).toList()
+          ..sort();
+        expect(actual, expected, reason: entry.key);
+      }
+    }
+  });
+
+  test('English, Persian and Arabic translate labels and templates', () {
+    final english = AppLocalizations(const Locale('en'));
+    final persian = AppLocalizations(const Locale('fa'));
+    final arabic = AppLocalizations(const Locale('ar'));
+    expect(english.translate('dashboard'), 'Dashboard');
+    expect(persian.translate('dashboard'), 'داشبورد');
+    expect(arabic.translate('dashboard'), 'لوحة التحكم');
+    expect(english.textDirection, TextDirection.ltr);
+    expect(persian.textDirection, TextDirection.rtl);
+    expect(arabic.textDirection, TextDirection.rtl);
+    expect(
+      arabic.translate('remove "{name}" permanently?', {'name': 'Alice'}),
+      contains('Alice'),
+    );
+    expect(
+      persian.translate('DNS status: ok (1.1.1.1)'),
+      contains('وضعیت DNS'),
+    );
+    expect(
+      arabic.translate('DNS status: ok (1.1.1.1)'),
+      contains('حالة DNS'),
+    );
+  });
+
+  test('language preference defaults to English and persists Arabic', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final settings = SettingsStore();
+    await settings.init();
+    expect(settings.language, 'en');
+    await settings.setLanguage('ar');
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('language'), 'ar');
+    final restored = SettingsStore();
+    await restored.init();
+    expect(restored.language, 'ar');
+    expect(restored.locale.languageCode, 'ar');
+    await restored.setLanguage('not-a-language');
+    expect(restored.language, 'ar');
+  });
+
+  test('log lines localize without changing canonical messages', () {
+    final entry = LogEntry(
+      level: LogLevel.success,
+      category: LogCategory.connection,
+      message: 'Connected to "Alice" (wireguard)',
+      time: DateTime(2026, 1, 2, 3, 4, 5),
+    );
+    final persian = AppLocalizations(const Locale('fa'));
+    final arabic = AppLocalizations(const Locale('ar'));
+    final faLine = entry.localizedLine((value) => persian.translate(value));
+    final arLine = entry.localizedLine((value) => arabic.translate(value));
+    expect(faLine, contains('اتصال به'));
+    expect(arLine, contains('الاتصال'));
+    expect(faLine, contains('Alice'));
+    expect(arLine, contains('Alice'));
+    expect(entry.message, 'Connected to "Alice" (wireguard)');
+  });
+
   testWidgets('Persian selects RTL and translates navigation', (tester) async {
     await _pumpApp(tester, 'fa');
     expect(find.text('داشبورد'), findsWidgets);
     expect(find.text('Dashboard'), findsNothing);
-    final directions = tester.widgetList<Directionality>(find.byType(Directionality));
-    expect(directions.any((item) => item.textDirection == TextDirection.rtl), isTrue);
+    _expectDirection(tester, TextDirection.rtl);
     final context = tester.element(find.byType(Scaffold).first);
     expect(Theme.of(context).textTheme.bodyMedium?.fontFamily, 'Shabnam');
   });
@@ -85,8 +175,57 @@ void main() {
     await _pumpApp(tester, 'en');
     expect(find.text('Dashboard'), findsWidgets);
     expect(find.text('داشبورد'), findsNothing);
-    final directions = tester.widgetList<Directionality>(find.byType(Directionality));
-    expect(directions.any((item) => item.textDirection == TextDirection.ltr), isTrue);
+    _expectDirection(tester, TextDirection.ltr);
+  });
+
+  testWidgets('Arabic selects RTL and the header selector switches live', (tester) async {
+    await _pumpApp(tester, 'ar');
+    expect(find.text('لوحة التحكم'), findsWidgets);
+    expect(find.text('Dashboard'), findsNothing);
+    _expectDirection(tester, TextDirection.rtl);
+    expect(find.byKey(const ValueKey('language-selector')), findsOneWidget);
+
+    await tester.tap(find.descendant(
+      of: find.byKey(const ValueKey('language-selector')),
+      matching: find.byType(DropdownButton<String>),
+    ));
+    await _pumpFrame(tester);
+    await tester.tap(find.text('English').last);
+    await _pumpFrame(tester);
+    expect(find.text('Dashboard'), findsWidgets);
+    _expectDirection(tester, TextDirection.ltr);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('language'), 'en');
+  });
+
+  testWidgets('all destinations render in every language without overflow', (tester) async {
+    for (final language in ['en', 'fa', 'ar']) {
+      await _pumpApp(tester, language);
+      for (var index = 0; index < 7; index++) {
+        await tester.tap(find.byType(NavigationRailDestination).at(index));
+        await _pumpFrame(tester);
+        expect(tester.takeException(), isNull, reason: '$language destination $index');
+        _expectDirection(
+          tester,
+          language == 'en' ? TextDirection.ltr : TextDirection.rtl,
+        );
+      }
+    }
+  });
+
+  testWidgets('Android-sized navigation and More page support Arabic', (tester) async {
+    await _pumpApp(tester, 'ar', size: const Size(390, 844));
+    for (var index = 0; index < 5; index++) {
+      await tester.tap(find.byType(NavigationDestination).at(index));
+      await _pumpFrame(tester);
+      expect(tester.takeException(), isNull, reason: 'Android destination $index');
+      _expectDirection(tester, TextDirection.rtl);
+    }
+    await tester.tap(find.byType(NavigationDestination).at(5));
+    await _pumpFrame(tester);
+    expect(find.text('السجلات'), findsWidgets);
+    expect(find.text('حول'), findsWidgets);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Shabnam font asset is bundled and readable', (tester) async {

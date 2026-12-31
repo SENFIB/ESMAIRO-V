@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:esmairo_v/core/engine/vpn_engine.dart';
 import 'package:esmairo_v/core/models/vpn_profile.dart';
 import 'package:esmairo_v/data/storage/settings_store.dart';
+import 'package:esmairo_v/shared/widgets/common.dart';
 
 class AboutPage extends StatelessWidget {
   const AboutPage({super.key});
@@ -13,7 +14,10 @@ class AboutPage extends StatelessWidget {
     final settings = context.watch<SettingsStore>();
 
     return Scaffold(
-      appBar: AppBar(title: const AppText('About')),
+      appBar: AppBar(
+        title: const AppText('About'),
+        actions: const [LanguageSelector()],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -60,6 +64,7 @@ class AboutPage extends StatelessWidget {
                     segments: const [
                       ButtonSegment<String?>(value: null, label: AppText('System')),
                       ButtonSegment<String?>(value: 'fa', label: AppText('Persian')),
+                      ButtonSegment<String?>(value: 'ar', label: AppText('Arabic')),
                       ButtonSegment<String?>(value: 'en', label: AppText('English')),
                     ],
                   ),

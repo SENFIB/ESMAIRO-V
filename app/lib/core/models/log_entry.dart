@@ -41,6 +41,17 @@ class LogEntry {
     return '[$t] ${level.label} ${category.name.toUpperCase()}: $message';
   }
 
+  /// Localizes the presentation without changing the canonical message stored
+  /// in preferences or exported diagnostics. The translator is supplied by the
+  /// UI layer, keeping this model independent of Flutter localization.
+  String localizedLine(String Function(String) translate) {
+    final t = '${time.hour.toString().padLeft(2, '0')}:'
+        '${time.minute.toString().padLeft(2, '0')}:'
+        '${time.second.toString().padLeft(2, '0')}';
+    return '[$t] ${translate(level.label)} ${translate(category.name)}: '
+        '${translate(message)}';
+  }
+
   Map<String, dynamic> toJson() => {
         'time': time.toIso8601String(),
         'level': level.name,

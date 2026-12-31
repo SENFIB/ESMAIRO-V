@@ -15,7 +15,10 @@ class SplitTunnelingPage extends StatelessWidget {
     final bridge = context.read<NativeVpnBridge>();
 
     return Scaffold(
-      appBar: AppBar(title: const AppText('Split Tunneling')),
+      appBar: AppBar(
+        title: const AppText('Split Tunneling'),
+        actions: const [LanguageSelector()],
+      ),
       body: Column(
         children: [
           Padding(
@@ -54,11 +57,20 @@ class SplitTunnelingPage extends StatelessWidget {
               length: 3,
               child: Column(
                 children: [
-                  const TabBar(
+                  TabBar(
                     tabs: [
-                      Tab(icon: Icon(Icons.apps_rounded), text: 'Apps'),
-                      Tab(icon: Icon(Icons.language_rounded), text: 'Domains'),
-                      Tab(icon: Icon(Icons.dns_rounded), text: 'IP / CIDR'),
+                      Tab(
+                        icon: const Icon(Icons.apps_rounded),
+                        text: AppLocalizations.of(context).translate('apps'),
+                      ),
+                      Tab(
+                        icon: const Icon(Icons.language_rounded),
+                        text: AppLocalizations.of(context).translate('domains'),
+                      ),
+                      Tab(
+                        icon: const Icon(Icons.dns_rounded),
+                        text: AppLocalizations.of(context).translate('ip / cidr'),
+                      ),
                     ],
                   ),
                   Expanded(
@@ -102,6 +114,7 @@ class _AppRulesTabState extends State<_AppRulesTab> {
   final Set<String> _selected = {};
 
   String? _error;
+  Map<String, String> _errorArgs = const {};
 
   Future<void> _load() async {
     if (!mounted) return;
@@ -127,7 +140,8 @@ class _AppRulesTabState extends State<_AppRulesTab> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Could not load installed apps: $e';
+        _error = 'could not load installed apps: {error}';
+        _errorArgs = {'error': '$e'};
         _loading = false;
       });
     }
@@ -136,6 +150,7 @@ class _AppRulesTabState extends State<_AppRulesTab> {
   @override
   Widget build(BuildContext context) {
     final split = context.watch<SplitTunnelStore>();
+    final localizations = AppLocalizations.of(context);
     final supportsApps = context.read<NativeVpnBridge>().supportsAppRules;
     final appRules = split.rules.where((r) => r.type == RuleType.app).toList();
 
@@ -143,7 +158,11 @@ class _AppRulesTabState extends State<_AppRulesTab> {
       padding: const EdgeInsets.all(16),
       children: [
         if (_error != null)
-          AppText(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          AppText(
+            _error!,
+            args: _errorArgs,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
         if (!supportsApps)
           const EmptyHint('Per-application routing is not implemented by the Windows native backend. '
               'Saved app rules will be rejected; remove them before connecting.')
@@ -152,8 +171,11 @@ class _AppRulesTabState extends State<_AppRulesTab> {
               'You can still add apps manually by package name.')
         else
           ..._apps.map((a) => CheckboxListTile(
-                title: AppText(a.name),
-                subtitle: AppText(a.package),
+                title: AppText(
+                  a.name.isEmpty ? localizations.translate('unknown') : a.name,
+                  translateText: false,
+                ),
+                subtitle: AppText(a.package, translateText: false),
                 value: _selected.contains(a.package),
                 onChanged: (v) => setState(() {
                   if (v == true) _selected.add(a.package);
@@ -358,7 +380,10 @@ class _ManualAddRowState extends State<_ManualAddRow> {
           Expanded(
             child: TextField(
               controller: _c,
-              decoration: InputDecoration(hintText: widget.hint, border: const OutlineInputBorder()),
+              decoration: InputDecoration(
+                hintText: AppLocalizations.of(context).translate(widget.hint),
+                border: const OutlineInputBorder(),
+              ),
               onSubmitted: _submit,
             ),
           ),
@@ -386,14 +411,22 @@ class _RuleTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final split = context.read<SplitTunnelStore>();
+    final localizations = AppLocalizations.of(context);
     final isVpn = rule.route == RouteChoice.vpn;
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
         leading: Icon(isVpn ? Icons.vpn_lock_rounded : Icons.public_rounded,
             color: isVpn ? Colors.blue : Colors.green),
-        title: AppText(rule.target),
-        subtitle: AppText('${rule.type.name} · ${rule.route.label} · priority ${rule.priority}'),
+        title: AppText(rule.target, translateText: false),
+        subtitle: AppText(
+          '{type} · {route} · priority {priority}',
+          args: {
+            'type': localizations.translate(rule.type.label),
+            'route': localizations.translate(rule.route.label),
+            'priority': '${rule.priority}',
+          },
+        ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
