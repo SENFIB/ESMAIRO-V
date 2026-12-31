@@ -122,11 +122,11 @@ Future<void> _selectProtocol(WidgetTester tester, VpnType type) async {
   await tester.ensureVisible(selector);
   final button = find.descendant(
     of: selector,
-    matching: find.byType(DropdownButton),
+    matching: find.byType(DropdownButton<VpnType>),
   );
   await tester.tap(button);
   await tester.pumpAndSettle();
-  if (find.byType(DropdownMenuItem).evaluate().isEmpty) {
+  if (find.byType(DropdownMenuItem<VpnType>).evaluate().isEmpty) {
     throw StateError('Protocol dropdown did not open for ${type.protocolId}');
   }
   var option = find.byKey(ValueKey('protocol-option-${type.protocolId}'));

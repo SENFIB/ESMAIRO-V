@@ -54,7 +54,7 @@ jobs:
       - name: Run flutter test
         run: |
           set -o pipefail
-          flutter test test/protocol_selection_test.dart --reporter expanded 2>&1 | tee /tmp/esmairo-flutter-test.log
+          flutter test --reporter expanded 2>&1 | tee /tmp/esmairo-flutter-test.log
       - name: Publish Flutter test diagnostics
         if: failure()
         run: |
