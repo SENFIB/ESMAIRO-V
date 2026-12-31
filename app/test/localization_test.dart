@@ -218,7 +218,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('language-selector')));
     await _pumpFrame(tester);
-    await tester.tap(find.text('English').last);
+    await tester.tap(find.text('الإنجليزية').last);
     await _pumpFrame(tester);
     expect(find.text('Dashboard'), findsWidgets);
     _expectDirection(tester, TextDirection.ltr);

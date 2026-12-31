@@ -33,9 +33,9 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           text = Path('/tmp/esmairo-debug-test.log').read_text()
-          for index in range(0, len(text), 12000):
-              chunk = text[index:index + 12000]
+          for index in range(0, len(text), 3000):
+              chunk = text[index:index + 3000]
               chunk = chunk.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
-              print(f'::error::DEBUG_LOG_{index // 12000} {chunk}')
+              print(f'::error title=DEBUG_LOG_{index // 3000}::{chunk}')
           PY
           exit $code
