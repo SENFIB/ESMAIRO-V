@@ -118,9 +118,23 @@ Future<void> _closeEditor(WidgetTester tester) async {
 }
 
 Future<void> _selectProtocol(WidgetTester tester, VpnType type) async {
-  await tester.tap(find.byKey(const ValueKey('protocol-selector')));
+  final selector = find.byKey(const ValueKey('protocol-selector'));
+  await tester.ensureVisible(selector);
+  final button = find.descendant(
+    of: selector,
+    matching: find.byType(DropdownButton),
+  );
+  await tester.tap(button);
   await tester.pumpAndSettle();
-  final option = find.byKey(ValueKey('protocol-option-${type.protocolId}'));
+  expect(
+    find.byType(DropdownMenuItem),
+    findsWidgets,
+    reason: 'Protocol dropdown did not open',
+  );
+  var option = find.byKey(ValueKey('protocol-option-${type.protocolId}'));
+  if (option.evaluate().isEmpty) {
+    option = find.text(type.displayName);
+  }
   expect(option, findsWidgets, reason: 'Missing selectable ${type.protocolId}');
   await tester.ensureVisible(option.last);
   // The selected item and the overlay item can share a key. The last one is the
