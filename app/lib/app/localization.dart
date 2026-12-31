@@ -642,6 +642,11 @@ class AppLocalizations {
     'rule': ['RULE', 'قاعده', 'القاعدة'],
     'route': ['ROUTE', 'مسیر', 'التوجيه'],
     'unknown error': ['Unknown error', 'خطای ناشناخته', 'خطأ غير معروف'],
+    'MissingPluginException': [
+      'Native VPN engine is unavailable',
+      'موتور بومی VPN در دسترس نیست',
+      'محرك VPN الأصلي غير متاح',
+    ],
     'native vpn diagnostic: {detail}': [
       'Native VPN diagnostic: {detail}',
       'جزئیات خطای بومی VPN: {detail}',

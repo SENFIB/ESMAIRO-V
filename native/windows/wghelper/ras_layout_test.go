@@ -150,7 +150,7 @@ func TestRASConnectionLayoutsAndEnumeration(t *testing.T) {
 		buffer := make([]byte, layout.size)
 		binary.LittleEndian.PutUint32(buffer, uint32(layout.size))
 		if test.pointerSize == 8 {
-			binary.LittleEndian.PutUint64(buffer[layout.handleOffset:], test.handle)
+			binary.LittleEndian.PutUint64(buffer[layout.handleOffset:], uint64(test.handle))
 		} else {
 			binary.LittleEndian.PutUint32(buffer[layout.handleOffset:], uint32(test.handle))
 		}
