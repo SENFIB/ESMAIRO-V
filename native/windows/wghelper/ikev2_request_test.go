@@ -1,0 +1,144 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+func testIKERequest() *Request {
+	return &Request{
+		Profile: Profile{
+			ID:       "6f1b4d6e-1111-4222-8333-444444444444",
+			Name:     "test IKEv2",
+			Server:   "vpn.example.invalid",
+			VpnType:  "ikev2",
+			Username: "alice",
+			Ikev2: &IKEConfig{
+				Server:   "vpn.example.invalid",
+				AuthType: "eap-mschapv2",
+			},
+		},
+		Secrets: map[string]string{"password": "secret-password"},
+		Mode:    "full",
+		Settings: Settings{
+			IPv4: true,
+			IPv6: false,
+			MTU:  1420,
+		},
+	}
+}
+
+func TestPrepareIKEv2Request(t *testing.T) {
+	request := testIKERequest()
+	prepared, err := request.Prepare()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prepared.Protocol != "ikev2" || prepared.IKE == nil {
+		t.Fatal("IKEv2 preparation did not select the RAS backend")
+	}
+	if prepared.IKE.Server != "vpn.example.invalid" || prepared.IKE.Port != 500 {
+		t.Fatalf("unexpected endpoint %s:%d", prepared.IKE.Server, prepared.IKE.Port)
+	}
+	if prepared.IKE.Password != "secret-password" || prepared.UserspaceConfig != "" {
+		t.Fatal("IKEv2 request must not create a WireGuard UAPI configuration")
+	}
+	if len(prepared.Routes) != 1 || prepared.Routes[0].String() != "0.0.0.0/0" {
+		t.Fatalf("unexpected full-tunnel routes %v", prepared.Routes)
+	}
+}
+
+func TestIKEv2ProtocolSettingsAndPsk(t *testing.T) {
+	request := testIKERequest()
+	request.Profile.Ikev2 = nil
+	request.Profile.ProtocolSettings = map[string]string{
+		"server":   "[2001:db8::1]:500",
+		"authType": "psk",
+		"psk":      "profile-secret",
+	}
+	request.Profile.Username = ""
+	request.Secrets = map[string]string{"psk": "secure-secret"}
+	request.Settings.IPv6 = true
+	prepared, err := request.Prepare()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prepared.IKE.Server != "2001:db8::1" || prepared.IKE.AuthType != "psk" || prepared.IKE.PSK != "secure-secret" {
+		t.Fatalf("protocol settings/secrets were not applied: %+v", prepared.IKE)
+	}
+}
+
+func TestIKEv2EndpointParsing(t *testing.T) {
+	tests := []struct {
+		input string
+		host  string
+		port  int
+	}{
+		{"vpn.example.com", "vpn.example.com", 500},
+		{"vpn.example.com:500", "vpn.example.com", 500},
+		{"[2001:db8::1]:4500", "2001:db8::1", 4500},
+		{"2001:db8::1", "2001:db8::1", 500},
+	}
+	for _, test := range tests {
+		host, port, err := parseIKEEndpoint(test.input)
+		if err != nil || host != test.host || port != test.port {
+			t.Errorf("parseIKEEndpoint(%q) = %q, %d, %v; want %q, %d", test.input, host, port, err, test.host, test.port)
+		}
+	}
+	for _, input := range []string{"", "host:bad", "[2001:db8::1]tail", "bad host"} {
+		if _, _, err := parseIKEEndpoint(input); err == nil {
+			t.Errorf("expected %q to be rejected", input)
+		}
+	}
+}
+
+func TestIKEv2RejectsUnsafeOrUnsupportedRouting(t *testing.T) {
+	request := testIKERequest()
+	request.Settings.KillSwitch = true
+	if _, err := request.Prepare(); err == nil || !strings.Contains(err.Error(), "Kill Switch") {
+		t.Fatal("expected RAS Kill Switch request to be rejected")
+	}
+
+	request = testIKERequest()
+	request.Mode = "split"
+	request.Rules = []Rule{{Type: "app", Target: "C:\\Temp\\app.exe", Route: "vpn", Enabled: true}}
+	if _, err := request.Prepare(); err == nil {
+		t.Fatal("expected per-app RAS routing to be rejected")
+	}
+
+	request = testIKERequest()
+	request.Mode = "split"
+	request.Rules = []Rule{{Type: "cidr", Target: "10.20.0.0/16", Route: "vpn", Enabled: true}}
+	prepared, err := request.Prepare()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(prepared.Routes) != 1 || prepared.Routes[0].String() != "10.20.0.0/16" {
+		t.Fatalf("unexpected split routes %v", prepared.Routes)
+	}
+}
+
+func TestIKEv2RequiresCredentials(t *testing.T) {
+	request := testIKERequest()
+	request.Secrets = nil
+	if _, err := request.Prepare(); err == nil {
+		t.Fatal("expected missing EAP password to be rejected")
+	}
+	request = testIKERequest()
+	request.Profile.Ikev2.AuthType = "psk"
+	request.Secrets = nil
+	if _, err := request.Prepare(); err == nil {
+		t.Fatal("expected missing PSK to be rejected")
+	}
+}
+
+func TestParseRequestAcceptsIKEv2WithoutWireGuardConfig(t *testing.T) {
+	data := []byte(`{"profile":{"id":"id","name":"ike","server":"vpn.example","vpnType":"ikev2"},"settings":{"ipv4":true,"ipv6":false}}`)
+	request, err := parseRequest(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if request.Profile.VpnType != "ikev2" {
+		t.Fatalf("unexpected protocol %q", request.Profile.VpnType)
+	}
+}

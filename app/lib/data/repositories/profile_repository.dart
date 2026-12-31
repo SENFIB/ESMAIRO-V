@@ -204,6 +204,18 @@ class ProfileRepository extends ChangeNotifier {
   Future<String?> readPassword(String id) =>
       _secure.read(SecureStorage.passwordKey(id));
 
+  /// Returns the secure protocol-settings copy for the in-memory native
+  /// connection request. Ordinary profile JSON remains sanitized.
+  Future<Map<String, String>> readProtocolSettings(String id) async {
+    final raw = await _secure.read(SecureStorage.protocolSettingsKey(id));
+    if (raw == null || raw.isEmpty) return <String, String>{};
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map) return <String, String>{};
+    return decoded.map<String, String>(
+      (key, value) => MapEntry(key.toString(), value?.toString() ?? ''),
+    );
+  }
+
   Future<String?> readWgKey(String id) => _secure.read(SecureStorage.wgKeyKey(id));
 
   Future<String?> readWgPsk(String id) => _secure.read(SecureStorage.wgPskKey(id));

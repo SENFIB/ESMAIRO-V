@@ -101,7 +101,9 @@ void main() {
         bridge.dispose();
       });
 
-      for (final type in VpnType.values.where((type) => type != VpnType.wireguard)) {
+      for (final type in VpnType.values.where(
+        (type) => type != VpnType.wireguard && type != VpnType.ikev2,
+      )) {
         final profile = VpnProfile.create(
           provider: type.provider,
           name: '${type.protocolId} profile',

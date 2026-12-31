@@ -27,7 +27,13 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         fun startVpn(context: Context, intent: Intent) {
-            context.startForegroundService(intent)
+            if (intent.getStringExtra(VpnEngineChannel.EXTRA_ENGINE) == "ikev2") {
+                // IKEv2 uses strongSwan's own Charon VpnService. Do not also
+                // start (or start a blackhole for) the WireGuard service.
+                Ikev2Engine.start(context, intent.getStringExtra(EsmairoVpnService.EXTRA_REQUEST_JSON) ?: "")
+            } else {
+                context.startForegroundService(intent)
+            }
         }
     }
 
@@ -49,7 +55,7 @@ class MainActivity : FlutterActivity() {
                     StateStreamHandler.emit(mapOf(
                         "status" to "error",
                         "errorMessage" to "Could not start VPN service: ${e.message}",
-                        "activeProtocol" to "wireguard",
+                        "activeProtocol" to VpnEngineChannel.pendingProtocol,
                     ))
                 }
             } else {
@@ -60,7 +66,7 @@ class MainActivity : FlutterActivity() {
                     } else {
                         "Android VPN permission was denied"
                     },
-                    "activeProtocol" to "wireguard",
+                    "activeProtocol" to VpnEngineChannel.pendingProtocol,
                 ))
             }
         }

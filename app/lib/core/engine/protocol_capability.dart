@@ -79,20 +79,20 @@ abstract class VpnProtocolCapabilities {
     VpnProtocolCapability(
       protocol: 'ikev2',
       platform: VpnPlatform.android,
-      engineImplemented: false,
+      engineImplemented: true,
       trafficVerified: false,
-      backend: 'strongSwan',
+      backend: 'official strongSwan Android Java/JNI/native engine / Charon VpnService',
       blocker:
-          'IKEv2/IPsec requires strongSwan and a native tunnel adapter; neither is integrated in ESMAIRO-V.',
+          'The native integration is present, but real endpoint traffic has not been verified on a physical device.',
     ),
     VpnProtocolCapability(
       protocol: 'ikev2',
       platform: VpnPlatform.windows,
-      engineImplemented: false,
+      engineImplemented: true,
       trafficVerified: false,
-      backend: 'Windows VPNv2 / strongSwan',
+      backend: 'Windows RAS / VPNv2 IKEv2',
       blocker:
-          'IKEv2/IPsec requires a Windows VPNv2 or strongSwan backend and a native adapter; neither is integrated.',
+          'The native RAS integration is present, but real endpoint traffic has not been verified on Windows.',
     ),
     VpnProtocolCapability(
       protocol: 'l2tp-ipsec',

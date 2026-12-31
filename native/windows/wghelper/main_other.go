@@ -16,7 +16,7 @@ func newPlatformEngine(events func(string, map[string]any, map[string]any)) engi
 
 func (e *unsupportedEngine) Close() {}
 func (e *unsupportedEngine) Start(*PreparedRequest) error {
-	return fmt.Errorf("the native WireGuard engine is only available on Windows")
+	return fmt.Errorf("the native WireGuard and IKEv2 engines are only available on Windows")
 }
 func (e *unsupportedEngine) Stop() map[string]any { return map[string]any{"status": "unsupported"} }
 func (e *unsupportedEngine) Status() map[string]any {

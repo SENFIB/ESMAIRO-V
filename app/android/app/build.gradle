@@ -50,6 +50,7 @@ flutter {
 }
 
 dependencies {
+    implementation project(":strongswan")
     implementation "androidx.core:core-ktx:1.13.1"
     implementation "com.google.android.material:material:1.12.0"
     // Official WireGuard for Android tunnel library (Apache-2.0). Its AAR

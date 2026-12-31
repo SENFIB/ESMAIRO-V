@@ -16,7 +16,7 @@
 
     <application
         android:label="ESMAIRO-V"
-        android:name="${applicationName}">
+        android:name=".EsmairoApplication">
 
         <activity
             android:name=".MainActivity"

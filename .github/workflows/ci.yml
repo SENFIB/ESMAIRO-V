@@ -107,6 +107,10 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The Android frontend and its static crypto dependency are pinned
+          # submodules; generated libraries are produced below, not committed.
+          submodules: recursive
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -120,6 +124,18 @@ jobs:
         with:
           # setup-android splits this input on literal spaces.
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;27.0.12077973 cmake;3.22.1'
+      - name: Build strongSwan Android OpenSSL crypto
+        shell: bash
+        env:
+          OPENSSL_SRC: ${{ github.workspace }}/native/android/openssl
+          OUT: ${{ github.workspace }}/app/android/strongswan/src/main/jni/openssl
+          NO_DOCKER: '1'
+          ABIS: 'arm64-v8a armeabi-v7a x86 x86_64'
+          MIN_SDK: '26'
+        run: |
+          export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/27.0.12077973"
+          test -d "$ANDROID_NDK_ROOT"
+          native/android/strongswan/src/frontends/android/openssl/build.sh
       - run: flutter --version
       - run: flutter pub get
       - name: Build Android APK
@@ -214,6 +230,9 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path bin | Out-Null
           go build -o bin/esmairo-vpn-helper.exe .
+      - name: Native helper tests on Windows
+        working-directory: native/windows/wghelper
+        run: go test ./...
       - name: Engine core tests
         working-directory: native/engines
         run: go test ./...

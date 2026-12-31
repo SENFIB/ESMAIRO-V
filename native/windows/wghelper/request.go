@@ -23,10 +23,25 @@ type Request struct {
 }
 
 type Profile struct {
-	Name      string     `json:"name"`
-	Server    string     `json:"server"`
-	VpnType   string     `json:"vpnType"`
-	WireGuard *WGConfig  `json:"wireguard"`
+	ID               string            `json:"id"`
+	Name             string            `json:"name"`
+	Server           string            `json:"server"`
+	Username         string            `json:"username"`
+	VpnType          string            `json:"vpnType"`
+	WireGuard        *WGConfig         `json:"wireguard"`
+	Ikev2            *IKEConfig        `json:"ikev2"`
+	ProtocolSettings map[string]string `json:"protocolSettings"`
+}
+
+// IKEConfig is the typed form used by older saved profiles. Newer profiles
+// carry the same values in ProtocolSettings; both forms are accepted.
+type IKEConfig struct {
+	Server               string `json:"server"`
+	AuthType             string `json:"authType"`
+	EAPIdentity          string `json:"eapIdentity"`
+	PSK                  string `json:"psk"`
+	CertificateAlias     string `json:"certificateAlias"`
+	UserCertificateAlias string `json:"userCertificateAlias"`
 }
 
 type WGConfig struct {
@@ -64,6 +79,7 @@ type Settings struct {
 
 type PreparedRequest struct {
 	Request         Request
+	Protocol        string
 	UserspaceConfig string
 	Addresses       []netip.Prefix
 	BaseRoutes      []netip.Prefix
@@ -71,6 +87,7 @@ type PreparedRequest struct {
 	DNS             []netip.Addr
 	MTU             int
 	Endpoint        netip.AddrPort
+	IKE             *PreparedIKE
 }
 
 func parseRequest(data []byte) (*Request, error) {
@@ -78,10 +95,10 @@ func parseRequest(data []byte) (*Request, error) {
 	if err := json.Unmarshal(data, &request); err != nil {
 		return nil, fmt.Errorf("invalid native request: %w", err)
 	}
-	if request.Profile.VpnType != "wireguard" {
+	if request.Profile.VpnType != "wireguard" && request.Profile.VpnType != "ikev2" {
 		return nil, fmt.Errorf("unsupported VPN type %q", request.Profile.VpnType)
 	}
-	if request.Profile.WireGuard == nil {
+	if request.Profile.VpnType == "wireguard" && request.Profile.WireGuard == nil {
 		return nil, fmt.Errorf("missing WireGuard configuration")
 	}
 	if request.Mode == "" {
@@ -91,6 +108,9 @@ func parseRequest(data []byte) (*Request, error) {
 }
 
 func (r *Request) Prepare() (*PreparedRequest, error) {
+	if r.Profile.VpnType == "ikev2" {
+		return r.prepareIKEv2()
+	}
 	if r.Profile.VpnType != "wireguard" {
 		return nil, fmt.Errorf("unsupported VPN type %q", r.Profile.VpnType)
 	}
@@ -213,6 +233,7 @@ func (r *Request) Prepare() (*PreparedRequest, error) {
 
 	prepared := &PreparedRequest{
 		Request:         *r,
+		Protocol:        "wireguard",
 		UserspaceConfig: userspace.String(),
 		Addresses:       addresses,
 		BaseRoutes:      allowed,

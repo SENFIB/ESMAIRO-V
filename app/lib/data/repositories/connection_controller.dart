@@ -310,6 +310,24 @@ class ConnectionController extends ChangeNotifier {
           secrets['presharedKey'] = profile.wireguard!.presharedKey;
         }
       }
+      if (profile.vpnType == VpnType.ikev2) {
+        final stored = <String, String>{};
+        try {
+          stored.addAll(await profiles.readProtocolSettings(profile.id));
+        } catch (_) {
+          // The in-memory profile can still contain a legacy secret. If it does
+          // not, native validation will report the missing credential.
+        }
+        final effective = profile.effectiveProtocolSettings;
+        for (final key in <String>['psk', 'password']) {
+          final value = stored[key] ?? effective[key];
+          if (value != null && value.isNotEmpty) secrets[key] = value;
+        }
+        final password = await profiles.readPassword(profile.id);
+        if (password != null && password.isNotEmpty) {
+          secrets['password'] = password;
+        }
+      }
       if (operation != _operation) return;
       bridge.requestLanguage = settings.locale.languageCode;
       _nativeRequestStarted = true;

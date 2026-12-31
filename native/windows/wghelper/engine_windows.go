@@ -30,6 +30,8 @@ type vpnEngine struct {
 	opMu sync.Mutex
 	mu   sync.Mutex
 
+	protocol   string
+	ike        *ikev2Engine
 	wg         *device.Device
 	tunDevice  tun.Device
 	bind       conn.Bind
@@ -53,7 +55,9 @@ type vpnEngine struct {
 }
 
 func newPlatformEngine(events func(string, map[string]any, map[string]any)) engineAPI {
-	return &vpnEngine{events: events}
+	engine := &vpnEngine{events: events}
+	engine.ike = newIKEv2Engine(events)
+	return engine
 }
 
 func (e *vpnEngine) Close() {
@@ -65,10 +69,24 @@ func (e *vpnEngine) Start(request *PreparedRequest) error {
 	defer e.opMu.Unlock()
 
 	e.mu.Lock()
-	if e.wg != nil || e.firewallActive || e.cleanupFailed {
+	if e.wg != nil || e.firewallActive || e.cleanupFailed || (e.protocol == "ikev2" && e.ike != nil && e.ike.active()) {
 		e.mu.Unlock()
 		return fmt.Errorf("a VPN connection or its Kill Switch cleanup is still active")
 	}
+	if request == nil {
+		e.mu.Unlock()
+		return fmt.Errorf("missing prepared request")
+	}
+	if request.Protocol == "ikev2" {
+		e.protocol = "ikev2"
+		e.mu.Unlock()
+		return e.ike.Start(request)
+	}
+	if request.Protocol != "" && request.Protocol != "wireguard" {
+		e.mu.Unlock()
+		return fmt.Errorf("unsupported native protocol %q", request.Protocol)
+	}
+	e.protocol = "wireguard"
 	e.cleanupFailed = false
 	e.prepared = request
 	e.connected = false
@@ -190,6 +208,12 @@ func (e *vpnEngine) Stop() map[string]any {
 	e.opMu.Lock()
 	defer e.opMu.Unlock()
 	e.mu.Lock()
+	protocol := e.protocol
+	e.mu.Unlock()
+	if protocol == "ikev2" && e.ike != nil {
+		return e.ike.Stop()
+	}
+	e.mu.Lock()
 	e.stopping = true
 	e.connected = false
 	e.connecting = false
@@ -276,6 +300,12 @@ func (e *vpnEngine) cleanupResources(disableFirewall bool) error {
 
 func (e *vpnEngine) Status() map[string]any {
 	e.mu.Lock()
+	protocol := e.protocol
+	e.mu.Unlock()
+	if protocol == "ikev2" && e.ike != nil {
+		return e.ike.Status()
+	}
+	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.statusLocked()
 }
@@ -308,6 +338,12 @@ func (e *vpnEngine) statusLocked() map[string]any {
 }
 
 func (e *vpnEngine) DNSStatus() map[string]any {
+	e.mu.Lock()
+	protocol := e.protocol
+	e.mu.Unlock()
+	if protocol == "ikev2" && e.ike != nil {
+		return e.ike.DNSStatus()
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	status := map[string]any{"status": "idle"}
@@ -414,6 +450,14 @@ func (e *vpnEngine) queueNetworkChange() {
 
 func (e *vpnEngine) NetworkChanged() (map[string]any, error) {
 	e.opMu.Lock()
+	e.mu.Lock()
+	protocol := e.protocol
+	e.mu.Unlock()
+	if protocol == "ikev2" && e.ike != nil {
+		result, err := e.ike.NetworkChanged()
+		e.opMu.Unlock()
+		return result, err
+	}
 	e.mu.Lock()
 	active := (e.connected || e.connecting) && !e.stopping
 	request := e.prepared

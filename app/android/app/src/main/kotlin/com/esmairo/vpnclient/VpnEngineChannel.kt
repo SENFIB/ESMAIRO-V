@@ -7,53 +7,74 @@ import android.content.pm.PackageManager
 import android.net.VpnService
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONObject
 import java.io.File
 
 /** Flutter <-> native bridge. Unsupported operations return errors, never fake success. */
 class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCallHandler {
     companion object {
         const val VPN_REQUEST_CODE = 1001
+        const val EXTRA_ENGINE = "engine"
+        const val EXTRA_PROTOCOL = "activeProtocol"
         var pendingConnectIntent: Intent? = null
         var pendingConnectCancelled: Boolean = false
+        var pendingProtocol: String = "wireguard"
+        var lastRequestJson: String? = null
+        var lastProtocol: String = "wireguard"
+
+        fun rememberRequest(intent: Intent) {
+            val json = intent.getStringExtra(EsmairoVpnService.EXTRA_REQUEST_JSON)
+            if (!json.isNullOrBlank()) {
+                lastRequestJson = json
+                lastProtocol = intent.getStringExtra(EXTRA_ENGINE) ?: protocolFromRequest(json)
+            }
+        }
+
+        fun protocolFromRequest(json: String): String = try {
+            JSONObject(json).optJSONObject("profile")?.optString("vpnType", "wireguard")
+                ?: "wireguard"
+        } catch (_: Exception) {
+            "wireguard"
+        }
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "connect" -> handleConnect(call, result)
             "disconnect" -> {
-                val service = EsmairoVpnService.instance
                 if (pendingConnectIntent != null) {
                     pendingConnectIntent = null
                     pendingConnectCancelled = true
-                    StateStreamHandler.emit(mapOf("status" to "disconnected"))
+                    StateStreamHandler.emit(mapOf("status" to "disconnected", "activeProtocol" to pendingProtocol))
                     result.success(null)
-                } else if (service == null) {
-                    if (EsmairoVpnService.disconnectRetained(activity)) {
-                        StateStreamHandler.emit(mapOf("status" to "disconnected"))
-                        result.success(null)
-                    } else {
-                        // Disconnect is idempotent: there is no native tunnel to
-                        // clean up, and the public state is already disconnected.
-                        StateStreamHandler.emit(mapOf("status" to "disconnected"))
-                        result.success(null)
-                    }
                 } else {
-                    service.requestDisconnect()
-                    activity.stopService(Intent(activity, EsmairoVpnService::class.java))
+                    var handled = false
+                    if (Ikev2Engine.isActive()) {
+                        Ikev2Engine.disconnect()
+                        handled = true
+                    }
+                    val service = EsmairoVpnService.instance
+                    if (service != null) {
+                        service.requestDisconnect()
+                        activity.stopService(Intent(activity, EsmairoVpnService::class.java))
+                        handled = true
+                    } else if (EsmairoVpnService.disconnectRetained(activity)) {
+                        StateStreamHandler.emit(mapOf("status" to "disconnected"))
+                        handled = true
+                    }
+                    // Disconnect is idempotent when there is no native tunnel.
+                    if (!handled) StateStreamHandler.emit(mapOf("status" to "disconnected"))
                     result.success(null)
                 }
             }
             "reconnectLast" -> {
-                val requestJson = EsmairoVpnService.lastRequestJson
-                if (requestJson.isNullOrBlank()) {
+                val json = lastRequestJson
+                    ?: EsmairoVpnService.lastRequestJson
+                    ?: Ikev2Engine.lastRequestJson
+                if (json.isNullOrBlank()) {
                     result.error("NO_SAVED_REQUEST", "No in-memory connection request is available", null)
                 } else {
-                    // Use the normal consent flow. Starting a foreground service
-                    // directly could bypass a revoked VPN permission.
-                    handleConnect(
-                        MethodCall("connect", mapOf("requestJson" to requestJson)),
-                        result,
-                    )
+                    handleConnect(MethodCall("connect", mapOf("requestJson" to json)), result)
                 }
             }
             "listApps" -> try {
@@ -66,12 +87,22 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
             } catch (e: Exception) {
                 result.error("ROUTES_UNAVAILABLE", e.message, null)
             }
-            "getDnsStatus" -> result.success(
-                EsmairoVpnService.instance?.dnsStatus()
-                    ?: mapOf("status" to "unavailable", "note" to "VPN service is not running")
-            )
+            "getDnsStatus" -> {
+                val wg = EsmairoVpnService.instance
+                if (Ikev2Engine.isActive() || (wg == null && lastProtocol == "ikev2")) {
+                    result.success(Ikev2Engine.dnsStatus())
+                } else {
+                    result.success(
+                        wg?.dnsStatus()
+                            ?: mapOf("status" to "unavailable", "note" to "VPN service is not running")
+                    )
+                }
+            }
             "simulateNetworkChange" -> {
-                if (EsmairoVpnService.instance == null) {
+                if (Ikev2Engine.isActive()) {
+                    Ikev2Engine.onNetworkChange()
+                    result.success(null)
+                } else if (EsmairoVpnService.instance == null) {
                     result.error("NOT_CONNECTED", "VPN service is not running", null)
                 } else {
                     EsmairoVpnService.onNetworkChange(activity)
@@ -88,8 +119,24 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
             result.error("BAD_ARGS", "requestJson missing", null)
             return
         }
-        if (EsmairoVpnService.instance?.hasActiveTunnel() == true) {
-            result.error("VPN_ACTIVE", "Disconnect the active tunnel or its Kill Switch before reconnecting", null)
+        val protocol = protocolFromRequest(requestJson)
+        if (protocol == "ikev2") {
+            try {
+                Ikev2Engine.validate(requestJson)
+                if (!Ikev2Engine.isNativeAvailable) {
+                    result.error("IKEV2_UNAVAILABLE", "strongSwan native IKEv2 engine is unavailable for this device/ABI", null)
+                    return
+                }
+            } catch (e: Exception) {
+                result.error("BAD_IKEV2_REQUEST", e.message ?: "Invalid IKEv2 request", null)
+                return
+            }
+        } else if (protocol != "wireguard") {
+            result.error("UNSUPPORTED_PROTOCOL", "The $protocol native engine is not registered", null)
+            return
+        }
+        if (EsmairoVpnService.instance?.hasActiveTunnel() == true || Ikev2Engine.isActive()) {
+            result.error("VPN_ACTIVE", "Disconnect the active tunnel before reconnecting", null)
             return
         }
         if (EsmairoVpnService.retainedStateSnapshot() != null) {
@@ -101,8 +148,12 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
             return
         }
         pendingConnectCancelled = false
+        pendingProtocol = protocol
+        lastRequestJson = requestJson
+        lastProtocol = protocol
         val intent = Intent(activity, EsmairoVpnService::class.java)
             .putExtra(EsmairoVpnService.EXTRA_REQUEST_JSON, requestJson)
+            .putExtra(EXTRA_ENGINE, protocol)
         try {
             val prepared = VpnService.prepare(activity)
             if (prepared != null) {
@@ -112,7 +163,7 @@ class VpnEngineChannel(private val activity: Activity) : MethodChannel.MethodCal
             } else {
                 pendingConnectIntent = null
                 MainActivity.startVpn(activity, intent)
-                result.success("connecting")
+                result.success(if (protocol == "ikev2") "connecting" else "connecting")
             }
         } catch (e: Exception) {
             pendingConnectIntent = null
@@ -152,9 +203,17 @@ object StateStreamHandler : io.flutter.plugin.common.EventChannel.StreamHandler 
     private var sink: io.flutter.plugin.common.EventChannel.EventSink? = null
     override fun onListen(args: Any?, events: io.flutter.plugin.common.EventChannel.EventSink?) {
         sink = events
-        val snapshot: Map<String, Any?> = EsmairoVpnService.instance?.stateSnapshot()
-            ?: EsmairoVpnService.retainedStateSnapshot()
-            ?: EsmairoVpnService.lastKnownStateSnapshot()
+        val wg = EsmairoVpnService.instance
+        val wgActive = wg?.hasActiveTunnel() == true || EsmairoVpnService.retainedStateSnapshot() != null
+        val snapshot = when {
+            wgActive -> wg?.stateSnapshot()
+                ?: EsmairoVpnService.retainedStateSnapshot()
+                ?: EsmairoVpnService.lastKnownStateSnapshot()
+            Ikev2Engine.stateSnapshot() != null -> Ikev2Engine.stateSnapshot()
+            else -> wg?.stateSnapshot()
+                ?: EsmairoVpnService.retainedStateSnapshot()
+                ?: EsmairoVpnService.lastKnownStateSnapshot()
+        }
         events?.success(snapshot)
     }
     override fun onCancel(args: Any?) { sink = null }
