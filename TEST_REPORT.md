@@ -3,18 +3,22 @@
 > **Mandate:** never mark a test PASS without real execution. Automated build success is
 > reported separately from physical-device and real-VPN validation.
 
-## Current working-tree validation
+## Current code validation
 
-The current IKEv2 changes are uncommitted review changes. They have **not** received a
-new full CI run. In particular, the earlier green CI runs do not validate the PSK-only
-Windows policy, the revised cleanup/callback handling, or the editor changes.
+The executable IKEv2 changes were validated at commit `17b4351`. CI run `53023227444`
+(push) and run `53023234085` (pull request) both passed all four required jobs: Go
+request tests and Windows cross-compile, Flutter analyze/unit tests, Android unit
+tests/APK, and Windows Flutter build/installer. The final same-commit release publication
+job was skipped. These runs do not certify a physical device, real server, live DNS, or
+endpoint traffic.
 
 | Area | Result | Evidence / limitation |
 |---|---|---|
-| Windows request and RAS synthetic tests | ✅ PASS locally | `go test ./` in `native/windows/wghelper` with the locally installed Go 1.27.5 toolchain passed. These are synthetic/request tests, not Windows RAS execution. |
-| Windows cross-compile | ⛔ NOT COMPLETED locally | The local build could not download `golang.org/x/sys` and `golang.zx2c4.com/wireguard` because `proxy.golang.org` was unavailable. A new CI run is required. |
-| Flutter analyze and unit tests | ⛔ NOT RUN for current edits | No local Flutter/Dart toolchain is available. Historical CI results are listed below and are not current-edit evidence. |
-| Android unit tests and APK | ⛔ NOT RUN for current edits | No local Java/Gradle/Android toolchain is available. The Android callback and application-rule changes require CI/device validation. |
+| Go request and RAS synthetic tests | ✅ PASS locally and in CI | Local `go test ./`, `go test -race ./`, and `go vet ./` passed with Go 1.27.5; CI run `53023227444` also passed at `17b4351`. Synthetic tests are not Windows RAS execution. |
+| Windows cross-compile | ✅ PASS in CI | CI run `53023227444` at `17b4351`; the local cross-build had been blocked by unavailable module downloads. |
+| Flutter analyze and unit tests | ✅ PASS in CI | CI runs `53023227444` and `53023234085` at `17b4351`. |
+| Android unit tests and APK | ✅ PASS in CI | CI runs `53023227444` and `53023234085` at `17b4351`; this includes Kotlin/Java compilation and unit tests, not a physical-device tunnel test. |
+| Windows Flutter build and installer | ✅ PASS in CI | CI runs `53023227444` and `53023234085` at `17b4351`; MSI/installer checks passed, but no public release was published. |
 | Physical Android/Windows device test | ⛔ NOT TESTED | No physical device, emulator, administrator VPN setup, or real VPN server was available. |
 | Real WireGuard endpoint traffic | ⛔ NOT TESTED | Native code is present, but a real handshake and endpoint traffic have not been verified. |
 | Real IKEv2 endpoint traffic and DNS | ⛔ NOT TESTED | No Android strongSwan server session, Windows RAS session, traffic capture, or live DNS resolver test has been performed. |
@@ -69,7 +73,7 @@ rows or Connected states.
    standard UDP/500 limitation. Verify actual RAS-applied DNS with a resolver query.
 4. Record actual results in this report before changing any protocol to `operational`.
 
-## Historical CI evidence (not current-edit validation)
+## Older CI evidence and artifacts
 
 - CI runs `53016382472` and `53016390736` passed the four required jobs at commit
   `a502e0a`; final publish jobs were skipped. They predate the current edits.
@@ -82,5 +86,6 @@ rows or Connected states.
   `4E4E229272D68F24DE7C82157DF4E110DA3F77A221CBA97A704882E4E585E999`.
   Neither is a newly published release.
 
-No new CI run, release publication, merge, device/server verification, DNS verification,
-or real traffic verification is claimed by this report.
+No release publication, merge, device/server verification, DNS verification, or real
+traffic verification is claimed by this report. CI artifacts are not automatically a
+public release.

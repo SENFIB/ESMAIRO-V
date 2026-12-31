@@ -58,13 +58,12 @@ Copy-Item native/windows/wghelper/bin/esmairo-vpn-helper.exe app/build/windows/x
 Copy-Item native/windows/wghelper/bin/wintun.dll app/build/windows/x64/runner/Release
 ```
 
-CI run `53014432453` at commit `daaee2e` passed the earlier Go tests, Windows
-cross-compile, Flutter build/tests, Android build/tests, and Windows MSI/installer
-scenarios. It does **not** validate the current PSK-only, cleanup, Android callback,
-or editor changes. Those changes require a new CI run and, where applicable, a
-physical Windows computer and real WireGuard and IKEv2 servers to validate packet
-transport, DNS, IPv6, Kill Switch behavior, RAS cleanup, and the UI. Synthetic RAS
-layout tests are not a substitute for that test.
+CI runs `53023227444` (push) and `53023234085` (pull request) at commit `17b4351`
+passed the Go tests, Windows cross-compile, Flutter build/tests, Android build/tests,
+and Windows MSI/installer scenarios. The final release-publication job was skipped.
+Those runs validate the executable code at that commit, not a physical Windows computer,
+real WireGuard and IKEv2 servers, live DNS, or endpoint traffic. Synthetic RAS layout
+tests are not a substitute for that device validation.
 
 ## MSI installation and shortcuts
 
