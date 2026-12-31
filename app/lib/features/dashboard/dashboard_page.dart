@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:esmairo_v/app/localization.dart';
 import 'package:provider/provider.dart';
+import 'package:esmairo_v/core/engine/protocol_capability.dart';
+import 'package:esmairo_v/core/engine/vpn_engine.dart';
 import 'package:esmairo_v/core/models/connection_state.dart';
 import 'package:esmairo_v/data/repositories/connection_controller.dart';
 import 'package:esmairo_v/data/repositories/profile_repository.dart';
@@ -17,7 +19,18 @@ class DashboardPage extends StatelessWidget {
     final stats = conn.stats;
 
     final statusColor = _statusColor(state.status);
-    final connectable = profiles.profiles.isNotEmpty;
+    final defaultProfile = profiles.defaultProfile;
+    final targetPlatform = VpnProtocolCapabilities.currentPlatform;
+    final engineAvailable = defaultProfile == null
+        ? false
+        : targetPlatform == null
+            ? VpnEngineRegistry.isImplemented(defaultProfile.vpnType)
+            : VpnEngineRegistry.isImplementedOn(
+                defaultProfile.vpnType,
+                targetPlatform,
+              );
+    final connectable = engineAvailable;
+    final hasProfiles = profiles.profiles.isNotEmpty;
     final canDisconnect = state.status.canDisconnect;
     final localizations = AppLocalizations.of(context);
 
@@ -63,9 +76,8 @@ class DashboardPage extends StatelessWidget {
                           ? () {
                               if (canDisconnect) {
                                 conn.disconnect();
-                              } else {
-                                final p = profiles.defaultProfile;
-                                if (p != null) conn.connect(p);
+                              } else if (defaultProfile != null) {
+                                conn.connect(defaultProfile);
                               }
                             }
                           : null,
@@ -116,8 +128,17 @@ class DashboardPage extends StatelessWidget {
           ),
 
           const SizedBox(height: 16),
-          if (!connectable)
+          if (!hasProfiles)
             const EmptyHint('No VPN profiles yet. Add one from the Connections tab.'),
+          if (defaultProfile != null && !engineAvailable && !canDisconnect) ...[
+            const SizedBox(height: 12),
+            AppText(
+              'configuration saved — connection is blocked',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.error,
+              ),
+            ),
+          ],
         ],
       ),
     );

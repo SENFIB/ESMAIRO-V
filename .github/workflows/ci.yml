@@ -59,11 +59,13 @@ jobs:
         if: failure()
         run: |
           if [ -f /tmp/esmairo-flutter-test.log ]; then
-            # GitHub retains only a small batch of annotations. Emit compact
-            # failure/test-name lines instead of a large stack-trace batch so
-            # the failing interaction remains identifiable in the check run.
-            grep -n -A 45 -B 2 'EXCEPTION CAUGHT' /tmp/esmairo-flutter-test.log | head -50 | while IFS= read -r line; do
+            # Put exception context first: GitHub may retain only the first
+            # batch of annotations when a step emits a large filtered log.
+            grep -n -A 55 -B 2 'EXCEPTION CAUGHT' /tmp/esmairo-flutter-test.log | head -240 | while IFS= read -r line; do
               [ -z "$line" ] || echo "::error::Flutter test: $line"
+            done || true
+            grep -nE 'FAILED|Expected|Actual|tests passed|failed|Process completed' /tmp/esmairo-flutter-test.log | tail -40 | while IFS= read -r line; do
+              [ -z "$line" ] || echo "::error::Flutter test summary: $line"
             done || true
           fi
           mkdir -p "$GITHUB_WORKSPACE/ci-logs"

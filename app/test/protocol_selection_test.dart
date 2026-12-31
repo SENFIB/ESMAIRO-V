@@ -22,6 +22,7 @@ import 'package:esmairo_v/data/repositories/split_tunnel_store.dart';
 import 'package:esmairo_v/data/storage/secure_storage.dart';
 import 'package:esmairo_v/data/storage/settings_store.dart';
 import 'package:esmairo_v/features/connections/connections_page.dart';
+import 'package:esmairo_v/features/dashboard/dashboard_page.dart';
 
 class _MemorySecureStorage extends SecureStorage {
   final values = <String, String>{};
@@ -215,8 +216,9 @@ class _FakeNativeBridge extends NativeVpnBridge {
 
 Future<ConnectionController> _pumpConnectionsPage(
   WidgetTester tester,
-  ProfileRepository repo,
-) async {
+  ProfileRepository repo, {
+  Widget? home,
+}) async {
   final settings = SettingsStore();
   await settings.init();
   final split = SplitTunnelStore();
@@ -253,7 +255,7 @@ Future<ConnectionController> _pumpConnectionsPage(
           GlobalCupertinoLocalizations.delegate,
         ],
         supportedLocales: const [Locale('en'), Locale('fa'), Locale('ar')],
-        home: const ConnectionsPage(),
+        home: home ?? const ConnectionsPage(),
       ),
     ),
   );
@@ -473,6 +475,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.profiles, isEmpty);
     expect(find.text('No connections. Tap + to create one.'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('dashboard keeps unsupported configuration but disables Connect', (tester) async {
+    _useLargeView(tester);
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final repo = await _makeRepository(_MemorySecureStorage());
+    final profile = VpnProfile.create(
+      provider: VpnProvider.openvpn,
+      name: 'Saved OpenVPN configuration',
+      server: 'vpn.example.com',
+      vpnType: VpnType.openvpn,
+      protocolSettings: const {'configText': 'saved-config'},
+    );
+    await repo.addOrUpdate(profile);
+    final controller = await _pumpConnectionsPage(
+      tester,
+      repo,
+      home: const DashboardPage(),
+    );
+    final bridge = controller.bridge as _FakeNativeBridge;
+    final connectButton = find.byType(ElevatedButton);
+    expect(connectButton, findsOneWidget);
+    expect(tester.widget<ElevatedButton>(connectButton).onPressed, isNull);
+
+    // A real tap on the disabled dashboard action must not manufacture a
+    // native attempt, Connected state, or History row.
+    await tester.tap(connectButton);
+    await tester.pumpAndSettle();
+    expect(bridge.connectCalls, 0);
+    expect(controller.history!.entries, isEmpty);
+    expect(controller.state.status, isNot(ConnectionStatus.connected));
+    expect(repo.profiles.single.vpnType, VpnType.openvpn);
+    expect(
+      repo.profiles.single.effectiveProtocolSettings['configText'],
+      'saved-config',
+    );
     debugDefaultTargetPlatformOverride = null;
   });
 
