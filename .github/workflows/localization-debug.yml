@@ -1,5 +1,7 @@
 name: Localization debug
 on:
+  push:
+    branches: [arena/**]
   workflow_dispatch:
 permissions:
   contents: read
