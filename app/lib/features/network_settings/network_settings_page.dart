@@ -76,6 +76,11 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
         value.startsWith('(route table requires the native engine')) {
       return AppLocalizations.of(context).translate(value);
     }
+    final lower = value.toLowerCase();
+    if (value.startsWith('(') &&
+        (lower.contains('unavailable') || lower.contains('failed') || lower.contains('error'))) {
+      return AppLocalizations.of(context).translateError(value);
+    }
     return value;
   }
 
