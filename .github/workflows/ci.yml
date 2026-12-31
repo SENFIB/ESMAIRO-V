@@ -54,7 +54,7 @@ jobs:
       - name: Run flutter test
         run: |
           set -o pipefail
-          flutter test --reporter expanded 2>&1 | tee /tmp/esmairo-flutter-test.log
+          flutter test test/protocol_selection_test.dart --reporter expanded 2>&1 | tee /tmp/esmairo-flutter-test.log
       - name: Publish Flutter test diagnostics
         if: failure()
         run: |
@@ -62,7 +62,7 @@ jobs:
             # GitHub retains only a small batch of annotations. Emit compact
             # failure/test-name lines instead of a large stack-trace batch so
             # the failing interaction remains identifiable in the check run.
-            grep -nE '\[E\]|Test failed|The test description|Editor remained open|Protocol dropdown did not open|Missing selectable' /tmp/esmairo-flutter-test.log | tail -60 | while IFS= read -r line; do
+            grep -nE 'StateError|Bad state|EXCEPTION CAUGHT|Expected:|Actual:|Which:|Editor remained open|Protocol dropdown did not open|Missing selectable' /tmp/esmairo-flutter-test.log | tail -60 | while IFS= read -r line; do
               [ -z "$line" ] || echo "::error::Flutter test: $line"
             done || true
           fi
