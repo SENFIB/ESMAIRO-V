@@ -11,10 +11,14 @@ is built from `native/windows/wghelper/` and copied beside `esmairo_v.exe` by CI
 
 ## Implemented and explicitly limited
 
-- WireGuard is the only implemented VPN protocol. OpenVPN, IKEv2, and the Windows
-  built-in backend are not implemented and must not be reported as connected.
-- Wintun + wireguard-go provide the packet transport. Upstream sockets are pinned
-  to the pre-tunnel interface before routes are changed.
+- WireGuard and IKEv2 have native backends. OpenVPN and the Windows built-in
+  backend are not implemented and must not be reported as connected.
+- Wintun + wireguard-go provide WireGuard packet transport. Upstream sockets are
+  pinned to the pre-tunnel interface before routes are changed.
+- IKEv2 uses a Windows RAS phone-book entry and the VPNv2/IKEv2 device. EAP and
+  PSK authentication are supported; certificate authentication and custom RAS
+  ports are rejected. A Connected event requires RAS to report a connected tunnel
+  and the helper to configure its interface; it is not inferred from dialing alone.
 - Windows split mode supports numeric IP/CIDR/range VPN routes. Domain rules,
   per-application rules, mixed app/network rules, and direct network exceptions
   are rejected by the current Windows planner rather than silently ignored.
@@ -47,9 +51,11 @@ Copy-Item native/windows/wghelper/bin/esmairo-vpn-helper.exe app/build/windows/x
 Copy-Item native/windows/wghelper/bin/wintun.dll app/build/windows/x64/runner/Release
 ```
 
-CI performs the complete Flutter build, WiX packaging, and installation scenarios.
-A physical Windows computer and a real WireGuard server are still required to
-validate packet transport, DNS, IPv6, Kill Switch behavior, and the UI.
+CI run `53014432453` at commit `daaee2e` passed the Go tests, Windows
+cross-compile, Flutter build/tests, Android build/tests, and Windows MSI/installer
+scenarios. A physical Windows computer and real WireGuard and IKEv2 servers are
+still required to validate packet transport, DNS, IPv6, Kill Switch behavior, RAS
+cleanup, and the UI. Synthetic RAS layout tests are not a substitute for that test.
 
 ## MSI installation and shortcuts
 

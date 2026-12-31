@@ -1069,15 +1069,15 @@ class AppLocalizations {
       'OpenVPN یکپارچه نشده است: ESMAIRO-V هسته OpenVPN 3 Core یا آداپتور تونل بومی Windows را همراه ندارد.',
       'OpenVPN غير مدمج: لا يضم ESMAIRO-V نواة OpenVPN 3 Core أو محول نفق أصلي لنظام Windows.',
     ],
-    'IKEv2/IPsec requires strongSwan and a native tunnel adapter; neither is integrated in ESMAIRO-V.': [
-      'IKEv2/IPsec requires strongSwan and a native tunnel adapter; neither is integrated in ESMAIRO-V.',
-      'IKEv2/IPsec به strongSwan و آداپتور تونل بومی نیاز دارد؛ هیچ‌کدام در ESMAIRO-V یکپارچه نشده‌اند.',
-      'يتطلب IKEv2/IPsec برنامج strongSwan ومحول نفق أصلياً؛ كلاهما غير مدمج في ESMAIRO-V.',
+    'IKEv2/IPsec uses the integrated strongSwan Android backend; real endpoint verification is still pending.': [
+      'IKEv2/IPsec uses the integrated strongSwan Android backend; real endpoint verification is still pending.',
+      'IKEv2/IPsec از پشتیبان بومی strongSwan در ESMAIRO-V استفاده می‌کند؛ تأیید ترافیک واقعی نقطه پایان هنوز انجام نشده است.',
+      'يستخدم IKEv2/IPsec مزود strongSwan الأصلي المدمج؛ لم يتم بعد التحقق من حركة مرور نقطة النهاية الحقيقية.',
     ],
-    'IKEv2/IPsec requires a Windows VPNv2 or strongSwan backend and a native adapter; neither is integrated.': [
-      'IKEv2/IPsec requires a Windows VPNv2 or strongSwan backend and a native adapter; neither is integrated.',
-      'IKEv2/IPsec به پشتیبان Windows VPNv2 یا strongSwan و آداپتور بومی نیاز دارد؛ هیچ‌کدام یکپارچه نشده‌اند.',
-      'يتطلب IKEv2/IPsec مزود Windows VPNv2 أو strongSwan ومحولاً أصلياً؛ كلاهما غير مدمج.',
+    'IKEv2/IPsec uses the integrated Windows RAS backend; real endpoint verification is still pending.': [
+      'IKEv2/IPsec uses the integrated Windows RAS backend; real endpoint verification is still pending.',
+      'IKEv2/IPsec از پشتیبان بومی Windows RAS در ESMAIRO-V استفاده می‌کند؛ تأیید ترافیک واقعی نقطه پایان هنوز انجام نشده است.',
+      'يستخدم IKEv2/IPsec مزود Windows RAS المدمج؛ لم يتم بعد التحقق من حركة مرور نقطة النهاية الحقيقية.',
     ],
     'L2TP/IPsec is not interchangeable with IKEv2; Android has no official strongSwan L2TP client and no adapter is registered.': [
       'L2TP/IPsec is not interchangeable with IKEv2; Android has no official strongSwan L2TP client and no adapter is registered.',
