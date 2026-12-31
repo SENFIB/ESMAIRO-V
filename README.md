@@ -7,7 +7,8 @@ focus on **Split Tunneling decision logic and platform-enforced routing**, a rea
 > ⚠️ **Honesty note (read first):** This repository contains a real WireGuard native
 > packet path on Android and Windows. OpenVPN, IKEv2, L2TP/IPsec, SSTP, SoftEther,
 > V2Ray and the Windows built-in VPN are **not integrated engines** in this build;
-> they are shown as blocked with platform-specific technical explanations. A backend
+> they can be selected and configured, but are shown as blocked with platform-specific
+> technical explanations. A backend
 > name in an operating system or in documentation does not make a protocol usable.
 > No simulated connection or successful History session is created. Native transport,
 > installer behavior and endpoint traffic still require real-device/server validation
@@ -35,6 +36,9 @@ fully testable and the engine can be swapped/extended per platform.
 Key design decisions:
 
 - **UI:** Flutter (allowed by the spec), one codebase for both desktop and mobile.
+- **Protocol configuration:** every listed protocol has a stable identifier, an editable
+  form and secure per-protocol settings. Configuration availability is independent of
+  native engine availability; saving a profile never implies an operational tunnel.
 - **Engine contract:** `VpnEngine` is an abstract interface; platform plugins implement it.
 - **Split Tunneling decision logic** lives in **pure Dart** (`SplitTunnelEngine`) and is
   fully unit-tested — the routing/priority algorithm is real and deterministic.
@@ -76,9 +80,10 @@ Key design decisions:
   server name, public IP, uptime, up/down speed, data used, active protocol, tunnel mode.
 - ✅ Multiple VPN profiles (create / edit / delete / default / reconnect-last).
 - ✅ Import/Export profiles (JSON export of metadata; secrets stay in the device's OS secure store and are not exported).
-- ✅ WireGuard native engine on Android and Windows. OpenVPN, IKEv2, L2TP/IPsec,
-  SSTP, SoftEther, V2Ray and Windows Built-in are explicitly marked unsupported;
-  they cannot produce a Connected state or a fabricated History event.
+- ✅ WireGuard native engine on Android and Windows. Every listed protocol can be
+  selected, configured, saved and reopened. OpenVPN, IKEv2, L2TP/IPsec, SSTP,
+  SoftEther, V2Ray and Windows Built-in remain configuration-only: their Connect
+  actions are blocked and they cannot produce a Connected state or fabricated History event.
 - ✅ Persistent History page with real events, search/filtering, confirmed clearing,
   restart persistence and trilingual RTL/LTR support.
 - ✅ **Split Tunneling decision logic** with 3 modes: Full Tunnel / Split Tunnel / Bypass.
@@ -123,7 +128,7 @@ reasons. The split-tunneling decision logic and persistent History logic have au
 checks. The WireGuard native packet path is implemented against real OS APIs but has not
 been run on a physical device or against a real VPN endpoint in the authoring sandbox;
 it is therefore NOT TESTED for operational traffic. OpenVPN/IKEv2 and the other audited
-protocols remain blocked rather than being presented as working.
+protocols remain configuration-only and blocked for connection rather than being presented as working.
 
 ---
 

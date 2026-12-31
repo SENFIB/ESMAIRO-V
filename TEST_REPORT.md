@@ -7,18 +7,18 @@
 
 | Area | Result | Evidence / limitation |
 |---|---|---|
-| Go engine capability and lifecycle tests | ✅ PASS (executed locally) | `native/engines`: `go test ./...` passed after the capability-matrix update. |
-| Go request tests and Windows cross-compile | ✅ PASS in CI | CI run `52955027498`, commit `b2493d3`: request tests, engine tests and Windows cross-compile passed. |
-| Flutter analyze and unit tests | ✅ PASS in CI | CI run `52955027498`, commit `b2493d3`: `flutter analyze` and `flutter test` both passed, including History and capability tests. |
-| Android unit tests and APK | ✅ PASS in CI | CI run `52955027498`: Android unit tests and release APK build passed. |
-| Windows Flutter build, MSI and Portable ZIP | ✅ PASS in CI | CI run `52955027498`: Windows release build, MSI packaging, Portable ZIP packaging and installer smoke tests passed. |
+| Go engine capability/lifecycle and request tests | ✅ PASS in CI | CI run `52971493936`, commit `1af3e5d`: `native/engines` tests plus `native/windows/wghelper` request tests and Windows cross-compile passed. |
+| Flutter analyze and unit tests | ✅ PASS in CI | CI run `52971493936`, commit `1af3e5d`: `flutter analyze` and the full `flutter test` suite passed, including History and capability tests. |
+| Android unit tests and APK | ✅ PASS in CI | CI run `52971493936`: Android unit tests and release APK build passed. |
+| Windows Flutter build, MSI and Portable ZIP | ✅ PASS in CI | CI run `52971493936`: Windows release build, MSI/ZIP packaging and installer smoke tests passed. |
+| Protocol selection and persistence UI tests | ✅ PASS in CI | Same run: selection, create/edit/reopen/delete, form switching, Android/Windows differences, dashboard Connect gating and no-fake-Connected/History checks passed. |
 | Physical Android/Windows device test | ⛔ NOT TESTED | No device, emulator, administrator VPN setup or real VPN server was available. |
 | Real WireGuard endpoint traffic | ⛔ NOT TESTED | Native code is present, but a real handshake and endpoint traffic have not been verified. |
-| OpenVPN / IKEv2 / other audited protocols | ⛔ BLOCKED | No real ESMAIRO-V adapter is integrated; the UI and native parsers reject them honestly. |
+| OpenVPN / IKEv2 / other audited protocols | ⛔ CONFIGURATION ONLY | Forms and secure settings can be saved and reopened; no native engine or operational tunnel is claimed. |
 
-The release-enabled workflow must be run on the commit containing this report. No
-release asset from the earlier validation commit `b2493d3` is claimed by this report;
-the final run and its public Release URLs are reported separately.
+The validation rows above identify the exact CI run and commit. They are not a
+physical-device or real-VPN certification. No new public Release is claimed by this
+report; CI artifacts are not automatically a public release.
 
 ## Protocol capability matrix
 
@@ -41,6 +41,19 @@ The About page exposes this matrix per platform and includes Persian technical b
 Unsupported requests are rejected before a native attempt and do not create fake History
 rows or Connected states.
 
+## Protocol selection and persistence fix
+
+The root cause was a conflation of configuration availability with connection-engine
+availability: capability-disabled dropdown items, save-time engine rejection,
+blocker-only non-WireGuard forms, unconditional WireGuard validation/configuration,
+and silent fallback to `builtIn` for unknown or missing `vpnType` values.
+
+The fix keeps stable `protocolId` values and per-protocol settings separate from
+native engine support. Every listed protocol has an editable form and secure
+persistence for reopening/editing; protocol switching clears obsolete typed
+configuration. Connections and dashboard actions still use the platform capability
+matrix, and unsupported requests are rejected before native IPC or History creation.
+
 ## History implementation checks
 
 Automated tests were added for:
@@ -54,16 +67,19 @@ Automated tests were added for:
 - unsupported protocol rejection without a native call or History row;
 - History page search, filtering, confirmed clearing and Persian RTL rendering.
 
-These tests passed in CI run `52955027498` on commit `b2493d3`; the result was read
-from the completed Flutter job, not inferred from the presence of the test files.
+These tests passed in the full Flutter job of CI run `52971493936` on commit
+`1af3e5d`; the result was read from the completed job, not inferred from the presence
+of the test files.
 
 ## Previously executed portable logic checks
 
 - `scripts/splittunnel_engine.py` reference checks passed for full/split/bypass modes,
   app and domain matching, CIDR containment, IPv6 and priority resolution.
-- `native/windows/wghelper`: `go test ./` passed locally and in CI.
-- `native/engines`: `go test ./...` passed locally and in CI.
+- CI run `52971493936`: `native/windows/wghelper` request tests, Windows
+  cross-compile, and `native/engines` tests passed.
 - `git diff --check` passed locally after the edits.
+- The final authoring sandbox did not provide local Flutter/Dart or Go executables;
+  no additional local execution is claimed beyond the commands actually run.
 
 ## Known limitations
 
@@ -72,7 +88,8 @@ from the completed Flutter job, not inferred from the presence of the test files
 2. WireGuard is implemented but not claimed operational until a real handshake and
    endpoint test pass on Android and Windows.
 3. OpenVPN, IKEv2, L2TP/IPsec, SSTP, SoftEther, V2Ray and built-in Windows VPN are not
-   operational in this build. Their forms/options cannot produce a successful tunnel.
+   operational in this build. Their configurations can be saved and reopened, but no
+   successful tunnel is claimed and Connect actions remain blocked.
 4. Domain rules and several split-routing combinations remain rejected by the native
    planners; the pure Dart resolver does not imply OS enforcement.
 5. CI builds and installer smoke tests do not replace real-device and real-server tests.

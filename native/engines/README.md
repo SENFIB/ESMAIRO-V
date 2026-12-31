@@ -14,6 +14,11 @@ operational yet. `EngineImplementedUnverified` means that an engine exists but r
 endpoint traffic has not been verified; `EngineUnsupported` means that no application
 engine may be offered for connection.
 
+Profile selection and secure configuration persistence are intentionally independent
+of this matrix. A protocol can be selected, configured, saved and reopened without
+registering an engine or permitting a Connected state; connection attempts still use
+the capability checks below.
+
 The machine-readable matrix is in `capability.go`. It separates three things that are
 often incorrectly conflated:
 
