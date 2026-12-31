@@ -176,6 +176,21 @@ void main() {
       contains('الرمز 42'),
     );
     expect(
+      arabic.translate('The builtIn engine is not implemented on this platform.'),
+      contains('مدمج'),
+    );
+    expect(
+      arabic.translate(
+        'the {protocol} engine is not implemented on this platform.',
+        {'protocol': 'builtIn'},
+      ),
+      contains('مدمج'),
+    );
+    expect(
+      persian.translate('Connected to Alice (builtIn)'),
+      contains('پیش‌فرض'),
+    );
+    expect(
       arabic.translateError('unrecognized native SDK failure'),
       arabic.translate('unknown error'),
     );

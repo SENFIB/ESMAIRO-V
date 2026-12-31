@@ -93,6 +93,13 @@ class AppLocalizations {
       }
     }
 
+    for (final name in _translatableTemplateArguments) {
+      final argument = values[name];
+      if (argument != null) {
+        final translated = _normalizedTranslations[_normalize(argument)];
+        values[name] = translated == null ? argument : translated[index];
+      }
+    }
     if (!matched && errorContext) {
       return _translations['unknown error']![index];
     }
@@ -106,6 +113,18 @@ class AppLocalizations {
     'reason',
     'message',
     'cause',
+  };
+
+  // These placeholders represent enum-like UI values in native messages. Do
+  // not translate free-form values such as server, endpoint, name or error.
+  static const _translatableTemplateArguments = <String>{
+    'protocol',
+    'type',
+    'route',
+    'mode',
+    'status',
+    'operation',
+    'enabled',
   };
 
   Map<String, String> _sanitizeErrorArgs(Map<String, String> args) {
