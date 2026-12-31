@@ -8,13 +8,17 @@
 | Area | Result | Evidence / limitation |
 |---|---|---|
 | Go engine capability and lifecycle tests | ✅ PASS (executed locally) | `native/engines`: `go test ./...` passed after the capability-matrix update. |
-| Go request tests and Windows cross-compile | ✅ PASS in CI | CI job `Go request tests and Windows cross-compile` succeeded for checkpoint `1b23121`. |
-| Flutter analyze and unit tests | ⛔ RUNNING | CI run `52952656680` was in progress when this report was written; no local Flutter/Dart executable is installed. |
-| Android unit tests and APK | ⛔ RUNNING | CI job `Android unit tests and APK` was in progress; no APK is claimed from this report yet. |
-| Windows Flutter build, MSI and Portable ZIP | ⛔ RUNNING | CI job `Windows Flutter build and installer` was in progress; no Windows artifact is claimed from this report yet. |
+| Go request tests and Windows cross-compile | ✅ PASS in CI | CI run `52955027498`, commit `b2493d3`: request tests, engine tests and Windows cross-compile passed. |
+| Flutter analyze and unit tests | ✅ PASS in CI | CI run `52955027498`, commit `b2493d3`: `flutter analyze` and `flutter test` both passed, including History and capability tests. |
+| Android unit tests and APK | ✅ PASS in CI | CI run `52955027498`: Android unit tests and release APK build passed. |
+| Windows Flutter build, MSI and Portable ZIP | ✅ PASS in CI | CI run `52955027498`: Windows release build, MSI packaging, Portable ZIP packaging and installer smoke tests passed. |
 | Physical Android/Windows device test | ⛔ NOT TESTED | No device, emulator, administrator VPN setup or real VPN server was available. |
 | Real WireGuard endpoint traffic | ⛔ NOT TESTED | Native code is present, but a real handshake and endpoint traffic have not been verified. |
 | OpenVPN / IKEv2 / other audited protocols | ⛔ BLOCKED | No real ESMAIRO-V adapter is integrated; the UI and native parsers reject them honestly. |
+
+The release-enabled workflow must be run on the commit containing this report. No
+release asset from the earlier validation commit `b2493d3` is claimed by this report;
+the final run and its public Release URLs are reported separately.
 
 ## Protocol capability matrix
 
@@ -50,8 +54,8 @@ Automated tests were added for:
 - unsupported protocol rejection without a native call or History row;
 - History page search, filtering, confirmed clearing and Persian RTL rendering.
 
-These tests are part of CI run `52952656680`; their result must be read from that run,
-not inferred from the presence of the test files.
+These tests passed in CI run `52955027498` on commit `b2493d3`; the result was read
+from the completed Flutter job, not inferred from the presence of the test files.
 
 ## Previously executed portable logic checks
 
