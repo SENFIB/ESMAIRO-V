@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:esmairo_v/core/models/vpn_profile.dart';
 
 /// Platforms for which this repository contains a native transport contract.
 enum VpnPlatform { android, windows }

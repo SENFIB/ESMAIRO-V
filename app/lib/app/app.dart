@@ -109,7 +109,7 @@ class _AppShellState extends State<AppShell> {
       );
     }
 
-    // Seven destinations do not fit in a Material bottom navigation bar on a
+    // Eight destinations do not fit in a Material bottom navigation bar on a
     // phone. Keep the five primary sections there and put Logs/About (and the
     // other secondary destinations) in a real More page instead of overflowing.
     final bottomIndex = _moreOpen || _index >= 5 ? 5 : _index;

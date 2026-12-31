@@ -4,13 +4,14 @@ A modern, modular **VPN Client** for **Windows 10/11** and **Android 8+** with a
 focus on **Split Tunneling decision logic and platform-enforced routing**, a real
 **Kill Switch**, **DNS Leak Protection**, and a clean, secure architecture.
 
-> ⚠️ **Honesty note (read first):** This repository contains a **complete, real, and
-> buildable source tree**, but the *native VPN transport* (WireGuard / OpenVPN / IKEv2
-> packet path on real hardware) requires platform SDKs, administrator/root privileges,
-> a real VPN server and a physical device — none of which exist in the Linux build
-> sandbox where this code was authored. Everything that can be verified without native
-> transport **is** verified (see [TEST_REPORT.md](./TEST_REPORT.md)). Native transport
-> items are marked **NOT TESTED** with explicit reasons. No feature is faked as working.
+> ⚠️ **Honesty note (read first):** This repository contains a real WireGuard native
+> packet path on Android and Windows. OpenVPN, IKEv2, L2TP/IPsec, SSTP, SoftEther,
+> V2Ray and the Windows built-in VPN are **not integrated engines** in this build;
+> they are shown as blocked with platform-specific technical explanations. A backend
+> name in an operating system or in documentation does not make a protocol usable.
+> No simulated connection or successful History session is created. Native transport,
+> installer behavior and endpoint traffic still require real-device/server validation
+> (see [TEST_REPORT.md](./TEST_REPORT.md)).
 
 ---
 
@@ -38,10 +39,18 @@ Key design decisions:
 - **Split Tunneling decision logic** lives in **pure Dart** (`SplitTunnelEngine`) and is
   fully unit-tested — the routing/priority algorithm is real and deterministic.
 - **Native transport:** Android uses the official `VpnService` (Builder + addAllowed/
-  addDisallowedApplication) and the official wireguard-go AAR. Windows uses a Go
-  helper with **Wintun** for the tunnel and the **Windows Filtering Platform (WFP)**
-  for the kill switch. Windows does not currently enforce per-app or per-domain
-  routing rules.
+  addDisallowedApplication) and the official wireguard-go AAR for WireGuard only.
+  Windows uses a Go helper with **Wintun** for the WireGuard tunnel and the
+  **Windows Filtering Platform (WFP)** for the kill switch. Windows does not currently
+  enforce per-app or per-domain routing rules. Other protocol names remain blocked
+  until a real native adapter is registered.
+- **Persistent History:** real connection attempts and native terminal events are stored
+  locally with profile, protocol, platform, start/end, duration and sanitized result.
+  History supports search, filters, confirmed clearing, restart persistence and
+  English/Persian/Arabic RTL/LTR presentation. It contains no credentials.
+- **Capability audit:** the About page lists every displayed protocol separately for
+  Android and Windows. Implemented-but-unverified WireGuard is not called operational
+  until real endpoint traffic has been tested on a physical device.
 - **Secure storage:** `flutter_secure_storage` → Android Keystore / Windows DPAPI / Credential Manager.
 
 ### Folder map
@@ -52,7 +61,7 @@ Key design decisions:
 | `app/lib/core/models` | Connection profiles, rules, settings (freezed-style immutable models) |
 | `app/lib/core/engine` | `VpnEngine` interface + `SplitTunnelEngine` (pure Dart) |
 | `app/lib/data` | Repositories, secure storage, native platform bridge |
-| `app/lib/features/*` | The 9 UI sections (dashboard, connections, split tunneling, rules, network settings, logs, about) |
+| `app/lib/features/*` | UI sections (dashboard, connections, History, split tunneling, rules, network settings, logs, about) |
 | `app/android` | Flutter Android project + Kotlin `VpnService` native engine |
 | `app/windows` | Flutter Windows runner; packages the native helper beside the app |
 | `native/windows/wghelper` | Go/Wintun/wireguard-go helper and WFP/route/DNS transport |
@@ -67,8 +76,11 @@ Key design decisions:
   server name, public IP, uptime, up/down speed, data used, active protocol, tunnel mode.
 - ✅ Multiple VPN profiles (create / edit / delete / default / reconnect-last).
 - ✅ Import/Export profiles (JSON export of metadata; secrets stay in the device's OS secure store and are not exported).
-- ✅ WireGuard native engine on Android and Windows. OpenVPN, IKEv2, and Windows
-  Built-in are explicitly marked unsupported; they cannot produce a Connected state.
+- ✅ WireGuard native engine on Android and Windows. OpenVPN, IKEv2, L2TP/IPsec,
+  SSTP, SoftEther, V2Ray and Windows Built-in are explicitly marked unsupported;
+  they cannot produce a Connected state or a fabricated History event.
+- ✅ Persistent History page with real events, search/filtering, confirmed clearing,
+  restart persistence and trilingual RTL/LTR support.
 - ✅ **Split Tunneling decision logic** with 3 modes: Full Tunnel / Split Tunnel / Bypass.
   - Android: per-app rules and prioritized IP/CIDR/range VPN/direct routes; domain
     rules and mixed app/network rules are rejected by the native planner.
@@ -107,9 +119,11 @@ CI does this for you — see `.github/workflows`.
 ## 4. Status & honesty
 
 See **[TEST_REPORT.md](./TEST_REPORT.md)** for the full PASS / FAIL / NOT TESTED matrix with
-reasons. In short: the **decision logic** of split tunneling is implemented and executed/tested;
-the **native packet transport** is implemented against the real OS APIs but could not be run in
-the authoring sandbox and is therefore marked NOT TESTED pending a real device + server.
+reasons. The split-tunneling decision logic and persistent History logic have automated
+checks. The WireGuard native packet path is implemented against real OS APIs but has not
+been run on a physical device or against a real VPN endpoint in the authoring sandbox;
+it is therefore NOT TESTED for operational traffic. OpenVPN/IKEv2 and the other audited
+protocols remain blocked rather than being presented as working.
 
 ---
 

@@ -135,18 +135,17 @@ class AboutPage extends StatelessWidget {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Row(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    crossAxisAlignment: WrapCrossAlignment.start,
                                     children: [
-                                      Expanded(
-                                        child: AppText(
-                                          capability.platform.name,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                          ),
+                                      AppText(
+                                        capability.platform.name,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
                                         ),
                                       ),
-                                      const SizedBox(width: 8),
                                       Pill(
                                         label: capability.statusKey,
                                         color: capability.engineImplemented

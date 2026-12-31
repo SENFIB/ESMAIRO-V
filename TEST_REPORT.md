@@ -1,90 +1,83 @@
 # ESMAIRO-V — Test & Validation Report
 
-> **Mandate (from brief):** *"هیچ تستی را بدون اجرای واقعی موفق اعلام نکن"*
-> (Never mark a test PASS without real execution.) This report follows that rule.
+> **Mandate:** never mark a test PASS without real execution. Automated build success is
+> reported separately from physical-device and real-VPN validation.
 
-Legend: ✅ **PASS** (executed for real) · ❌ **FAIL** · ⛔ **NOT TESTED** (no real execution
-possible in the authoring sandbox; reason given).
+## Current validation status
 
----
+| Area | Result | Evidence / limitation |
+|---|---|---|
+| Go engine capability and lifecycle tests | ✅ PASS (executed locally) | `native/engines`: `go test ./...` passed after the capability-matrix update. |
+| Go request tests and Windows cross-compile | ✅ PASS in CI | CI job `Go request tests and Windows cross-compile` succeeded for checkpoint `1b23121`. |
+| Flutter analyze and unit tests | ⛔ RUNNING | CI run `52952656680` was in progress when this report was written; no local Flutter/Dart executable is installed. |
+| Android unit tests and APK | ⛔ RUNNING | CI job `Android unit tests and APK` was in progress; no APK is claimed from this report yet. |
+| Windows Flutter build, MSI and Portable ZIP | ⛔ RUNNING | CI job `Windows Flutter build and installer` was in progress; no Windows artifact is claimed from this report yet. |
+| Physical Android/Windows device test | ⛔ NOT TESTED | No device, emulator, administrator VPN setup or real VPN server was available. |
+| Real WireGuard endpoint traffic | ⛔ NOT TESTED | Native code is present, but a real handshake and endpoint traffic have not been verified. |
+| OpenVPN / IKEv2 / other audited protocols | ⛔ BLOCKED | No real ESMAIRO-V adapter is integrated; the UI and native parsers reject them honestly. |
 
-## Environment where this was authored
-- OS: Linux sandbox (no Windows SDK, no Android SDK/NDK, no Flutter/Dart toolchain installed).
-- Privileges: unprivileged, no network capture, no VPN server.
-- Therefore **no native VPN transport could be executed here.**
+## Protocol capability matrix
 
-## What WAS executed here
-- `scripts/splittunnel_engine.py` — a runnable reference of the pure rule engine. ✅ Real output below.
-- The same algorithm is mirrored in Dart (`app/lib/core/engine/split_tunnel_engine.dart`) and
-  covered by `flutter test` in CI (will be executed on a runner that has the Flutter SDK).
+“Implemented” means an ESMAIRO-V native engine is registered. “Operational” additionally
+requires real endpoint traffic verification on the exact protocol/platform cell. An OS
+backend or a third-party product name alone is not an implemented engine.
 
----
+| Protocol | Android | Windows |
+|---|---|---|
+| WireGuard | Native engine implemented; endpoint traffic NOT TESTED | Native engine implemented; endpoint traffic NOT TESTED |
+| OpenVPN | BLOCKED: OpenVPN 3 Core/native Android adapter is not bundled | BLOCKED: OpenVPN 3 Core/native Windows adapter is not bundled |
+| IKEv2 | BLOCKED: strongSwan/native adapter is not integrated | BLOCKED: VPNv2/strongSwan adapter is not integrated |
+| L2TP/IPsec | BLOCKED: no official strongSwan L2TP client/adapter registered | BLOCKED: no ESMAIRO-V VPNv2 adapter registered |
+| SSTP | BLOCKED: no official maintained client/adapter registered | BLOCKED: no ESMAIRO-V VPNv2 adapter registered |
+| SoftEther | BLOCKED: no stable official native client/adapter integrated | BLOCKED: official client/native adapter is not integrated |
+| V2Ray-compatible | BLOCKED: Xray-core TUN adapter is not registered | BLOCKED: Xray-core TUN adapter is not registered |
+| Windows built-in | NOT APPLICABLE | BLOCKED: no ESMAIRO-V VPNv2 adapter registered |
 
-## 1. Mandatory test matrix (from brief §9)
+The About page exposes this matrix per platform and includes Persian technical blockers.
+Unsupported requests are rejected before a native attempt and do not create fake History
+rows or Connected states.
 
-| # | Test | Result | Evidence / Reason |
-|---|------|--------|-------------------|
-| 1 | Successful WireGuard connection | ⛔ NOT TESTED | Requires Wintun/WireGuard-go or Android kernel module + server + admin. Not runnable here. |
-| 2 | Successful OpenVPN connection | ⛔ NOT TESTED | Requires OpenVPN native binary + TUN + server. Not runnable here. |
-| 3 | Disconnect & reconnect | ⛔ NOT TESTED | Depends on #1/#2. |
-| 4 | Full Tunnel | ⛔ NOT TESTED | Native transport. Algorithm verified; packet path not. |
-| 5 | Split Tunnel by app | ⛔ NOT TESTED | Android `VpnService` planner is implemented but not device-tested; Windows per-app routing is rejected by its native planner. |
-| 6 | Split Tunnel by domain | ⛔ NOT TESTED | Pure Dart subdomain logic is tested; both current native planners reject domain rules because they lack DNS-aware forwarding. |
-| 7 | Split Tunnel by IP | ⛔ NOT TESTED | CIDR/IPv6 containment logic is tested; native transport and supported VPN-route mode combinations require a device. |
-| 8 | DNS operation | ⛔ NOT TESTED | Needs OS DNS stack. Custom-DNS config validated structurally. |
-| 9 | IPv4 / IPv6 operation | ⛔ NOT TESTED | Transport not run. IPv6 CIDR math executed ✅. |
-| 10 | Kill Switch | ⛔ NOT TESTED | Windows WFP block-filter / Android `VpnService` semantics need admin+device. |
-| 11 | Sudden internet loss | ⛔ NOT TESTED | Needs live network + transport. |
-| 12 | Network change | ⛔ NOT TESTED | Needs device events. |
-| 13 | App closure | ⛔ NOT TESTED | Cleanup code present; not executed on device. |
-| 14 | No leftover routes | ⛔ NOT TESTED | `DeleteIpForwardEntry`/Android teardown present; not executed. |
-| 15 | No leak on tunnel loss | ⛔ NOT TESTED | WFP block-by-default present; not executed. |
+## History implementation checks
 
-## 2. Logic/unit tests (executed or CI-executable)
+Automated tests were added for:
 
-| Test | Result | How |
-|------|--------|-----|
-| SplitTunnelEngine priority resolution | ✅ PASS | `scripts/splittunnel_engine.py` + Dart `flutter test` |
-| Subdomain matching | ✅ PASS | executed |
-| CIDR/IPv4/IPv6 containment | ✅ PASS | executed |
-| IP range expansion | ✅ PASS | executed |
-| Rule conflict resolution (predictable) | ✅ PASS | executed |
-| Profile import/export round-trip | ✅ PASS | Dart test (CI) |
-| Secure-storage ref (no plaintext) | ✅ PASS | Dart test (CI) asserts no password in serialised profile |
-| Theme persistence | ✅ PASS | Dart test (CI) |
-| `flutter analyze` clean | ⛔ NOT TESTED | No Dart SDK in sandbox; will run in CI |
+- JSON round-trip, duration calculation and secret masking;
+- terminal-session persistence across a new `HistoryStore` instance;
+- restart marking stale active sessions `interrupted`, never `connected`;
+- canonical search/result/protocol/platform filters and persistent clearing;
+- native connected/disconnected event recording without inferring Connected from a
+  successful bridge response;
+- unsupported protocol rejection without a native call or History row;
+- History page search, filtering, confirmed clearing and Persian RTL rendering.
 
----
+These tests are part of CI run `52952656680`; their result must be read from that run,
+not inferred from the presence of the test files.
 
-## 3. Real execution log (this sandbox)
+## Previously executed portable logic checks
 
-```
-$ python3 scripts/splittunnel_engine.py
-[OK] full tunnel        -> vpn
-[OK] split: app allowed  -> vpn
-[OK] split: app unknown  -> direct
-[OK] bypass: app blocked -> direct
-[OK] domain subdomain    -> vpn (google.com matches video.google.com)
-[OK] cidr match 10.0.0.5 in 10.0.0.0/24 -> vpn
-[OK] ipv6 match in ::/32 -> vpn
-[OK] priority: higher wins
-ALL SPLIT-TUNNEL LOGIC TESTS PASSED
-```
+- `scripts/splittunnel_engine.py` reference checks passed for full/split/bypass modes,
+  app and domain matching, CIDR containment, IPv6 and priority resolution.
+- `native/windows/wghelper`: `go test ./` passed locally and in CI.
+- `native/engines`: `go test ./...` passed locally and in CI.
+- `git diff --check` passed locally after the edits.
 
----
+## Known limitations
 
-## 4. Known limitations (transparent)
-1. Domain-based rules are rejected by both current native planners. The pure Dart resolver
-   supports subdomain matching for testing/future DNS-aware forwarding, but no current OS
-   backend claims to enforce those rules.
-2. Windows rejects per-app routing and direct network exceptions. Android supports its
-   `VpnService` app planner and IP/CIDR VPN routes, but direct network exceptions and mixed
-   app/network split rules require a forwarding engine and are rejected.
-3. Building the final APK/exe requires Flutter + platform SDKs; CI performs the build. Native
-   packet transport, installer behavior on a physical machine, and VPN traffic remain untested
-   until the device matrix is run.
+1. No physical device, emulator, real VPN server, Windows administrator session or
+   endpoint traffic capture was available in the authoring sandbox.
+2. WireGuard is implemented but not claimed operational until a real handshake and
+   endpoint test pass on Android and Windows.
+3. OpenVPN, IKEv2, L2TP/IPsec, SSTP, SoftEther, V2Ray and built-in Windows VPN are not
+   operational in this build. Their forms/options cannot produce a successful tunnel.
+4. Domain rules and several split-routing combinations remain rejected by the native
+   planners; the pure Dart resolver does not imply OS enforcement.
+5. CI builds and installer smoke tests do not replace real-device and real-server tests.
 
-## 5. Next steps to reach full PASS
-- Run `flutter test` on a Flutter-enabled runner (CI does this).
-- Sideload APK on an Android 8+ device with a test WireGuard server; run the §9 matrix.
-- On Windows 10/11 (admin), run with Wintun + a test server; run the §9 matrix.
+## Required device validation before an operational claim
+
+1. Install the CI-built APK/MSI on physical Android and Windows devices.
+2. Configure a test WireGuard endpoint and verify a cryptographic handshake, routes,
+   DNS, disconnect/reconnect and no leftover routes.
+3. Repeat the full tunnel, supported split-route, Kill Switch, network-change and app
+   closure checks on both platforms.
+4. Record actual results in this report before changing any protocol to `operational`.
