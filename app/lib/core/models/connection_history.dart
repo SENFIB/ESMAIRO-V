@@ -25,7 +25,7 @@ class ConnectionHistoryEntry {
   final ConnectionHistoryResult result;
   final String? failureReason;
 
-  const ConnectionHistoryEntry({
+  ConnectionHistoryEntry({
     required this.id,
     required this.profileId,
     required this.profileName,
@@ -34,8 +34,10 @@ class ConnectionHistoryEntry {
     required this.startedAt,
     this.endedAt,
     required this.result,
-    this.failureReason,
-  });
+    String? failureReason,
+  }) : failureReason = failureReason == null
+            ? null
+            : sanitizeLogMessage(failureReason);
 
   Duration duration([DateTime? now]) {
     final end = endedAt ?? now;

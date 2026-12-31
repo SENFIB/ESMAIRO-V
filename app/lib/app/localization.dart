@@ -959,6 +959,26 @@ class AppLocalizations {
       'جریان وضعیت بومی VPN شکست خورد: {error}',
       'فشل تدفق حالة VPN الأصلي: {error}',
     ],
+    'Invalid or missing native VPN state': [
+      'Invalid or missing native VPN state',
+      'وضعیت بومی VPN نامعتبر یا مفقود است',
+      'حالة VPN الأصلي غير صالحة أو مفقودة',
+    ],
+    'Empty native VPN state event': [
+      'Empty native VPN state event',
+      'رویداد وضعیت بومی VPN خالی است',
+      'حدث حالة VPN الأصلي فارغ',
+    ],
+    'Invalid native VPN state event': [
+      'Invalid native VPN state event',
+      'رویداد وضعیت بومی VPN نامعتبر است',
+      'حدث حالة VPN الأصلي غير صالح',
+    ],
+    'Invalid state payload from Windows VPN helper': [
+      'Invalid state payload from Windows VPN helper',
+      'بار وضعیت نامعتبر از دستیار VPN ویندوز',
+      'حمولة حالة غير صالحة من مساعد VPN لنظام Windows',
+    ],
     'Application restarted before the session ended.': [
       'Application restarted before the session ended.',
       'برنامه قبل از پایان نشست راه‌اندازی مجدد شد.',

@@ -201,10 +201,12 @@ class NativeVpnBridge {
       );
 
   static ConnectionStateData _parseState(Map<String, dynamic> m) {
-    final status = ConnectionStatus.values.firstWhere(
-      (e) => e.name == (m['status'] as String? ?? 'disconnected'),
-      orElse: () => ConnectionStatus.disconnected,
-    );
+    final rawStatus = m['status'] as String?;
+    final validStatus = rawStatus != null &&
+        ConnectionStatus.values.any((value) => value.name == rawStatus);
+    final status = validStatus
+        ? ConnectionStatus.values.firstWhere((value) => value.name == rawStatus)
+        : ConnectionStatus.error;
     final mode = m['tunnelMode'] == null
         ? null
         : TunnelMode.values.firstWhere(
@@ -220,7 +222,8 @@ class NativeVpnBridge {
           ? null
           : DateTime.tryParse(m['connectedAt'] as String),
       tunnelMode: mode,
-      errorMessage: m['errorMessage'] as String?,
+      errorMessage: m['errorMessage'] as String? ??
+          (validStatus ? null : 'Invalid or missing native VPN state'),
     );
   }
 

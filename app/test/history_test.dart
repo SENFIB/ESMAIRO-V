@@ -37,6 +37,7 @@ void main() {
     );
     final json = entry.toJson();
     expect(json.toString(), isNot(contains('do-not-store')));
+    expect(entry.failureReason, isNot(contains('do-not-store')));
     final restored = ConnectionHistoryEntry.fromJson(json);
     expect(restored.id, entry.id);
     expect(restored.duration().inSeconds, 60);
