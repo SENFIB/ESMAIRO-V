@@ -85,7 +85,7 @@ class DashboardPage extends StatelessWidget {
             physics: const NeverScrollableScrollPhysics(),
             crossAxisSpacing: 12,
             mainAxisSpacing: 12,
-            childAspectRatio: 2.4,
+            childAspectRatio: MediaQuery.of(context).size.width >= 720 ? 2.4 : 1.35,
             children: [
               _StatTile(
                 label: 'Public IP',

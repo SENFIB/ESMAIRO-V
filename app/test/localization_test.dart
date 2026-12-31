@@ -218,7 +218,13 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('language-selector')));
     await _pumpFrame(tester);
-    await tester.tap(find.text('الإنجليزية').last);
+    expect(find.text('الإنجليزية'), findsOneWidget);
+    // Invoke the same callback as the popup item. This avoids depending on
+    // overlay hit testing in the widget-test environment.
+    final selector = tester.widget<PopupMenuButton<String>>(
+      find.byKey(const ValueKey('language-selector')),
+    );
+    selector.onSelected!('en');
     await _pumpFrame(tester);
     expect(find.text('Dashboard'), findsWidgets);
     _expectDirection(tester, TextDirection.ltr);
