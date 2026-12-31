@@ -140,7 +140,7 @@ jobs:
           sudo apt-get install -y -qq jq
           export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/27.0.12077973"
           test -d "$ANDROID_NDK_ROOT"
-          native/android/strongswan/src/frontends/android/openssl/build.sh
+          "$GITHUB_WORKSPACE/native/android/strongswan/src/frontends/android/openssl/build.sh"
       - run: flutter --version
       - run: flutter pub get
       - name: Build Android APK

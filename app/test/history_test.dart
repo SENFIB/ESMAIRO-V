@@ -142,10 +142,10 @@ void main() {
           platform,
         );
         expect(capability, isNotNull, reason: '${type.protocolId}/${platform.name}');
-        expect(
-          VpnEngineRegistry.isImplementedOn(type, platform),
-          type == VpnType.wireguard,
-        );
+        final engineImplemented =
+            type == VpnType.wireguard || type == VpnType.ikev2;
+        expect(VpnEngineRegistry.isImplementedOn(type, platform), engineImplemented);
+        expect(capability!.canAttempt, engineImplemented);
         if (!capability!.trafficVerified) {
           expect(capability.canClaimOperational, isFalse);
         }
